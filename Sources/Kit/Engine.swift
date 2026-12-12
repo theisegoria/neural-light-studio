@@ -1,0 +1,182 @@
+import Foundation
+import simd
+
+private final class Cache: @unchecked Sendable {
+    private let lock = NSLock()
+    private var previous: (Project, Bake)?
+    func get(_ project: Project) throws -> Bake {
+        try lock.withLock {
+            try Task.checkCancellation()
+            var key = project
+            key["exposure"] = 0
+            key["warm"] = 1
+            key["cool"] = 1
+            if let (saved, bake) = previous, saved == key { return bake }
+            let result = try Bake(key)
+            previous = (key, result)
+            return result
+        }
+    }
+}
+
+struct Bake: Sendable {
+    let scene: BakeScene
+    let patches: [Triangle]
+    let rows: [Float]
+    let validation: Set<Int>
+    let field: Field
+    let probes: ProbeGrid
+    let visible: ProbeGrid
+
+    init(_ p: Project) throws {
+        let s = try BakeScene(p)
+        let patches = try s.patches()
+        let layers = Int(p["layers"])
+        let rows = try Sampler.run(s, patches, rays: Int(p["rays"]), layers: layers)
+        var training: [Float] = []
+        var validation: Set<Int> = []
+        let step = 6 + layers*3
+        for i in patches.indices {
+            if i%7 == 3 { validation.insert(i); continue }
+            training.append(contentsOf: rows[(i*step)..<((i+1)*step)])
+        }
+        try Task.checkCancellation()
+        let model = try Field(scene: s, rows: training, side: 1 << Int(p["level"]), layers: layers, epochs: Int(p["epochs"]))
+        try Task.checkCancellation()
+        probes = ProbeGrid(samples: training,layers: layers, budget: model.bytes.count,visibility: false)
+        visible = ProbeGrid(samples: training,layers: layers, budget: model.bytes.count,visibility: true)
+        self.validation = validation
+        self.scene = s
+        self.patches = patches
+        self.rows = rows
+        field = model
+    }
+
+    func values(_ i: Int, gains: [Float]) -> [V3] {
+        let base = i*(6+3*gains.count)+6
+        let f = patches[i]
+        var reference = V3.zero
+        for j in gains.indices {
+            let k = base + 3*j
+            reference += V3(rows[k],rows[k+1],rows[k+2])*gains[j]
+        }
+        let world = scene.origin + f.center*scene.extent
+        return [reference,field.decode(world,f.normal,gains),
+                probes.decode(f.center,f.normal,gains),visible.decode(f.center,f.normal,gains)]
+    }
+
+    func compare(_ gains: [Float]) -> [[Double]] {
+        var loss = [[Double]](repeating: [0,0,0,0,0],count: 2)
+        for i in validation.sorted() {
+            let rgb = values(i,gains: gains)
+            let center = patches[i].center
+            let near = min(simd_reduce_min(center),1-simd_reduce_max(center)) < 0.04
+            for set in (near ? [0,1] : [0]) {
+                for m in 1...3 { loss[set][m] += Double(simd_length_squared(rgb[m]-rgb[0])) }
+                loss[set][0] += Double(simd_length_squared(rgb[0]))
+                loss[set][4] += 1
+            }
+        }
+        for set in 0...1 {
+            for m in 1...3 { loss[set][m] /= max(1e-10,loss[set][0]) }
+        }
+        return loss
+    }
+}
+
+public enum Engine {
+    public static let controls = [
+        Control("height","Occluder height · m",0.3...1.85,1.2,0.05),
+        Control("rays","Rays per sample",8...256,32,8),
+        Control("layers","Light layers",1...8,2,1),
+        Control("level","Grid exponent",2...4,3,1),
+        Control("epochs","Training epochs",1...50,6,1),
+        Control("warm","Warm lights",0...3,1,0.05),
+        Control("cool","Cool lights",0...3,1,0.05),
+        Control("exposure","Exposure · EV",-3...4,1,0.1)
+    ]
+    public static let modes = ["Reference","Neural","Probes","Visibility","Error"]
+    public static let inputExtensions = ["gltf"]
+    public static let outputExtension = "nlight"
+    public static let help = """
+      import <embedded.gltf> --out <project>
+      train <project> --out <file.nlight>
+      compare <project>
+      inspect <file.nlight>
+      decode <file.nlight> x y z nx ny nz
+    """
+    private static let cache = Cache()
+
+    private static func gains(_ p: Project) -> [Float] {
+        (0..<Int(p["layers"])).map { Float(p[$0 % 2 == 0 ? "warm":"cool"]) }
+    }
+
+    public static func preview(_ project: Project, mode: Int, time: Double) throws -> Preview {
+        guard modes.indices.contains(mode) else { throw StudioError("Unknown display mode.") }
+        let bake = try cache.get(project)
+        let weights = gains(project)
+        let exposure = exp2(Float(project["exposure"]))
+        var mesh = Mesh()
+        var errors = [Float]()
+        for i in bake.patches.indices {
+            let f = bake.patches[i]
+            let rgb = bake.values(i,gains: weights)
+            let difference = simd_length(rgb[1]-rgb[0])
+            if bake.validation.contains(i) { errors.append(difference) }
+            let lit = (rgb[min(3,mode)]*exposure+0.032)*f.color
+            let color = mode == 4 ? V3(min(1,difference*4),0.025,max(0,0.45-difference)) : lit/(1+lit)
+            func display(_ v: V3) -> V3 { (v - 0.5) * 1.86 }
+            mesh.triangle(display(f.a),display(f.b),display(f.c),color)
+        }
+        let loss = bake.compare(weights)[0]
+        let metrics = [("Samples","\(bake.patches.count)"),("Field","\(bake.field.bytes.count) B"),
+                       ("Neural rMSE",String(format: "%.4f",loss[1])),("SH rMSE",String(format: "%.4f",loss[2])),
+                       ("SH + visibility",String(format: "%.4f",loss[3]))]
+        return Preview(mesh: mesh,metrics: metrics,curves: [errors.sorted()],labels: ["Held-out absolute error · ascending"])
+    }
+
+    public static func export(_ project: Project, to url: URL) throws {
+        try cache.get(project).field.bytes.write(to: url, options: .atomic)
+    }
+
+    public static func run(_ args: [String]) throws -> String {
+        guard args.count >= 2 else { throw StudioError(help) }
+        let data = try Data(contentsOf: URL(fileURLWithPath: args[1]))
+        switch args[0] {
+        case "import" where args.count == 4 && args[2] == "--out":
+            var p = Project()
+            p.inputName = URL(fileURLWithPath: args[1]).lastPathComponent
+            p.name = p.inputName ?? Studio.sample
+            p.input = data
+            _ = try BakeScene(p)
+            try p.encoded().write(to: URL(fileURLWithPath: args[3]), options: .atomic)
+            return args[3]
+        case "train" where args.count == 4 && args[2] == "--out":
+            try export(Project.read(data),to: URL(fileURLWithPath: args[3]))
+            return args[3]
+        case "compare":
+            let p = try Project.read(data)
+            let b = try cache.get(p)
+            let losses = b.compare(gains(p))
+            return """
+            Method             Payload (B)   Held-out relative MSE   Boundary relative MSE
+            Neural             \(b.field.bytes.count)    \(losses[0][1])    \(losses[1][1])
+            SH order 2         \(64+b.probes.usedBytes)    \(losses[0][2])    \(losses[1][2])
+            SH + visibility    \(64+b.visible.usedBytes)    \(losses[0][3])    \(losses[1][3])
+            Budget: \(b.field.bytes.count) B. Held out: \(Int(losses[0][4])). Boundary subset: \(Int(losses[1][4])).
+            """
+        case "inspect":
+            let field = try Field(data)
+            return "NLGT v1 · \(field.layers) layers · \(data.count) bytes"
+        case "decode" where args.count == 8:
+            let numbers = args.dropFirst(2).compactMap(Float.init)
+            guard numbers.count == 6, numbers.allSatisfy(\.isFinite) else { throw StudioError(help) }
+            let field = try Field(data)
+            let n = V3(numbers[3],numbers[4],numbers[5])
+            guard simd_length_squared(n) > 0 else { throw StudioError("Expected a nonzero normal.") }
+            let result = field.decode(V3(numbers[0],numbers[1],numbers[2]),simd_normalize(n),Array(repeating:1,count:field.layers))
+            return "\(result.x) \(result.y) \(result.z)"
+        default: throw StudioError(help)
+        }
+    }
+}

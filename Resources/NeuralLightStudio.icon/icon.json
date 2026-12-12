@@ -1,0 +1,48 @@
+{
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "Foreground.png",
+          "name": "Foreground",
+          "position": {
+            "scale": 0.72,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          },
+          "fill-specializations": [
+            {
+              "appearance": "tinted",
+              "value": "system-light"
+            }
+          ]
+        }
+      ],
+      "shadow": {
+        "kind": "layer-color",
+        "opacity": 0.25
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      },
+      "specular": true
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  },
+  "fill-specializations": [
+    {
+      "value": {
+        "automatic-gradient": "extended-srgb:0.18431,0.14118,0.21176,1.00000"
+      }
+    },
+    {
+      "appearance": "tinted",
+      "value": "system-dark"
+    }
+  ]
+}

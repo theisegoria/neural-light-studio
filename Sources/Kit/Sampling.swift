@@ -1,0 +1,113 @@
+import Foundation
+import Metal
+import simd
+
+/// One cosine-weighted path segment followed by next-event estimation.
+/// Each light has its own radiance channel triplet so it can be reweighted after training.
+enum Sampler {
+    static let source = """
+    #include <metal_stdlib>
+    using namespace metal;
+    struct Face { float3 a,b,c,color; };
+    struct Node { float3 lo,hi; uint first,count,escape,pad; };
+    struct Hit { float distance; int face; };
+    Hit trace(float3 o,float3 d, float limit, device const Node *nodes, device const Face *faces) {
+        float3 inv = 1.0f/select(d,float3(1.e-8f),abs(d)<1.e-8f);
+        Hit hit = {limit,-1};
+        for (uint i=0; i<nodes[0].escape;) {
+            Node box = nodes[i];
+            float3 a=(box.lo-o)*inv,b=(box.hi-o)*inv, nearT=min(a,b),farT=max(a,b);
+            if (max(0.f,max(nearT.x,max(nearT.y,nearT.z)))>min(hit.distance,min(farT.x,min(farT.y,farT.z)))) {
+                i=box.escape;
+                continue;
+            }
+            i++;
+            for(uint j=box.first;j<box.first+box.count;j++) {
+                Face f=faces[j];
+                float3 u=f.b-f.a,v=f.c-f.a,p=cross(d,v);
+                float det=dot(u,p);
+                if(abs(det)<1e-10f) continue;
+                float3 t=o-f.a;
+                float s=dot(t,p)/det;
+                if(s<0 || s>1)continue;
+                float3 q=cross(t,u);
+                float w=dot(d,q)/det;
+                if(w<0 || s+w>1)continue;
+                float distance=dot(v,q)/det;
+                if(distance>0.00005f && distance<hit.distance)hit={distance,int(j)};
+            }
+        }
+        return hit;
+    }
+    kernel void sampleField(device const Node *nodes [[buffer(0)]], device const Face *scene [[buffer(1)]],
+        device const Face *queries [[buffer(2)]], device float *output [[buffer(3)]],
+        constant uint2 &params [[buffer(4)]], uint gid [[thread_position_in_grid]]) {
+        Face f=queries[gid];
+        float3 n=normalize(cross(f.b-f.a,f.c-f.a)), p=(f.a+f.b+f.c)/3.f;
+        float3 u=normalize(cross(n,abs(n.y)<.9f ? float3(0,1,0):float3(1,0,0))), v=cross(n,u);
+        float3 accum[8]={};
+        uint samples=params.x, layers=params.y;
+        const float pi=3.14159265f;
+        for(uint i=0;i<samples;i++) {
+            float r2=(i+0.5f)/samples, angle=2*pi*fract(0.61803398875f*i+0.75487766f*(gid%101));
+            float3 d=n*sqrt(1-r2)+sqrt(r2)*(u*cos(angle)+v*sin(angle));
+            Hit hit=trace(p+0.0001f*n,d,10,nodes,scene);
+            if(hit.face<0) continue; // omit direct light
+            Face other=scene[hit.face];
+            float3 q=p+0.0001f*n+d*hit.distance;
+            float3 normal=normalize(cross(other.b-other.a,other.c-other.a));
+            if(dot(normal,d)>0)normal=-normal;
+            for(uint k=0;k<layers;k++) {
+                float a=2*pi*float(k)/layers;
+                float3 lamp=float3(.5f+.29f*cos(a),.91f,.48f+.27f*sin(a));
+                float3 l=lamp-q;
+                float distance=max(.001f,length(l)); l/=distance;
+                float cosine=saturate(dot(normal,l));
+                if(cosine<=0 || trace(q+normal*.0001f,l,distance-.0002f,nodes,scene).face>=0)continue;
+                float3 tint=(k%2==0)?float3(1,.78,.51):float3(.57,.81,1);
+                accum[k]+=tint*other.color*(cosine*.34f/(.08f+distance*distance));
+            }
+        }
+        device float *row=output+gid*(6+3*layers);
+        for(int i=0;i<3;i++){row[i]=p[i];row[i+3]=n[i];}
+        for(uint k=0;k<layers;k++)for(int c=0;c<3;c++)row[6+3*k+c]=accum[k][c]/samples;
+    }
+    """
+
+    static func run(_ scene: BakeScene, _ queries: [Triangle], rays: Int, layers: Int) throws -> [Float] {
+        guard let gpu = MTLCreateSystemDefaultDevice(), let queue = gpu.makeCommandQueue(),
+              let command = queue.makeCommandBuffer(), let compute = command.makeComputeCommandEncoder()
+        else { throw StudioError("A Metal device is required for light baking.") }
+        let library = try gpu.makeLibrary(source: source, options: nil)
+        guard let kernel = library.makeFunction(name: "sampleField") else { throw StudioError("Sampler kernel unavailable.") }
+        let pipeline = try gpu.makeComputePipelineState(function: kernel)
+        var tree = BVH()
+        tree.build(scene.surfaces)
+        try Task.checkCancellation()
+        let size = queries.count * (6 + 3*layers)
+        func buffer<T>(_ values: [T]) throws -> MTLBuffer {
+            try values.withUnsafeBytes { b in
+                guard let ptr = b.baseAddress, let result = gpu.makeBuffer(bytes: ptr, length: b.count, options: .storageModeShared)
+                else { throw StudioError("Could not allocate scene buffer.") }
+                return result
+            }
+        }
+        guard let output = gpu.makeBuffer(length: size * 4, options: .storageModeShared) else { throw StudioError("Could not allocate irradiance buffer.") }
+        compute.setComputePipelineState(pipeline)
+        compute.setBuffer(try buffer(tree.nodes), offset: 0, index: 0)
+        compute.setBuffer(try buffer(tree.faces), offset: 0, index: 1)
+        compute.setBuffer(try buffer(queries), offset: 0, index: 2)
+        compute.setBuffer(output, offset: 0, index: 3)
+        var params = SIMD2<UInt32>(UInt32(rays), UInt32(layers))
+        compute.setBytes(&params, length: 8, index: 4)
+        compute.dispatchThreads(MTLSize(width: queries.count,height: 1,depth: 1),
+                                threadsPerThreadgroup: MTLSize(width: pipeline.threadExecutionWidth,height: 1,depth: 1))
+        compute.endEncoding()
+        command.commit()
+        command.waitUntilCompleted()
+        if let error = command.error { throw error }
+        let rows = Array(UnsafeBufferPointer(start: output.contents().assumingMemoryBound(to: Float.self), count: size))
+        guard rows.allSatisfy(\.isFinite) else { throw StudioError("Nonfinite result in irradiance sample.") }
+        return rows
+    }
+}

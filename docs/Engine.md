@@ -1,0 +1,36 @@
+# Baking indirect light
+
+Open the example room in the app or supply a single static glTF 2.0 file with embedded base64 buffers and dense Float32 positions. The importer applies scene transforms and reads triangle indices and base colours. Bake skins into static geometry first. External buffers and compressed extensions are unsupported. Use metre units and orient surfaces toward the incident light.
+
+The room is two metres across. At grid exponent 3, its finest cells measure 25 cm. Adjust the tall box to inspect occlusion. Up to eight point emitters alternate warm and cool tints around the upper part of the scene. The warm and cool controls change the mix in the viewer without retraining. For imported geometry the lamp layout follows a cube surrounding the scene. The room height control applies to the example only.
+
+## Pipeline
+
+1. Construct a median-split bounding volume hierarchy with subtree escape indices. A Metal kernel traces cosine-weighted rays at surface samples. It estimates a single diffuse bounce by sampling light at the hit point, testing a shadow ray per light. A missed ray contributes zero. Direct light belongs in the host renderer.
+2. Withhold every seventh sample for evaluation. Train three trilinearly interpolated eight-channel grids together with a 39 → 32 → 32 → 3L decoder, where L is the number of lights. The remaining inputs are a nine-term real spherical harmonic basis of the normal and six position sine/cosine terms. The local C++ trainer uses a seeded shuffle, leaky ReLU, quantization-aware forward passes and Adam updates on a relative log-space residual.
+3. Fit independent order-two spherical harmonic (SH) coefficients per light at probe locations using normalized least mean squares. The visibility variant also stores a mean surface position per probe and attenuates weights by normal-plane separation. This is a visibility approximation. Both grids use the largest complete cubic resolution fitting the same byte ceiling, including the header. The command prints the actual sizes, since whole grid levels leave unused bytes.
+4. Compare held-out predictions after summing layers, using total squared RGB residual divided by total reference squared RGB energy. The boundary subset lies within 4% of an outer face of the scene cube. This is a leakage diagnostic, not a test of every interior wall. The error view shows absolute RGB distance. The viewport adds a small display floor and tone maps values, separate from the measured linear data.
+
+The example subdivides each input triangle into 196 samples. Larger meshes use a reduced sampling rate and cap the displayed surface set near 65,000 patches. The full geometry participates in ray tests. Large outdoor scenes may need smaller independent bakes. Spatially independent scenes, glossy indirect light and animated geometry are outside this preview.
+
+## Command line
+
+```sh
+swift build -c release
+cli="$(swift build -c release --show-bin-path)/neural-light"
+mkdir -p build
+"$cli" compare Examples/Sample.nlightproject
+"$cli" train Examples/Sample.nlightproject --out build/Room.nlight
+"$cli" inspect build/Room.nlight
+"$cli" decode build/Room.nlight 1 0 1 0 1 0
+```
+
+Use `neural-light import scene.gltf --out scene.nlightproject` for custom geometry.
+
+## Runtime format
+
+NLGT v1 stores little-endian Float32 and UInt32 scalars. The 64-byte header contains the four-byte magic, version, finest resolution in cells per axis, layer count, the three components of the world-space lower corner, cube extent, grid size in bytes, weight count, then six reserved words. Grid vertices are interleaved RGB-independent features in eight bytes per location. Grids run finest to coarsest and x changes fastest. The dequantization is byte / 127.5 − 1. Weights follow as row-major floats, one bias at the end of each row.
+
+Include [nlight_decoder.h](../Runtime/nlight_decoder.h) and check `nl_validate` on an aligned buffer before decoding. Supply a unit normal, a position in metres and either one multiplier per light or a null pointer for full intensity. For Metal use [nlight_decode.metal](../Runtime/nlight_decode.metal) after CPU validation. The GPU function expects a valid gains buffer. File contents must remain immutable while decoding.
+
+The tests compare independently compiled Metal and C99 decoders on 840 withheld positions, including nonuniform light gains. Use `swift test` on an Apple silicon Mac with Metal available. The numerical checks exercise a synthetic scene and do not establish quality on production assets.

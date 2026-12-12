@@ -1,0 +1,15 @@
+{
+  "format" : "io.github.theisegoria.neurallightstudio",
+  "name" : "Indirect light",
+  "values" : {
+    "cool" : 1,
+    "epochs" : 6,
+    "exposure" : 1,
+    "height" : 1.2,
+    "layers" : 2,
+    "level" : 3,
+    "rays" : 32,
+    "warm" : 1
+  },
+  "version" : 1
+}

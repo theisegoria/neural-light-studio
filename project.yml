@@ -1,0 +1,38 @@
+name: NeuralLightStudio
+options:
+  deploymentTarget:
+    macOS: "27.0"
+  xcodeVersion: "27.2"
+  createIntermediateGroups: true
+packages:
+  NeuralLightStudio:
+    path: .
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    ARCHS: arm64
+    MACOSX_DEPLOYMENT_TARGET: "27.0"
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    GENERATE_INFOPLIST_FILE: NO
+targets:
+  NeuralLightStudio:
+    type: application
+    platform: macOS
+    sources:
+      - path: App
+        excludes: ["Info.plist"]
+      - path: Resources/NeuralLightStudio.icon
+        type: file
+        buildPhase: resources
+    dependencies:
+      - package: NeuralLightStudio
+        product: StudioKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.theisegoria.neurallightstudio
+        ASSETCATALOG_COMPILER_APPICON_NAME: NeuralLightStudio
+        PRODUCT_NAME: "Neural Light Studio"
+        INFOPLIST_FILE: App/Info.plist
+    scheme:
+      gatherCoverageData: false
