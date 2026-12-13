@@ -12,6 +12,8 @@ Open `NeuralLightStudio.xcodeproj` with Xcode 27 and run the app, or use `./scri
 
 Compare the reference and neural views near the box and inspect the error distribution.
 
+Select **CPU** under **Reference tracer** in Sample or Compare to check the lighting independently. The [CPU and hinged-door study](docs/CPUReference.md) includes commands, measurements and current limitations.
+
 Drag to orbit, use the zoom slider to inspect details, and double-click to reset the camera. Save the project to preserve the inputs. Export creates a separate runtime artifact.
 
 ## Independent lighting layers

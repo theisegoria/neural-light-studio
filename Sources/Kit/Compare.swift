@@ -44,9 +44,14 @@ extension Engine {
         }
     }
 
-    public static func scenePreview(_ p: Project, coverage: Bool) throws -> Comparison {
+    public static func scenePreview(_ p: Project, coverage: Bool, cpuReference: Bool = false) throws -> Comparison {
         let scene = try BakeScene(p), faces = try scene.patches()
-        let rows = coverage ? try Sampler.run(scene,faces,rays:Int(p["rays"]),layers:Int(p["layers"])) : []
+        var rows = [Float]()
+        if coverage {
+            rows = cpuReference
+                ? try CPUReference.sample(scene,faces,rays:Int(p["rays"]),layers:Int(p["layers"]))
+                : try Sampler.run(scene,faces,rays:Int(p["rays"]),layers:Int(p["layers"]))
+        }
         var mesh = Mesh()
         for (i,f) in faces.enumerated() {
             let energy = coverage ? rows[i*(6+3*Int(p["layers"]))+6] : 0
@@ -57,10 +62,13 @@ extension Engine {
                           boundaryCount:0,sceneTriangles:scene.surfaces.count)
     }
 
-    public static func comparison(_ p: Project, retrain: Bool, mark: Bool,
+    public static func comparison(_ p: Project, retrain: Bool, mark: Bool, cpuReference: Bool = false,
                                   progress: @escaping @Sendable (Int,Float)->Void) throws -> Comparison {
         let b = try bake(p,retrain:retrain,progress:progress)
         let gains = gains(p)
+        let reference = cpuReference
+            ? try CPUReference.sample(b.scene,b.patches,rays:Int(p["rays"]),layers:gains.count)
+            : b.rows
         let exposure = exp2(Float(p["exposure"]))
         let count = b.patches.count
         var grids = [[V3]]()
@@ -84,7 +92,7 @@ extension Engine {
                     var sum = V3.zero
                     for j in gains.indices {
                         let k = i*(6+3*gains.count)+6+3*j
-                        sum += V3(b.rows[k],b.rows[k+1],b.rows[k+2])*gains[j]
+                        sum += V3(reference[k],reference[k+1],reference[k+2])*gains[j]
                     }
                     value = sum
                 case 1: value = b.field.decode(b.scene.origin+f.center*b.scene.extent,f.normal,gains)

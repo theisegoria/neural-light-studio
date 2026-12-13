@@ -7,6 +7,7 @@ struct Controls: View {
     let extent: Float?
     @Binding var baseline: Int
     @Binding var markers: Bool
+    @Binding var cpuReference: Bool
     @Environment(\.undoManager) private var undo
 
     private var project: Project { document.project }
@@ -30,6 +31,18 @@ struct Controls: View {
     var body: some View {
         ScrollView {
             VStack(alignment:.leading,spacing:14) {
+                if workspace == "Sample" || workspace == "Compare" {
+                    heading("Reference tracer")
+                    Picker("Reference tracer", selection: $cpuReference) {
+                        Text("Metal").tag(false)
+                        Text("CPU").tag(true)
+                    }.pickerStyle(.segmented).labelsHidden()
+                    if cpuReference {
+                        Text("CPU traces the reference. Training and field export still use Metal samples.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                    }
+                    Divider()
+                }
                 if workspace == "Scene" {
                     heading("Scene")
                     if project.input == nil { row("height") }

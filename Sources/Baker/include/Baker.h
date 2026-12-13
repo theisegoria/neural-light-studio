@@ -6,6 +6,14 @@ extern "C" {
 /* Input rows: normalized position, normal, then three irradiance channels per layer. */
 typedef int (*NLEpoch)(void *, int, float);
 int nl_train(const float *rows, int count, int side, int layers, int passes, uint32_t seed, unsigned char *result, NLEpoch progress, void *context);
+
+/* Independent CPU reference. Each face has 12 floats (A, B, C, albedo). Each
+   query has six (center, normal). Global IDs keep subsampled rays identical.
+   Output uses the same 6 + 3*layers row layout as the Metal sampler. */
+typedef int (*NLCancelled)(void);
+int nl_trace_reference(const float *faces, int face_count, const float *queries,
+                       const uint32_t *ids, int query_count, int rays, int layers,
+                       float *rows, NLCancelled cancelled);
 #ifdef __cplusplus
 }
 #endif

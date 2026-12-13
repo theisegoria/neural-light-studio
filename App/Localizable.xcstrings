@@ -1,6 +1,11 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Reference tracer": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Reference tracer"}},"ja":{"stringUnit":{"state":"needs_review","value":"参照用トレーサー"}}}},
+    "Metal": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Metal"}},"ja":{"stringUnit":{"state":"needs_review","value":"Metal"}}}},
+    "CPU": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"CPU"}},"ja":{"stringUnit":{"state":"needs_review","value":"CPU"}}}},
+    "CPU reference": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"CPU reference"}},"ja":{"stringUnit":{"state":"needs_review","value":"CPUの参照値"}}}},
+    "CPU traces the reference. Training and field export still use Metal samples.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"CPU traces the reference. Training and field export still use Metal samples."}},"ja":{"stringUnit":{"state":"needs_review","value":"参照値はCPUで計算します。学習とフィールドの書き出しには引き続きMetalのサンプルを使用します。"}}}},
     "Adjust intensities without rebaking.": {
       "extractionState": "manual",
       "localizations": {

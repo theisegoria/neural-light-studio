@@ -115,7 +115,9 @@ public enum Engine {
     public static let help = """
       import <embedded.gltf> --out <project>
       scan <project>
-      sample <project> --out samples.f32
+      sample <project> [--cpu] --out samples.f32
+      cpu-report <project> [--compare-metal]
+      door-study <sample-project>
       probes <project> --out probes.f32
       export-decoder --out <folder>
       train <project> --out <file.nlight>
@@ -168,6 +170,21 @@ public enum Engine {
         }
         let data = try Data(contentsOf: URL(fileURLWithPath: args[1]))
         switch args[0] {
+        case "door-study" where args.count == 2:
+            let report = try DoorStudy.run(Project.read(data))
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted,.sortedKeys]
+            return String(decoding: try encoder.encode(report), as: UTF8.self)
+        case "cpu-report" where args.count == 2 || (args.count == 3 && args[2] == "--compare-metal"):
+            let report = try CPUReport.run(Project.read(data), compareMetal: args.count == 3)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted,.sortedKeys]
+            return String(decoding: try encoder.encode(report), as: UTF8.self)
+        case "sample" where args.count == 5 && args[2] == "--cpu" && args[3] == "--out":
+            let p = try Project.read(data)
+            let rows = try cpuSamples(p)
+            try rows.withUnsafeBytes { try Data($0).write(to:URL(fileURLWithPath:args[4]),options:.atomic) }
+            return args[4]
         case "curves" where args.count == 7 && args[3] == "--time" && args[5] == "--out":
             guard let t = Float(args[4]) else { throw StudioError(help) }
             let curves = try Data(contentsOf: URL(fileURLWithPath: args[2]))

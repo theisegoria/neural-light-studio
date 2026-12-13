@@ -15,7 +15,7 @@ The [current field](Engine.md) uses three quantised grids and a 39 → 32 → 32
 
 ### 0.2-P0-2 · Door and shutter variants
 
-This needs P0-1, stable glTF node identity across import, a frozen-decoder training mode and an independent CPU tracing reference. The present Metal sampling path alone cannot validate both endpoints and intermediate geometry.
+**Reference available.** The [CPU tracer and door study](CPUReference.md) independently sample both endpoints and three intermediate angles in one procedural room. The study measures the bounds of changed receivers and the error of blending traced endpoints. It creates no latent patches. Stable glTF node identities, a frozen-decoder training mode and a state-capable file revision remain open.
 
 1. In Scene, group nodes into at least two named variants. Bake the first variant of every group as the base. Trace each alternative independently, avoiding a bake for every combination. Select regions with a local irradiance change over 2%, define the near-black tolerance and align boxes to the grid.
 2. Within each box fit latent grids with frozen decoder weights. Specify the group and variant names, grid bounds, layer mask, offsets, sizes and per-channel scale and bias. Limit the initial file to 64 patches. Document and test a fixed overlap order and point-in-box convention in C and Metal. Reject malformed or overlapping byte ranges.

@@ -37,6 +37,8 @@ The tests compare independently compiled Metal and C99 decoders on 840 withheld 
 
 ## Interactive comparison
 
+In Sample and Compare, the [reference tracer](CPUReference.md) can use Metal or an independent CPU implementation. Training retains the Metal samples. Select CPU to change the reference image, held-out error, leak set and error heat map in Compare. Export uses the original Metal-based measurement report.
+
 Use **Scene** to change the room or import glTF. The inspector estimates the exact field byte count from the grid exponent and light count before a bake. **Sample** colours patches by the warm channel of the first layer. **Train** fits the field and plots the epoch loss. Use **Start Run** to explicitly retrain. The app caches the two most recently used fields in memory and reuses them while the camera, exposure and individual lamp gains change. A cancelled epoch discards the unfinished model.
 
 **Compare** splits the same camera between two selectable methods. Drag the divider or use the Wipe slider. Toggle the boundary markers to inspect positions included in the leak diagnostic. The table reports CPU milliseconds for one evaluation of every sampled patch, including Swift call overhead. This is independent of display refresh rate. **Export** writes either the field alone or a folder containing the field, C and Metal decoders and a machine-readable measurement report.

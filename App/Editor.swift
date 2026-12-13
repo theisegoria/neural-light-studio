@@ -21,6 +21,7 @@ struct Editor: View {
     @State private var right = 3
     @State private var wipe = 0.5
     @State private var markers = false
+    @State private var cpuReference = false
     @State private var camera = Camera()
     @State private var dragStart: Camera?
     @SceneStorage("showInspector") private var inspector = true
@@ -60,7 +61,7 @@ struct Editor: View {
             }
             .inspector(isPresented: $inspector) {
                 Controls(document: document, workspace: desk.rawValue, extent: report?.extent,
-                         baseline: $right, markers: $markers)
+                         baseline: $right, markers: $markers, cpuReference: $cpuReference)
                     .inspectorColumnWidth(min: 220,ideal:Theme.Size.inspector,max:330)
             }
         }
@@ -76,6 +77,7 @@ struct Editor: View {
         .onChange(of: document.project,initial:true) { run() }
         .onChange(of: desk) { run() }
         .onChange(of: markers) { run() }
+        .onChange(of: cpuReference) { run() }
         .onDisappear { cancel() }
         .onReceive(NotificationCenter.default.publisher(for:.studioWorkspace)) { event in
             guard active, let index = event.object as? Int, Desk.allCases.indices.contains(index) else { return }
@@ -253,6 +255,7 @@ struct Editor: View {
         cancel()
         let id = runID
         let target = desk, project = document.project, show = markers
+        let useCPU = cpuReference && (target == .sample || target == .compare)
         failure = nil
         output = nil
         progress = 0
@@ -263,9 +266,9 @@ struct Editor: View {
                 try await Task.sleep(for:.milliseconds(120))
                 let work = Task.detached(priority:.userInitiated) {
                     if target == .scene || target == .sample {
-                        return try Engine.scenePreview(project,coverage:target == .sample)
+                        return try Engine.scenePreview(project,coverage:target == .sample,cpuReference:useCPU)
                     }
-                    return try Engine.comparison(project,retrain:force,mark:show) { epoch, value in
+                    return try Engine.comparison(project,retrain:force,mark:show,cpuReference:useCPU) { epoch, value in
                         Task { @MainActor in
                             guard id == runID else { return }
                             if epoch == 1 { loss = [] }
@@ -280,6 +283,7 @@ struct Editor: View {
                 revision += 1
                 report = result
                 status = "\(result.sceneTriangles) " + String(localized:"triangles") + " · \(result.boundaryCount) " + String(localized:"boundary samples")
+                if useCPU { status += " · " + String(localized:"CPU reference") }
             } catch {
                 guard id == runID else { return }
                 report = nil
