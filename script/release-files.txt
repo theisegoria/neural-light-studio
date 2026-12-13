@@ -1,13 +1,16 @@
 CONTRIBUTING.md
 Examples/Failure.nlightcurves
 Examples/Sample.nlightproject
+Examples/receiver.c
 LICENSE
 NOTICE
 README.md
 Resources/IconArtwork/Previews/Default-128.png
 Runtime/decoder.c
+Runtime/module.modulemap
 Runtime/nlight_decode.metal
 Runtime/nlight_decoder.h
+Runtime/studiolink.h
 THIRD_PARTY_NOTICES.md
 docs/Benchmarks.md
 docs/CPUReference.md
@@ -16,4 +19,5 @@ docs/Engine.md
 docs/NLIGHT_FORMAT.md
 docs/Release.md
 docs/Roadmap.md
+docs/STUDIOLINK.md
 docs/Version-0.2.md

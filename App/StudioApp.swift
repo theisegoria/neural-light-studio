@@ -5,6 +5,7 @@ import StudioKit
 @Observable final class StudioDocument: Document {
     static let readableContentTypes = [UTType(exportedAs: Studio.identifier + ".project", conformingTo: .json)]
     var project = Project()
+    let gameLink = GameLinkSession()
 
     func reader(configuration: sending ReadConfiguration) -> sending FileWrapperDocumentReader<Project> {
         FileWrapperDocumentReader(configuration) { wrapper in
@@ -12,10 +13,8 @@ import StudioKit
             return try Project.read(data)
         }
     }
-    func writer(configuration: sending WriteConfiguration) -> sending FileWrapperDocumentWriter<Project> {
-        FileWrapperDocumentWriter(configuration) { project, _ in
-            FileWrapper(regularFileWithContents: try project.encoded())
-        }
+    func writer(configuration: sending WriteConfiguration) -> sending LinkDocumentWriter {
+        LinkDocumentWriter(configuration:configuration,session:gameLink)
     }
     @MainActor func snapshot(contentType: UTType) async throws -> sending Project { project }
     @MainActor func apply(snapshot: sending Project, previous: sending Project?) async throws {

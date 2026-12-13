@@ -1,0 +1,111 @@
+import Foundation
+import Testing
+#if STUDIO_SUITE
+@testable import StudioLink
+#else
+@testable import StudioKit
+#endif
+
+private func linkSandbox() throws -> URL {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("studio-link-test-"+UUID().uuidString)
+    try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
+    return dir
+}
+
+private func linkFixture(_ dir: URL) throws -> URL {
+    let file = dir.appendingPathComponent("test.facetrack")
+    try Data([70,84,82,75,3,0,61,0,0,1,2,3]).write(to:file)
+    return file
+}
+
+@Test func linkCanonicalTicketChecksumAndReplies() throws {
+    let root = try linkSandbox()
+    defer { try? FileManager.default.removeItem(at:root) }
+    let f = try linkFixture(root)
+    let bytes = try Data(contentsOf:f)
+    #expect(StudioLink.checksum(Data("123456789".utf8)) == 0xcbf43926)
+    let t = try StudioLink.send(f,channel:"test",id:"slot_1",tool:"face-animation",root:root)
+    let folder = root.appendingPathComponent("test")
+    let exact = #"{"assetId":"slot_1","assetKind":"facetrack","authority":"presentation","bytes":12,"crc32":\#(t.crc32),"format":"studiolink.ticket","formatVersion":3,"path":"asset-1.facetrack","schemaVersion":1,"seq":1,"tool":"face-animation","toolVersion":"0.1.0"}"#
+    #expect(try Data(contentsOf:folder.appendingPathComponent("ticket-1.json")) == Data(exact.utf8))
+    #expect(try Data(contentsOf:folder.appendingPathComponent(t.path)) == bytes)
+    #expect(try StudioLink.status(channel:"test",sequence:1,root:root) == nil)
+    let ack = folder.appendingPathComponent("ack-1.json")
+    try Data(#"{"format":"studiolink.ack","message":"frame 29","schemaVersion":1,"seq":1,"status":"applied"}"#.utf8).write(to:ack)
+    #expect(try StudioLink.status(channel:"test",sequence:1,root:root)?.message == "frame 29")
+    try Data(#"{"format":"studiolink.ack","message":"stale","schemaVersion":1,"seq":2,"status":"applied"}"#.utf8).write(to:ack)
+    #expect(throws:LinkError.self) { try StudioLink.status(channel:"test",sequence:1,root:root) }
+}
+
+@Test func linkPrunesOnlyMatchingSeries() throws {
+    let root = try linkSandbox()
+    let fm = FileManager.default
+    defer { try? fm.removeItem(at:root) }
+    let f = try linkFixture(root)
+    let folder = try StudioLink.directory("test",root:root)
+    let unrelated = folder.appendingPathComponent("notes.txt")
+    try Data("keep".utf8).write(to:unrelated)
+    for i in 1...35 {
+        let t = try StudioLink.send(f,channel:"test",id:i == 2 ? "other" : "test",tool:"face-animation",root:root)
+        #expect(t.seq == UInt64(i))
+    }
+    let kept = try StudioLink.slots(folder)
+    #expect(kept.count == 33 && kept[0].seq == 2 && kept[1].seq == 4)
+    #expect(try Data(contentsOf:unrelated) == Data("keep".utf8))
+    for prefix in ["asset-","ticket-"] {
+        let files = try fm.contentsOfDirectory(atPath:folder.path).filter { $0.hasPrefix(prefix) }
+        #expect(files.count == 33)
+    }
+    #expect(throws:LinkError.self) { try StudioLink.status(channel:"test",sequence:1,root:root) }
+}
+
+@Test func linkRejectsUnsafeInputsAndMalformedState() throws {
+    let root = try linkSandbox()
+    let fm = FileManager.default
+    defer { try? fm.removeItem(at:root) }
+    let f = try linkFixture(root)
+    for name in ["", ".", "..", "../test","a/b","a b","hello\n",String(repeating:"x",count:65)] {
+        #expect(throws:LinkError.self) { try StudioLink.directory(name,root:root) }
+        #expect(throws:LinkError.self) { try StudioLink.send(f,channel:"a",id:name,tool:"face-animation",root:root) }
+    }
+    let redirected = root.appendingPathComponent("alias")
+    try fm.createSymbolicLink(at:redirected,withDestinationURL:root)
+    #expect(throws:LinkError.self) { try StudioLink.directory("alias",root:root) }
+    let linked = root.appendingPathComponent("alias.facetrack")
+    try fm.createSymbolicLink(at:linked,withDestinationURL:f)
+    #expect(throws:LinkError.self) { try StudioLink.send(linked,channel:"a",id:"a",tool:"face-animation",root:root) }
+    #expect(throws:LinkError.self) { try StudioLink.send(f,channel:"a",id:"a",tool:"neural-motion",root:root) }
+    let a = try StudioLink.directory("a",root:root)
+    try Data("1 facetrack broken".utf8).write(to:a.appendingPathComponent("head"))
+    #expect(throws:LinkError.self) { try StudioLink.send(f,channel:"a",id:"a",tool:"face-animation",root:root) }
+    try Data([70,84,82,75,4,0,61,0]).write(to:f)
+    #expect(throws:LinkError.self) { try StudioLink.send(f,channel:"b",id:"a",tool:"face-animation",root:root) }
+}
+
+@Test func linkTerrainIsAtomicAndSeparatesSimulationFromScatter() throws {
+    let root = try linkSandbox()
+    let fm = FileManager.default
+    defer { try? fm.removeItem(at:root) }
+    let terrain = root.appendingPathComponent("Test.terrain")
+    let layers = terrain.appendingPathComponent("scatter")
+    try fm.createDirectory(at:layers,withIntermediateDirectories:true)
+    for file in ["rivers.json","lakes.json","scene.gltf","height.u16","soil.u16","sediment.u16","bedrock.u16",
+                 "wetness.u8","protected.u8","filled.u16","flow_direction.u8","flow_accumulation.u32","private.txt"] {
+        try Data([1,2,3]).write(to:terrain.appendingPathComponent(file))
+    }
+    try Data(#"{"format":"terrain","version":1,"versionMinor":2,"scatter":[{"id":"pine"}]}"#.utf8)
+        .write(to:terrain.appendingPathComponent("manifest.json"))
+    for file in ["pine.json","pine.instances.f32","pine.class.u16","pine.cell.u32"] {
+        try Data().write(to:layers.appendingPathComponent(file))
+    }
+    for scatter in [false,true] {
+        let ticket = try StudioLink.send(terrain,channel:"host",id:"world",tool:"terrain-studio",scatter:scatter,root:root)
+        #expect(ticket.authority == (scatter ? "presentation" : "simulation"))
+        let data = try Data(contentsOf:root.appendingPathComponent("host/"+ticket.path))
+        #expect(data.starts(with:"SLB1".utf8))
+        #expect(data.range(of:Data("private.txt".utf8)) == nil)
+        #expect((data.range(of:Data("height.u16".utf8)) == nil) == scatter)
+        #expect(data.range(of:Data("scatter/pine.json".utf8)) != nil)
+        #expect(StudioLink.checksum(data) == ticket.crc32)
+    }
+}

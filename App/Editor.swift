@@ -71,7 +71,7 @@ struct Editor: View {
         }
         .navigationTitle(Studio.name)
         .navigationSubtitle(document.project.inputName ?? String(localized:"Indirect light"))
-        .toolbar { tools }
+        .toolbar { tools; ToolbarItem { GameLinkButton(document:document) } }
         .fileImporter(isPresented: $importing, allowedContentTypes: [UTType(filenameExtension: "gltf") ?? .data]) { result in
             switch result {
             case .success(let url): Task { await load(url) }

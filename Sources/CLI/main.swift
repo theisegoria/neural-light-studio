@@ -10,6 +10,7 @@ let usage = """
   \(Studio.cli) export <project> --out <file-or-folder>
 \(Engine.help)
 \(StudioBench.usage)
+\(StudioLink.usage)
 """
 
 func read(_ path: String) throws -> Project {
@@ -17,6 +18,7 @@ func read(_ path: String) throws -> Project {
 }
 
 func execute() throws -> String {
+    if args.first == "link" { return try StudioLink.run(Array(args.dropFirst()),tool:Studio.cli) }
     if args.first == "bench" { return try StudioBench.run(Array(args.dropFirst())) }
     switch args.first {
     case nil, "-h", "help", "--help":

@@ -1,0 +1,4 @@
+module LightRuntime {
+    header "nlight_decoder.h"
+    export *
+}

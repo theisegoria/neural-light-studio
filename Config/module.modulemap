@@ -1,7 +1,3 @@
-module LightRuntime {
-    header "../Runtime/nlight_decoder.h"
-    export *
-}
 module Baker {
     header "../Sources/Baker/include/Baker.h"
     export *
