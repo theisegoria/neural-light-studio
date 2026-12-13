@@ -42,7 +42,7 @@ The study independently traces each angle. It compares the resulting mixed irrad
 
 A changed receiver has RGB distance above 2% of the closed RGB magnitude with a 0.001 magnitude floor. The candidate bounds are a half-open box in finest-grid cells, with surface samples on the upper face clamped to the last cell. When nothing crosses the threshold, `changedEndpoints` is absent. This box describes changed **sampled receivers**. It cannot certify that every point outside it is unchanged.
 
-The experiment emits no patch assets. It measures neither trained endpoint reconstruction nor latent blending. Arbitrary glTF state groups, a frozen-decoder fitter, compact patch storage and overlap handling remain future work.
+The reference-only `door-study` command emits no patch assets. Use [the separate bake](#export-a-hinged-door) to measure trained endpoints and runtime blending.
 
 ## Observed results
 
@@ -67,3 +67,40 @@ The door experiment used the same two lamp gains and ray count. Here are the mix
 The endpoint blend has zero error at its endpoints by construction. It was worse than holding the closed state at 22.5° and 45°. Of 280 receivers, 269 crossed the change threshold. Their enclosing box covered the entire 8 × 8 × 8 grid, offering no spatial saving in this small room.
 
 Run `swift test -j 3` to exercise [the CPU checks](../Tests/KitTests/CPUReferenceTests.swift). They cover dark misses, rejected query IDs, global sampling order, nonuniform gains, per-lamp comparisons at 1, 2, 8, 16 and 32 layers, the editor's displayed held-out metric, all five angles, a near-black tolerance and a no-change case. These fixture-specific checks do not guarantee accuracy or performance on imported levels.
+
+## Export a hinged door
+
+Choose **Door** (⌘6) with the sample open. Move **Door opening** through 0–90°. The slider drives an approximation of indirect light on the five fixed panels. The partition and moving leaf are unlit orientation guides. **Blend latents** switches to a single decode. **Export Door** saves both methods in a new folder. This workspace uses the CPU tracer, independently of the Compare workspace. The slider is a preview control and is not saved in the project.
+
+From the checkout root, run the following with a fresh output directory.
+
+```sh
+swift build -c release -j 3
+cli="$(swift build -c release --show-bin-path)/neural-light"
+mkdir -p build
+"$cli" door-bake Examples/Sample.nlightproject --out build/Door
+"$cli" door-decode build/Door 0.5 0.2 0 1 0 1 0
+"$cli" door-bake Examples/Sample.nlightproject --out build/Unchanged --degrees 0
+```
+
+The query takes the host weight, position in metres and unit normal. It uses the gains in `Door.json` and returns linear RGB. The C99 and Metal APIs also accept host gains. The optional `--degrees` argument sets the second endpoint in the range 0–90°, default 90°. At zero the two traces coincide. The report explains the absence of `Open.nlightpatch` and the query uses `Closed.nlight` alone.
+
+Of 1,960 receivers, 280 are reserved before region selection and fitting. A finest-grid cell becomes active if any training receiver changes by more than 2% on any lamp, using the same 0.001 floor as the reference study. Each cell is a separate axis-aligned box. The mask avoids changing interior cells simply because the enclosing bounds span the room. It also means unseen cells keep the closed lighting, and there can be discontinuities at mask edges.
+
+The closed model and independent open comparison each train for the configured epoch count. The patch starts from the quantized closed grids and runs twice as many grid-only epochs using open rows inside the mask. Its decoder stays frozen. The [sidecar](NLIGHT_FORMAT.md#nlp1-hinged-door-sidecar) contains changed vertices and two bitsets. The host expands it into one extra field at load. The storage saving applies to distribution, while this implementation still holds two fields and the sidecar in memory. One procedural group is supported. Imported glTF nodes, multiple groups, overlap order and continuously traced runtime lighting remain outside this preview.
+
+### Sample measurements
+
+One release run on the two-layer sample used 32 rays and six epochs per full field. Of 512 cells, 260 were active, including all 280 held-out receivers. The patch added 3,823 bytes versus 17,248 for a second field, a 77.8% reduction in incremental field storage. The report and decoder sources are excluded from both counts. Training took 19.58 ms for closed, 37.63 ms for the 12-epoch patch and 19.54 ms for the independent open field. The patch trades more offline fitting time for fewer shipped bytes.
+
+| Angle | Closed field | Traced endpoint blend | Decoded output blend | Requantized latent blend |
+| ---: | ---: | ---: | ---: | ---: |
+| 0° | 0.010318 | 0 | 0.010318 | 0.010318 |
+| 22.5° | 0.012053 | 0.005506 | 0.013115 | 0.013859 |
+| 45° | 0.017954 | 0.013097 | 0.019234 | 0.021017 |
+| 67.5° | 0.050088 | 0.008892 | 0.019365 | 0.020433 |
+| 90° | 0.066364 | 0 | 0.012513 | 0.012513 |
+
+Each entry is relative MSE against a separate CPU trace at that angle. The independently trained open field scored 0.011618. The patch scored 1.077× that value on this fixture. Holding the closed model was more accurate at 22.5° and 45° than either approximation. At 45°, output blending took 0.356 ms for the 280 queries. Latent blending took 0.182 ms plus 0.022 ms to rebuild the temporary field. These single-run Swift and C timings include result collection and exclude rendering. They are diagnostics, not frame-rate guarantees.
+
+[Door tests](../Tests/KitTests/DoorPatchTests.swift) check the sample endpoint ratio, frozen weights, unchanged cells, corrupt data rejection, no-change fitting and C99/Metal agreement. On this Mac the two blending methods across three weights and 283 positions produced a peak RGB distance of 3.43 × 10⁻⁷ or less.

@@ -49,10 +49,18 @@ struct Controls: View {
                     else { Text(project.inputName ?? "glTF").lineLimit(2) }
                     LabeledContent("Bounds",value:extent.map { String(format:"%.2f m",$0) } ?? "—")
                 }
-                if workspace == "Train" || workspace == "Sample" {
+                if workspace == "Door" {
+                    heading("Door")
+                    Text("The sample room has one hinged door. CPU traces train both endpoints. The frame and leaf are unlit guides.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                    Text("Blend latents uses a single decode with requantized grids. Export includes both methods.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                    Divider()
+                }
+                if workspace == "Train" || workspace == "Sample" || workspace == "Door" {
                     heading("Sampling")
                     row("rays")
-                    if workspace == "Train" { row("epochs") }
+                    if workspace == "Train" || workspace == "Door" { row("epochs") }
                     Divider()
                 }
                 if workspace != "Sample" && workspace != "Export" {
@@ -66,7 +74,7 @@ struct Controls: View {
                             ParameterRow(control:Control(key,"Lamp \(index+1)",0...3,project[warm ? "warm":"cool"],0.05),document:document)
                         }
                     }
-                    Text("Adjust intensities without rebaking.").font(.caption).italic().foregroundStyle(.secondary)
+                    if workspace != "Door" { Text("Adjust intensities without rebaking.").font(.caption).italic().foregroundStyle(.secondary) }
                     if workspace == "Compare" {
                         row("exposure")
                         Divider()

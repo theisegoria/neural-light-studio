@@ -121,6 +121,77 @@ static inline void nl_decode(const void *data,const float *position,const float 
         }
     }
 }
+
+/* NLP1 is an optional single-variant sidecar. A cell bitset gates the effect;
+   a node bitset identifies the following tightly packed 8-byte replacements.
+   All addressing is derived from the validated field. See NLIGHT_FORMAT.md. */
+static inline uint32_t nl_fingerprint(const void *bytes, size_t size) {
+    const uint8_t *p=(const uint8_t*)bytes;
+    uint32_t h=2166136261u;
+    for(size_t i=0;i<size;i++) h=(h^p[i])*16777619u;
+    return h;
+}
+static inline int nl_enabled(const uint8_t *bits, unsigned i) {
+    return (bits[i>>3]>>(i&7))&1;
+}
+/* Validate before writing. The caller supplies distinct, 4-byte aligned output
+   storage of fieldSize bytes. Use weight=1 for normal decoded-output blending.
+   Fractional weights implement experimental requantized latent blending. */
+static inline int nl_prepare_door(const void *base, size_t fieldSize,
+        const void *patch, size_t patchSize, float weight, void *out, size_t capacity) {
+    if(!nl_validate(base,fieldSize) || !patch || patchSize<40 || !out ||
+       ((uintptr_t)out&3) || out==base || out==patch || capacity<fieldSize ||
+       !(weight>=0 && weight<=1)) return 0;
+    NLHeader h; memcpy(&h,base,64);
+    uint32_t t[10]; memcpy(t,patch,40);
+    unsigned cells=h.side*h.side*h.side, nodes=h.grid_bytes/8;
+    unsigned offset=40+cells/8+(nodes+7)/8;
+    if(t[0]!=0x31504c4eu || t[1]!=1 || t[2]!=nl_fingerprint(base,fieldSize) ||
+       t[3]!=h.side || t[4]!=h.layers || t[5]!=(0xffffffffu>>(32-h.layers)) ||
+       t[6]>cells || t[7]>nodes || t[8]!=offset || patchSize!=offset+8*t[7]) return 0;
+    const uint8_t *bits=(const uint8_t*)patch+40, *map=bits+cells/8;
+    if(t[9]!=nl_fingerprint(bits,patchSize-40)) return 0;
+    unsigned active=0, changed=0;
+    for(unsigned i=0;i<cells;i++) active+=nl_enabled(bits,i);
+    for(unsigned i=0;i<nodes;i++) changed+=nl_enabled(map,i);
+    for(unsigned i=nodes;i<((nodes+7)/8)*8;i++) if(nl_enabled(map,i)) return 0;
+    if(active!=t[6] || changed!=t[7] || (!active && changed)) return 0;
+    memcpy(out,base,fieldSize);
+    uint8_t *g=(uint8_t*)out+64;
+    const uint8_t *src=(const uint8_t*)patch+offset;
+    for(unsigned i=0;i<nodes;i++) if(nl_enabled(map,i)) {
+        for(unsigned c=0;c<8;c++,src++) {
+            uint8_t *v=g+8*i+c;
+            *v=(uint8_t)roundf(*v+weight*((float)*src-*v));
+        }
+    }
+    return 1;
+}
+/* Use only with a patch successfully prepared above. The positive outside
+   boundary belongs to the final cell. Positions outside the field use base. */
+static inline int nl_door_active(const void *base,const void *patch,const float *position) {
+    NLHeader h; memcpy(&h,base,64);
+    unsigned cell=0;
+    for(int i=2;i>=0;i--) {
+        float p=(position[i]-h.origin[i])/h.extent;
+        if(!(p>=0 && p<=1)) return 0;
+        cell=cell*h.side+(p>=1?h.side-1:(unsigned)(p*h.side));
+    }
+    return nl_enabled((const uint8_t*)patch+40,cell);
+}
+static inline void nl_decode_door(const void *base,const void *prepared,const void *patch,
+        float weight,const float *position,const float *normal,const float *gains,float *rgb) {
+    if(!(weight>0) || !nl_door_active(base,patch,position)) {
+        nl_decode(base,position,normal,gains,rgb);
+    } else if(weight>=1) {
+        nl_decode(prepared,position,normal,gains,rgb);
+    } else {
+        float open[3];
+        nl_decode(base,position,normal,gains,rgb);
+        nl_decode(prepared,position,normal,gains,open);
+        for(int c=0;c<3;c++) rgb[c]+=weight*(open[c]-rgb[c]);
+    }
+}
 #ifdef __cplusplus
 }
 #endif

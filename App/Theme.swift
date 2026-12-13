@@ -59,6 +59,7 @@ struct StudioCommands: Commands {
                 Button("Train") { NotificationCenter.default.post(name: .studioWorkspace, object: 2) }.keyboardShortcut("3", modifiers: .command)
                 Button("Compare") { NotificationCenter.default.post(name: .studioWorkspace, object: 3) }.keyboardShortcut("4", modifiers: .command)
                 Button("Export") { NotificationCenter.default.post(name: .studioWorkspace, object: 4) }.keyboardShortcut("5", modifiers: .command)
+                Button("Door") { NotificationCenter.default.post(name: .studioWorkspace, object: 5) }.keyboardShortcut("6", modifiers: .command)
             }
         }
     }

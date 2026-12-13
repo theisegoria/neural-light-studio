@@ -14,6 +14,8 @@ Compare the reference and neural views near the box and inspect the error distri
 
 Select **CPU** under **Reference tracer** in Sample or Compare to check the lighting independently. The [CPU and hinged-door study](docs/CPUReference.md) includes commands, measurements and current limitations.
 
+Choose **Door** (⌘6) to train the procedural room, scrub the opening angle and compare output blending with single-decode latent blending. **Export Door** saves the closed NLGT, a sparse [runtime patch](docs/NLIGHT_FORMAT.md#nlp1-hinged-door-sidecar), both decoders and a measured quality report. See the [CLI example and limits](docs/CPUReference.md#export-a-hinged-door).
+
 Drag to orbit, use the zoom slider to inspect details, and double-click to reset the camera. Save the project to preserve the inputs. Export creates a separate runtime artifact.
 
 ## Independent lighting layers

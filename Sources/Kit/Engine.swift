@@ -118,6 +118,8 @@ public enum Engine {
       sample <project> [--cpu] --out samples.f32
       cpu-report <project> [--compare-metal]
       door-study <sample-project>
+      door-bake <sample-project> --out <new-folder> [--degrees <0...90>]
+      door-decode <folder> <weight> x y z nx ny nz
       probes <project> --out probes.f32
       export-decoder --out <folder>
       train <project> --out <file.nlight>
@@ -168,8 +170,17 @@ public enum Engine {
             try exportDecoders(to: URL(fileURLWithPath: args[2]))
             return args[2]
         }
+        if args[0] == "door-decode", args.count == 9 { return try DoorBake.query(args) }
         let data = try Data(contentsOf: URL(fileURLWithPath: args[1]))
         switch args[0] {
+        case "door-bake" where (args.count == 4 || args.count == 6) && args[2] == "--out":
+            let angle: Double
+            if args.count == 4 { angle = 90 }
+            else if args[4] == "--degrees", let value = Double(args[5]) { angle = value }
+            else { throw StudioError(help) }
+            let door = try DoorBake(Project.read(data),openDegrees:angle)
+            try door.export(to:URL(fileURLWithPath:args[3]))
+            return "Door patch \(door.patchBytes) B, second field \(door.fieldBytes) B. See \(args[3])/Door.json"
         case "door-study" where args.count == 2:
             let report = try DoorStudy.run(Project.read(data))
             let encoder = JSONEncoder()

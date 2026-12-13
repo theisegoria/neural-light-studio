@@ -3,10 +3,10 @@ import StudioKit
 import UniformTypeIdentifiers
 
 private enum Desk: String, CaseIterable, Identifiable {
-    case scene = "Scene", sample = "Sample", train = "Train", compare = "Compare", export = "Export"
+    case scene = "Scene", sample = "Sample", train = "Train", compare = "Compare", export = "Export", door = "Door"
     var id: String { rawValue }
     var index: Int { Self.allCases.firstIndex(of: self) ?? 0 }
-    var symbol: String { ["cube","square.grid.3x3","chart.xyaxis.line","rectangle.split.2x1","square.and.arrow.up"][index] }
+    var symbol: String { ["cube","square.grid.3x3","chart.xyaxis.line","rectangle.split.2x1","square.and.arrow.up","door.left.hand.open"][index] }
 }
 
 struct Editor: View {
@@ -22,6 +22,9 @@ struct Editor: View {
     @State private var wipe = 0.5
     @State private var markers = false
     @State private var cpuReference = false
+    @State private var door: DoorBake?
+    @State private var doorWeight = 0.5
+    @State private var latent = false
     @State private var camera = Camera()
     @State private var dragStart: Camera?
     @SceneStorage("showInspector") private var inspector = true
@@ -56,6 +59,7 @@ struct Editor: View {
                 if desk == .compare && showMetrics { results }
                 if desk == .train { chart }
                 if desk == .export { exportRow }
+                if desk == .door, let door { doorControls(door) }
                 Divider()
                 statusBar
             }
@@ -106,6 +110,10 @@ struct Editor: View {
             if desk == .export {
                 Button("Export…") { save(package:true) }.primaryStudioAction()
                     .disabled(job != nil || report == nil)
+            }
+            if desk == .door {
+                Button("Export Door…") { save(package:true) }.primaryStudioAction()
+                    .disabled(job != nil || door == nil)
             }
             Button("Reset Camera", systemImage:"viewfinder") { camera = Camera() }.keyboardShortcut("0")
             Button("Inspector", systemImage:"sidebar.right") { inspector.toggle() }
@@ -218,6 +226,40 @@ struct Editor: View {
         }.padding(12)
     }
 
+    private struct Pose: Equatable {
+        let weight: Double
+        let latent: Bool
+    }
+
+    private func doorControls(_ bake: DoorBake) -> some View {
+        let pose = Pose(weight:doorWeight,latent:latent)
+        return VStack(alignment:.leading,spacing:8) {
+            HStack {
+                Slider(value:$doorWeight,in:0...1) { Text("Door opening") }
+                Text("\(Int((doorWeight*90).rounded()))°").monospacedDigit().frame(minWidth:40)
+                Toggle("Blend latents",isOn:$latent).toggleStyle(.checkbox)
+            }
+            HStack {
+                Text("Patch / field")
+                Text("\(bake.patchBytes) / \(bake.fieldBytes) B")
+                Spacer()
+                Text("Open relative MSE · patch / dedicated")
+                Text("\(number(bake.openError)) / \(number(bake.dedicatedError))")
+            }.font(.caption.monospacedDigit())
+        }.padding(12).disabled(job != nil)
+            .task(id:pose) {
+                do {
+                    let frame = try await Task.detached(priority:.userInitiated) {
+                        try bake.preview(weight:pose.weight,latent:pose.latent)
+                    }.value
+                    try Task.checkCancellation()
+                    guard desk == .door, door != nil else { return }
+                    revision += 1
+                    report = frame
+                } catch is CancellationError {} catch { failure = error.localizedDescription }
+            }
+    }
+
     private var exportRow: some View {
         HStack {
             Label("Field, decoders and comparison report", systemImage:"shippingbox")
@@ -255,6 +297,8 @@ struct Editor: View {
         cancel()
         let id = runID
         let target = desk, project = document.project, show = markers
+        door = nil
+        if target == .door || report?.surfaces.count == 1 { report = nil }
         let useCPU = cpuReference && (target == .sample || target == .compare)
         failure = nil
         output = nil
@@ -264,6 +308,22 @@ struct Editor: View {
         job = Task {
             do {
                 try await Task.sleep(for:.milliseconds(120))
+                if target == .door {
+                    guard project.input == nil else {
+                        failure = String(localized:"Choose Use Sample to bake the hinged door.")
+                        status = String(localized:"Door")
+                        job = nil
+                        return
+                    }
+                    status = String(localized:"Fitting door patch…")
+                    let fit = Task.detached(priority:.userInitiated) { try DoorBake(project) }
+                    let baked = try await withTaskCancellationHandler { try await fit.value } onCancel: { fit.cancel() }
+                    guard id == runID else { return }
+                    door = baked
+                    status = String(localized:"Door · CPU reference")
+                    job = nil
+                    return
+                }
                 let work = Task.detached(priority:.userInitiated) {
                     if target == .scene || target == .sample {
                         return try Engine.scenePreview(project,coverage:target == .sample,cpuReference:useCPU)
@@ -312,7 +372,8 @@ struct Editor: View {
 
     private func save(package: Bool) {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = document.project.name+(package ? " Bake":".nlight")
+        let state = desk == .door ? door : nil
+        panel.nameFieldStringValue = document.project.name+(state != nil ? " Door" : (package ? " Bake":".nlight"))
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let source = document.project, metrics = report?.results ?? []
         let id = UUID()
@@ -321,7 +382,9 @@ struct Editor: View {
         job = Task {
             do {
                 let work = Task.detached {
-                    if package {
+                    if let state {
+                        try state.export(to:url)
+                    } else if package {
                         let fm = FileManager.default
                         let scratch = url.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
                         try fm.createDirectory(at:scratch,withIntermediateDirectories:false)

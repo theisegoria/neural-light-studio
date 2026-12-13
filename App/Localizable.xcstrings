@@ -1,6 +1,17 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Door": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Door"}},"ja":{"stringUnit":{"state":"needs_review","value":"ドア"}}}},
+    "Export Door…": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Export Door…"}},"ja":{"stringUnit":{"state":"needs_review","value":"ドアを書き出す…"}}}},
+    "Door opening": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Door opening"}},"ja":{"stringUnit":{"state":"needs_review","value":"ドアの開き具合"}}}},
+    "Blend latents": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Blend latents"}},"ja":{"stringUnit":{"state":"needs_review","value":"潜在値を補間"}}}},
+    "Patch / field": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Patch / field"}},"ja":{"stringUnit":{"state":"needs_review","value":"パッチ / フィールド"}}}},
+    "Open relative MSE · patch / dedicated": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Open relative MSE · patch / dedicated"}},"ja":{"stringUnit":{"state":"needs_review","value":"全開時の相対平均二乗誤差 · パッチ / 専用"}}}},
+    "Choose Use Sample to bake the hinged door.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Choose Use Sample to bake the hinged door."}},"ja":{"stringUnit":{"state":"needs_review","value":"開き戸をベイクするには「サンプルを使用」を選択してください。"}}}},
+    "Fitting door patch…": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Fitting door patch…"}},"ja":{"stringUnit":{"state":"needs_review","value":"ドアのパッチを学習中…"}}}},
+    "Door · CPU reference": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Door · CPU reference"}},"ja":{"stringUnit":{"state":"needs_review","value":"ドア · CPUの参照値"}}}},
+    "The sample room has one hinged door. CPU traces train both endpoints. The frame and leaf are unlit guides.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"The sample room has one hinged door. CPU traces train both endpoints. The frame and leaf are unlit guides."}},"ja":{"stringUnit":{"state":"needs_review","value":"サンプルの部屋には開き戸が1つあります。全閉と全開の学習にCPUのトレース結果を使用します。枠と扉は照明計算の対象外です。"}}}},
+    "Blend latents uses a single decode with requantized grids. Export includes both methods.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Blend latents uses a single decode with requantized grids. Export includes both methods."}},"ja":{"stringUnit":{"state":"needs_review","value":"潜在値の補間では、再量子化したグリッドを1回デコードします。両方の方式を書き出せます。"}}}},
     "Reference tracer": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Reference tracer"}},"ja":{"stringUnit":{"state":"needs_review","value":"参照用トレーサー"}}}},
     "Metal": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Metal"}},"ja":{"stringUnit":{"state":"needs_review","value":"Metal"}}}},
     "CPU": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"CPU"}},"ja":{"stringUnit":{"state":"needs_review","value":"CPU"}}}},

@@ -17,7 +17,7 @@ void backward(const float *w, float *gw, int a, int b, const float *x,
     }
 }
 }
-extern "C" int nl_train(const float *rows, int count, int side, int layers,
+static int train(bool frozen, const float *rows, int count, int side, int layers,
                          int passes, uint32_t seed, unsigned char *result, NLEpoch progress, void *context) {
     if (!rows || !result || count<1 || layers<1 || layers>32 || passes<1 ||
         side<4 || side>128 || (side & (side-1))) return 0;
@@ -29,6 +29,10 @@ extern "C" int nl_train(const float *rows, int count, int side, int layers,
     for(int i=0;i<cells;i++) g[i]=rand(rng)*0.08f;
     for(int i=0;i<nw;i++) w[i]=rand(rng)*(i>=2336 ? 0.12f:0.27f);
 
+    if (frozen) {
+        for (int i=0;i<cells;i++) g[i]=result[i]/127.5f-1;
+        memcpy(w,result+cells,nw*sizeof(float));
+    }
     std::vector<int> order(count);
     std::iota(order.begin(),order.end(),0);
     for(int epoch=0;epoch<passes;++epoch) {
@@ -60,8 +64,9 @@ extern "C" int nl_train(const float *rows, int count, int side, int layers,
             backward(w,dw,39,32,x,dx,a,da,true);
             for(int j=0;j<24;j++) for(int c=0;c<8;++c) grad[ids[j]+c]+=blend[j]*dx[(j/8)*8+c];
             if((sample+1)%32==0 || sample+1==count) {
+                if (frozen) std::fill(dw,dw+nw,0.f);
                 const float decay=1.f-0.82f*epoch/passes;
-                for(int i=0;i<total;i++) {
+                for(int i=0;i<(frozen?cells:total);i++) {
                     float v=grad[i]/32.f;
                     mean[i]=0.9f*mean[i]+0.1f*v;
                     var[i]=0.999f*var[i]+0.001f*v*v;
@@ -76,4 +81,13 @@ extern "C" int nl_train(const float *rows, int count, int side, int layers,
     for(int i=0;i<cells;i++) result[i]=(unsigned char)roundf((1+g[i])*127.5f);
     memcpy(result+cells,w,nw*sizeof(float));
     return 1;
+}
+
+extern "C" int nl_train(const float *rows, int count, int side, int layers,
+                        int passes, uint32_t seed, unsigned char *result, NLEpoch progress, void *context) {
+    return train(false,rows,count,side,layers,passes,seed,result,progress,context);
+}
+extern "C" int nl_fit_grids(const float *rows, int count, int side, int layers,
+                            int passes, unsigned char *payload, NLEpoch progress) {
+    return train(true,rows,count,side,layers,passes,1729,payload,progress,nullptr);
 }

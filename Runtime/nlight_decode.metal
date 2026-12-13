@@ -79,3 +79,25 @@ kernel void decodeSamples(device const uchar* data [[buffer(0)]],device const fl
                            uint i [[thread_position_in_grid]]) {
     results[i]=nlight_decode(data,points[2*i],points[2*i+1],gains);
 }
+
+// Prepare and validate the endpoint once with nl_prepare_door on the host.
+inline float3 nlight_door(device const uchar* base, device const uchar* prepared,
+                         device const uchar* patch, float weight, float3 p, float3 n,
+                         constant float* gains) {
+    device const NLHeader& h=*reinterpret_cast<device const NLHeader*>(base);
+    float3 q=(p-float3(h.origin))/h.extent;
+    if (!(weight>0) || !all(q>=0) || !all(q<=1)) return nlight_decode(base,p,n,gains);
+    uint3 c=min(uint3(q*h.side),uint3(h.side-1));
+    uint id=c.x+h.side*(c.y+h.side*c.z);
+    if (!(patch[40+(id>>3)] & (1u<<(id&7)))) return nlight_decode(base,p,n,gains);
+    float3 lit=nlight_decode(prepared,p,n,gains);
+    if (weight>=1) return lit;
+    return mix(nlight_decode(base,p,n,gains),lit,weight);
+}
+
+kernel void decodeDoorSamples(device const uchar* base [[buffer(0)]],device const float3* points [[buffer(1)]],
+                              constant float* gains [[buffer(2)]],device float3* results [[buffer(3)]],
+                              device const uchar* prepared [[buffer(4)]],device const uchar* patch [[buffer(5)]],
+                              constant float& weight [[buffer(6)]],uint i [[thread_position_in_grid]]) {
+    results[i]=nlight_door(base,prepared,patch,weight,points[2*i],points[2*i+1],gains);
+}

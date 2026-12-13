@@ -7,6 +7,10 @@ extern "C" {
 typedef int (*NLEpoch)(void *, int, float);
 int nl_train(const float *rows, int count, int side, int layers, int passes, uint32_t seed, unsigned char *result, NLEpoch progress, void *context);
 
+/* Warm start from a validated NLGT payload (after its 64-byte header).
+   Only the three latent grids are optimized. Decoder weights remain identical. */
+int nl_fit_grids(const float *rows, int count, int side, int layers, int passes, unsigned char *payload, NLEpoch progress);
+
 /* Independent CPU reference. Each face has 12 floats (A, B, C, albedo). Each
    query has six (center, normal). Global IDs keep subsampled rays identical.
    Output uses the same 6 + 3*layers row layout as the Metal sampler. */
