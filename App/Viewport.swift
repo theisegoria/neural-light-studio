@@ -119,7 +119,9 @@ struct Viewport: NSViewRepresentable {
         }
         try? String(ProcessInfo.processInfo.processIdentifier).write(toFile: receipt + ".pid", atomically: true, encoding: .utf8)
         try? result.write(toFile: receipt, atomically: true, encoding: .utf8)
-        Task { @MainActor in NSApplication.shared.terminate(nil) }
+        // This debug-only process is dedicated to the copied fixture. AppKit can
+        // defer quit requests made during document loading indefinitely.
+        exit(result.hasPrefix("Sample: Metal frame completed") ? EXIT_SUCCESS : EXIT_FAILURE)
     }
 
     private func verify(_ mesh: Mesh) throws -> Int {

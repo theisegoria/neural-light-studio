@@ -25,12 +25,16 @@ targets:
       - path: Resources/NeuralLightStudio.icon
         type: file
         buildPhase: resources
+      - path: Runtime
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: NeuralLightStudio
         product: StudioKit
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.theisegoria.neurallightstudio
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ASSETCATALOG_COMPILER_APPICON_NAME: NeuralLightStudio
         PRODUCT_NAME: "Neural Light Studio"
         INFOPLIST_FILE: App/Info.plist

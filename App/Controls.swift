@@ -3,34 +3,92 @@ import StudioKit
 
 struct Controls: View {
     let document: StudioDocument
+    let workspace: String
+    let extent: Float?
+    @Binding var baseline: Int
+    @Binding var markers: Bool
     @Environment(\.undoManager) private var undo
-    var body: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    Text(Workspace.section).font(.headline)
-                    ForEach(Engine.controls) { control in
-                        ParameterRow(control: control, document: document)
-                    }
-                    Divider()
-                    Text("Export").font(.headline)
-                    Text(Workspace.details).font(.callout).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Label("." + Engine.outputExtension, systemImage: "doc").font(.system(.caption, design: .monospaced))
-                }.padding(18)
+
+    private var project: Project { document.project }
+    private var cell: String {
+        guard let extent else { return "—" }
+        return String(format: "%.1f cm", Double(extent)*100 / exp2(project["level"]))
+    }
+
+    private func heading(_ key: LocalizedStringKey) -> some View {
+        Text(key).textCase(.uppercase).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+    }
+
+    private func row(_ name: String) -> some View {
+        Group {
+            if let control = Engine.controls.first(where: { $0.key == name }) {
+                ParameterRow(control:control,document:document)
             }
-            Divider()
-            HStack {
+        }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment:.leading,spacing:14) {
+                if workspace == "Scene" {
+                    heading("Scene")
+                    if project.input == nil { row("height") }
+                    else { Text(project.inputName ?? "glTF").lineLimit(2) }
+                    LabeledContent("Bounds",value:extent.map { String(format:"%.2f m",$0) } ?? "—")
+                }
+                if workspace == "Train" || workspace == "Sample" {
+                    heading("Sampling")
+                    row("rays")
+                    if workspace == "Train" { row("epochs") }
+                    Divider()
+                }
+                if workspace != "Sample" && workspace != "Export" {
+                    heading("Light layers")
+                    if workspace != "Compare" { row("layers") }
+                    ForEach(0..<Int(project["layers"]),id:\.self) { index in
+                        let key = "lamp"+String(index)
+                        let warm = index.isMultiple(of:2)
+                        HStack {
+                            Circle().fill(warm ? Theme.accent : Color.cyan).frame(width:9,height:9)
+                            ParameterRow(control:Control(key,"Lamp \(index+1)",0...3,project[warm ? "warm":"cool"],0.05),document:document)
+                        }
+                    }
+                    Text("Adjust intensities without rebaking.").font(.caption).italic().foregroundStyle(.secondary)
+                    if workspace == "Compare" { row("exposure") }
+                    Divider()
+                }
+                heading("Grid")
+                LabeledContent("File size",value:"\(Engine.byteCount(project)) B").monospacedDigit()
+                LabeledContent("Finest cell",value:cell)
+                LabeledContent("Levels",value:"R, R/2, R/4")
+                if workspace != "Export" { row("level") }
+                if workspace == "Compare" {
+                    Divider()
+                    heading("Baseline")
+                    Picker("Baseline",selection:$baseline) {
+                        Text("SH 1").tag(4)
+                        Text("SH 2").tag(2)
+                        Text("SH 2 + vis.").tag(3)
+                        if ![2,3,4].contains(baseline) {Text("Other").tag(baseline)}
+                    }.pickerStyle(.segmented).labelsHidden()
+                    Toggle("Show leak set",isOn:$markers).toggleStyle(.switch).controlSize(.small)
+                    Text("The leak set covers held-out samples near the scene boundary.").font(.caption).foregroundStyle(.secondary)
+                }
+                if workspace == "Export" {
+                    Divider()
+                    heading("Export")
+                    Text("Save all light layers for runtime mixing. Display exposure and the preview mix stay in this project.").font(.callout)
+                }
+                Divider()
                 Button("Reset Controls") {
-                    var updated = document.project
+                    var updated = project
                     updated.values = Project().values
-                    document.change(updated, undo: undo, name: "Reset Controls")
+                    document.change(updated,undo:undo,name:"Reset Controls")
                 }
-                Spacer()
-                if document.project.input != nil {
-                    Button("Use Sample") { document.change(Project(), undo: undo, name: "Use Sample") }
+                if project.input != nil {
+                    Button("Use Sample") { document.change(Project(),undo:undo,name:"Use Sample") }
                 }
-            }.controlSize(.small).padding(14)
+            }.padding(Theme.Spacing.inspector)
         }
     }
 }
@@ -40,7 +98,7 @@ private struct ParameterRow: View {
     let document: StudioDocument
     @Environment(\.undoManager) private var undo
     @State private var draft: Double?
-    private var value: Double { draft ?? document.project[control.key] }
+    private var value: Double { draft ?? document.project.values[control.key] ?? control.initial }
     private func update(_ newValue: Double) {
         var next = document.project
         next[control.key] = newValue
@@ -52,60 +110,23 @@ private struct ParameterRow: View {
         } else {
             VStack(spacing: 5) {
                 HStack {
-                    Text(control.title).font(.callout)
+                    Text(LocalizedStringKey(control.title)).font(.callout)
                     Spacer()
                     Text(value, format: .number.precision(.fractionLength(0...3))).monospacedDigit().foregroundStyle(.secondary)
                 }
                 Slider(value: Binding(get: { value }, set: { newValue in
-                    if draft == nil { update(newValue) } else { draft = newValue }
-                }), in: control.range, step: control.step) {
-                    Text(control.title)
+                    // Quantize the value without asking SwiftUI to lay out thousands of tick labels.
+                    let start = control.range.lowerBound
+                    let ticks = ((newValue - start) / control.step).rounded()
+                    let next = min(control.range.upperBound, max(start, start + ticks * control.step))
+                    if draft == nil { update(next) } else { draft = next }
+                }), in: control.range) {
+                    Text(LocalizedStringKey(control.title))
                 } onEditingChanged: { editing in
                     if editing { draft = value }
                     else if let current = draft { draft = nil; update(current) }
                 }.labelsHidden().controlSize(.small)
             }
         }
-    }
-}
-
-struct Signals: View {
-    let data: [[Float]]
-    let labels: [String]
-    @Binding var time: Double
-    private let colors: [Color] = [.studio, .teal, .indigo, .orange, .pink, .green]
-    var body: some View {
-        let series = Array(data.enumerated())
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 16) {
-                ForEach(labels, id: \.self) { name in
-                    let i = labels.firstIndex(of: name) ?? 0
-                    Label { Text(name).lineLimit(1) } icon: {
-                        Circle().fill(colors[i % colors.count]).frame(width: 7, height: 7)
-                    }
-                }
-            }.font(.caption)
-            GeometryReader { geometry in
-                Canvas { context, size in
-                    for i in 0...8 {
-                        let x = CGFloat(i) * size.width / 8
-                        context.fill(Path(CGRect(x: x, y: 0, width: 1, height: size.height)), with: .color(.secondary.opacity(0.16)))
-                    }
-                    for (index, values) in series where values.count > 1 {
-                        let minY = min(0, values.min() ?? 0), maxY = max(0.001, values.max() ?? 1)
-                        var line = Path()
-                        for (i,v) in values.enumerated() {
-                            let p = CGPoint(x: Double(i) * size.width / Double(values.count-1),
-                                y: 2 + Double((maxY - v)/(maxY - minY)) * (size.height - 4))
-                            if i == 0 { line.move(to: p) } else { line.addLine(to: p) }
-                        }
-                        context.stroke(line, with: .color(colors[index % colors.count]), lineWidth: 1.5)
-                    }
-                    context.fill(Path(CGRect(x: time * size.width, y: 0, width: 1.5, height: size.height)), with: .color(.primary))
-                }.contentShape(Rectangle()).gesture(DragGesture(minimumDistance: 0).onChanged { event in
-                    time = min(1, max(0, event.location.x / max(1, geometry.size.width)))
-                })
-            }
-        }.accessibilityElement(children: .combine)
     }
 }

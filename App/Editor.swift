@@ -2,200 +2,348 @@ import SwiftUI
 import StudioKit
 import UniformTypeIdentifiers
 
-private struct Request: Equatable {
-    var project: Project
-    var mode: Int
-    var time: Double
+private enum Desk: String, CaseIterable, Identifiable {
+    case scene = "Scene", sample = "Sample", train = "Train", compare = "Compare", export = "Export"
+    var id: String { rawValue }
+    var index: Int { Self.allCases.firstIndex(of: self) ?? 0 }
+    var symbol: String { ["cube","square.grid.3x3","chart.xyaxis.line","rectangle.split.2x1","square.and.arrow.up"][index] }
 }
 
 struct Editor: View {
     let document: StudioDocument
     @Environment(\.undoManager) private var undo
-    @State private var mode = 0
-    @State private var preview: StudioKit.Preview?
+    @Environment(\.appearsActive) private var active
+    @State private var desk = Desk.compare
+    @State private var report: Comparison?
     @State private var revision = 0
-    @State private var time = 0.25
-    @State private var playing = false
+    @State private var mode = 0
+    @State private var left = 1
+    @State private var right = 3
+    @State private var wipe = 0.5
+    @State private var markers = false
     @State private var camera = Camera()
     @State private var dragStart: Camera?
-    @State private var inspector = true
+    @SceneStorage("showInspector") private var inspector = true
     @State private var importing = false
     @State private var failure: String?
-    @State private var rendererFailure: String?
     @State private var output: URL?
-    @State private var exporting = false
-    @State private var busy = false
+    @State private var job: Task<Void,Never>?
+    @State private var runID = UUID()
+    @State private var loss: [Float] = []
+    @State private var progress: Double = 0
+    @State private var status = ""
     @AppStorage("metrics") private var showMetrics = true
     @AppStorage("hints") private var hints = true
 
-    private var request: Request { Request(project: document.project, mode: mode, time: time) }
+    private var selectedDesk: Binding<Desk?> { Binding(get: {desk},set: { if let value = $0 { desk = value } }) }
+    private let methods = ["Reference","Neural field","SH order 2","SH 2 + visibility","SH order 1","Error"]
+    private let displayModes = ["Split","Neural","Probes","Reference","Error"]
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Image(systemName: Studio.symbol).foregroundStyle(Color.studio).font(.title2)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(document.project.name).font(.headline).lineLimit(1)
-                    Text(document.project.inputName ?? Workspace.subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer()
-                Picker("Display", selection: $mode) {
-                    ForEach(Engine.modes, id: \.self) { title in
-                        Text(title).tag(Engine.modes.firstIndex(of: title) ?? 0)
+        NavigationSplitView {
+            List(selection: selectedDesk) {
+                Section("Workspaces") {
+                    ForEach(Desk.allCases) { item in
+                        Label(LocalizedStringKey(item.rawValue),systemImage:item.symbol).tag(item)
                     }
-                }.pickerStyle(.segmented).labelsHidden().fixedSize()
-            }.padding(.horizontal, 18).padding(.vertical, 12)
-            Divider()
-            stage
-            if let preview, !preview.curves.isEmpty {
-                Signals(data: preview.curves, labels: preview.labels, time: $time)
-                    .frame(height: 106).padding(.horizontal, 16).padding(.vertical, 10)
+                }
+            }.listStyle(.sidebar).navigationSplitViewColumnWidth(min:150,ideal:Theme.Size.sidebar,max:235)
+        } detail: {
+            VStack(spacing: 0) {
+                if let failure { problem(failure) }
+                stage
+                if desk == .compare && showMetrics { results }
+                if desk == .train { chart }
+                if desk == .export { exportRow }
                 Divider()
+                statusBar
             }
-            statusBar
-        }
-        .inspector(isPresented: $inspector) {
-            Controls(document: document)
-                .inspectorColumnWidth(min: 245, ideal: 285, max: 380)
-        }
-        .toolbar {
-            if !Engine.inputExtensions.isEmpty {
-                Button("Import", systemImage: "square.and.arrow.down") { importing = true }
-                    .help("Import " + Engine.inputExtensions.joined(separator: ", "))
-                    .keyboardShortcut("i", modifiers: [.command, .shift])
-            }
-            Button("Reset Camera", systemImage: "viewfinder") { camera = Camera() }
-                .keyboardShortcut("0", modifiers: .command)
-            Button("Export", systemImage: "square.and.arrow.up", action: save)
-                .keyboardShortcut("e", modifiers: [.command, .shift])
-                .disabled(exporting || failure != nil || preview == nil)
-            Button("Inspector", systemImage: "sidebar.right") { inspector.toggle() }
-        }
-        .fileImporter(isPresented: $importing, allowedContentTypes: Engine.inputExtensions.map { UTType(filenameExtension: $0) ?? .data }) { result in
-            do {
-                let url = try result.get()
-                Task { await load(url) }
-            } catch { failure = error.localizedDescription }
-        }
-        .task(id: request) { await refresh(request) }
-        .task(id: playing) {
-            guard playing else { return }
-            while !Task.isCancelled {
-                do { try await Task.sleep(for: .milliseconds(40)) } catch { return }
-                if !busy { time = (time + 0.01).truncatingRemainder(dividingBy: 1) }
+            .inspector(isPresented: $inspector) {
+                Controls(document: document, workspace: desk.rawValue, extent: report?.extent,
+                         baseline: $right, markers: $markers)
+                    .inspectorColumnWidth(min: 220,ideal:Theme.Size.inspector,max:330)
             }
         }
-        .tint(Color.studio)
+        .navigationTitle(Studio.name)
+        .navigationSubtitle(document.project.inputName ?? document.project.name)
+        .toolbar { tools }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [UTType(filenameExtension: "gltf") ?? .data]) { result in
+            switch result {
+            case .success(let url): Task { await load(url) }
+            case .failure(let error): failure = error.localizedDescription
+            }
+        }
+        .onChange(of: document.project,initial:true) { run() }
+        .onChange(of: desk) { run() }
+        .onChange(of: markers) { run() }
+        .onDisappear { cancel() }
+        .onReceive(NotificationCenter.default.publisher(for:.studioWorkspace)) { event in
+            guard active, let index = event.object as? Int, Desk.allCases.indices.contains(index) else { return }
+            desk = Desk.allCases[index]
+        }
+        .tint(Theme.accent)
+    }
+
+    @ToolbarContentBuilder private var tools: some ToolbarContent {
+        ToolbarItemGroup(placement:.primaryAction) {
+            if desk == .compare {
+                Picker("Display", selection:$mode) {
+                    ForEach(displayModes, id:\.self) { title in
+                        Text(LocalizedStringKey(title)).tag(displayModes.firstIndex(of:title) ?? 0)
+                    }
+                }.pickerStyle(.segmented).labelsHidden()
+            }
+            if desk == .scene {
+                Button("Import…", systemImage:"square.and.arrow.down") { importing = true }
+                    .keyboardShortcut("i",modifiers:[.command,.shift])
+            }
+            if desk == .sample || desk == .train {
+                Button(desk == .sample ? "Sample" : "Start Run") { run(force:true) }
+                    .primaryStudioAction().keyboardShortcut(.return, modifiers:.command).disabled(job != nil)
+            }
+            if desk == .export {
+                Button("Export…") { save(package:true) }.primaryStudioAction()
+                    .disabled(job != nil || report == nil)
+            }
+            Button("Reset Camera", systemImage:"viewfinder") { camera = Camera() }.keyboardShortcut("0")
+            Button("Inspector", systemImage:"sidebar.right") { inspector.toggle() }
+        }
+    }
+
+    private func problem(_ message: String) -> some View {
+        HStack {
+            Image(systemName:"exclamationmark.triangle.fill").foregroundStyle(.orange)
+            VStack(alignment:.leading) {
+                Text(message).lineLimit(2)
+                Text("Check the scene and bake settings, then try again.").font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("Retry") { run(force:true) }
+        }.padding(Theme.Spacing.content)
+    }
+
+    @ViewBuilder private func canvas(_ result: Comparison, _ index: Int) -> some View {
+        let id = result.surfaces.indices.contains(index) ? index : 0
+        Viewport(mesh:result.surfaces[id],revision:revision*10+id,camera:camera) { failure = $0 }
+            .allowsHitTesting(false)
+    }
+    private func sourceMenu(_ side: Binding<Int>) -> some View {
+        Menu {
+            ForEach(methods, id:\.self) { name in
+                Button(LocalizedStringKey(name)) { side.wrappedValue = methods.firstIndex(of:name) ?? 0 }
+            }
+        } label: {
+            Label(LocalizedStringKey(methods[side.wrappedValue]),systemImage:"chevron.down")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(Theme.hudText).padding(.horizontal,9).padding(.vertical,5)
+                .background(Theme.hudFill,in:Capsule())
+        }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
     }
 
     private var stage: some View {
-        ZStack {
-            Color(white: 0.10)
-            if let preview {
-                Viewport(mesh: preview.mesh, revision: revision, camera: camera) { rendererFailure = $0 }
-                    .accessibilityLabel("\(document.project.name), \(Engine.modes[mode])")
-                    .gesture(DragGesture().onChanged { value in
-                        let start = dragStart ?? camera
-                        dragStart = start
-                        camera.yaw = start.yaw + value.translation.width * 0.008
-                        camera.pitch = max(-1.55, min(1.55, start.pitch + value.translation.height * 0.008))
-                    }.onEnded { _ in dragStart = nil })
-                    .onTapGesture(count: 2) { camera = Camera() }
-            }
-            if let issue = rendererFailure ?? failure {
-                ContentUnavailableView("Preview unavailable", systemImage: "exclamationmark.triangle", description: Text(issue))
-                    .preferredColorScheme(.dark)
-            } else if preview == nil { ProgressView().controlSize(.large) }
-        }
-        .overlay(alignment: .topLeading) {
-            if showMetrics, let preview, failure == nil {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(preview.metrics, id: \.0) { pair in
-                        HStack(spacing: 12) {
-                            Text(pair.0).foregroundStyle(.white.opacity(0.68))
-                            Text(pair.1).monospacedDigit().foregroundStyle(.white)
-                        }
+        GeometryReader { size in
+            let width = size.size.width
+            let split = desk == .compare && mode == 0
+            ZStack {
+                Theme.viewportBackground
+                if let report {
+                    if split && report.surfaces.count > 1 {
+                        canvas(report,right)
+                        canvas(report,left).mask(alignment:.leading) { Rectangle().frame(width:width*wipe) }
+                    } else {
+                        canvas(report,desk == .compare ? [1,1,right,0,5][mode] : 1)
                     }
+                    Color.clear.contentShape(Rectangle())
+                        .gesture(DragGesture().onChanged { event in
+                            let origin = dragStart ?? camera
+                            dragStart = origin
+                            camera.yaw = origin.yaw + event.translation.width*0.008
+                            camera.pitch = min(1.55,max(-1.55,origin.pitch+event.translation.height*0.008))
+                        }.onEnded { _ in dragStart = nil })
+                        .onTapGesture(count:2) { camera = Camera() }
+                        .accessibilityElement().accessibilityLabel("Irradiance preview")
+                        .accessibilityValue(split ? "\(methods[left]) left, \(methods[right]) right, \(Int(wipe*100)) percent" : desk.rawValue)
+                    if split && report.surfaces.count > 1 {
+                        ZStack {
+                            Rectangle().fill(.white.opacity(0.9)).frame(width:1.5)
+                            Image(systemName:"arrow.left.and.right").font(.caption).foregroundStyle(.white)
+                                .padding(7).background(Theme.hudFill,in:Circle())
+                        }.frame(width:30).contentShape(Rectangle()).position(x:width*wipe,y:size.size.height/2)
+                            .gesture(DragGesture(minimumDistance:0,coordinateSpace:.named("field")).onChanged { v in
+                                wipe = min(0.98,max(0.02,v.location.x/max(1,width)))
+                            })
+                        VStack {
+                            HStack { sourceMenu($left); Spacer(); sourceMenu($right) }
+                            Spacer()
+                        }.padding(12)
+                    }
+                } else if job != nil { ProgressView().controlSize(.large) }
+                if hints {
+                    VStack { Spacer(); HStack { StudioHUD(text: "\(report?.count ?? 0) samples"); Spacer() } }.padding(10).allowsHitTesting(false)
                 }
-                .font(.caption).padding(12)
-                .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 10)).padding(14).allowsHitTesting(false)
-            }
+            }.coordinateSpace(name:"field")
         }
-        .overlay(alignment: .bottomLeading) {
-            if hints, preview != nil, failure == nil {
-                Text("Drag to orbit  ·  Double-click to reset").font(.caption)
-                    .foregroundStyle(.white.opacity(0.65)).padding(14).allowsHitTesting(false)
+    }
+
+    private var results: some View {
+        Table(report?.results ?? []) {
+            TableColumn("Method") { Text(LocalizedStringKey($0.id)) }.width(min:100,ideal:128)
+            TableColumn("Bytes") { Text("\($0.bytes)") }.width(min:50,ideal:68)
+            TableColumn("Held-out") { Text(number($0.heldOut)) }.width(min:59,ideal:68)
+            TableColumn("Leak set") { Text(number($0.boundary)) }.width(min:55,ideal:68)
+            TableColumn("CPU · ms") { Text(number($0.microseconds/1000)) }.width(min:65,ideal:78)
+        }.font(.callout.monospacedDigit()).frame(height:133)
+        .accessibilityLabel("Relative mean squared error and CPU time per sampled frame")
+    }
+    private func number(_ value: Double?) -> String { value.map { String(format:"%.4f",$0) } ?? "—" }
+
+    private var chart: some View {
+        VStack(alignment:.leading,spacing:5) {
+            HStack {
+                Text("Training loss").font(.headline)
+                Spacer()
+                Text(loss.last.map { String(format:"%.6f",$0) } ?? "—").monospacedDigit()
             }
-        }
+            Canvas { context, size in
+                guard let peak = loss.max(), peak > 0 else { return }
+                var curve = Path()
+                for i in loss.indices {
+                    let p = CGPoint(x:size.width*Double(i)/Double(max(1,loss.count-1)),y:size.height*(1-Double(loss[i]/peak)))
+                    if i==0 { curve.move(to:p) } else { curve.addLine(to:p) }
+                }
+                context.stroke(curve,with:.color(Theme.accent),lineWidth:2)
+            }.frame(height:70).accessibilityLabel("Training loss by epoch")
+        }.padding(12)
+    }
+
+    private var exportRow: some View {
+        HStack {
+            Label("Field, decoders and comparison report", systemImage:"shippingbox")
+            Spacer()
+            Button("Save Field…") { save(package:false) }.keyboardShortcut("e")
+                .disabled(job != nil || report == nil)
+        }.padding(12)
     }
 
     private var statusBar: some View {
-        HStack(spacing: 12) {
-            if Workspace.animated {
-                Button(playing ? "Pause" : "Play", systemImage: playing ? "pause.fill" : "play.fill") { playing.toggle() }
-                    .labelStyle(.iconOnly).keyboardShortcut(.space, modifiers: [])
-                Slider(value: $time, in: 0...1) { Text("Playback") }.frame(maxWidth: 220)
-                Text(time, format: .percent.precision(.fractionLength(0))).monospacedDigit()
+        HStack(spacing:10) {
+            if job != nil {
+                if progress > 0 { ProgressView(value:progress).frame(width:70) }
+                else { ProgressView().controlSize(.small) }
+                Button("Cancel",action:cancel).keyboardShortcut(".")
             }
-            if busy || exporting { ProgressView().controlSize(.small) }
-            if exporting { Text("Exporting…") }
-            else if let output {
-                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([output]) }
-            }
+            Text(status).font(.caption).lineLimit(1)
+            if let output { Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([output]) } }
             Spacer()
-            Image(systemName: "magnifyingglass")
-            Slider(value: $camera.zoom, in: 0.35...3) { Text("Zoom") }.frame(width: 110)
-            Text(camera.zoom, format: .percent.precision(.fractionLength(0))).monospacedDigit().frame(width: 42)
-        }.font(.callout).controlSize(.small).padding(.horizontal, 16).frame(height: 42)
+            if desk == .compare && mode == 0 {
+                Slider(value:$wipe,in:0...1) { Text("Wipe") }.frame(width:120)
+            }
+            Slider(value:$camera.zoom,in:0.35...3) { Text("Zoom") }.frame(width:120)
+        }.padding(.horizontal,12).frame(height:42).controlSize(.small)
     }
 
-    private func refresh(_ input: Request) async {
-        busy = true
-        do {
-            if !playing { try await Task.sleep(for: .milliseconds(65)) }
-            let job = Task.detached(priority: .userInitiated) { try Engine.preview(input.project, mode: input.mode, time: input.time) }
-            let result = try await withTaskCancellationHandler { try await job.value } onCancel: { job.cancel() }
-            try Task.checkCancellation()
-            preview = result
-            revision += 1
-            failure = nil
-        } catch {
-            guard !Task.isCancelled else { return }
-            failure = error.localizedDescription
-            preview = nil
-            playing = false
+    private func cancel() {
+        runID = UUID()
+        job?.cancel()
+        job = nil
+        status = String(localized:"Cancelled")
+    }
+
+    private func run(force: Bool = false) {
+        cancel()
+        let id = runID
+        let target = desk, project = document.project, show = markers
+        failure = nil
+        output = nil
+        progress = 0
+        if force || target == .sample || target == .scene { loss = [] }
+        status = String(localized:"Preparing scene…")
+        job = Task {
+            do {
+                try await Task.sleep(for:.milliseconds(120))
+                let work = Task.detached(priority:.userInitiated) {
+                    if target == .scene || target == .sample {
+                        return try Engine.scenePreview(project,coverage:target == .sample)
+                    }
+                    return try Engine.comparison(project,retrain:force,mark:show) { epoch, value in
+                        Task { @MainActor in
+                            guard id == runID else { return }
+                            if epoch == 1 { loss = [] }
+                            loss.append(value)
+                            progress = Double(epoch)/project["epochs"]
+                            status = "Epoch \(epoch) / \(Int(project["epochs"]))"
+                        }
+                    }
+                }
+                let result = try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
+                guard id == runID else { return }
+                revision += 1
+                report = result
+                status = "\(result.sceneTriangles) triangles · \(result.boundaryCount) boundary samples"
+            } catch {
+                guard id == runID else { return }
+                report = nil
+                failure = error.localizedDescription
+                status = String(localized:"Bake failed")
+            }
+            job = nil
         }
-        busy = false
     }
 
     private func load(_ url: URL) async {
         do {
-            let data = try await Task.detached {
+            let next = try await Task.detached {
                 let scope = url.startAccessingSecurityScopedResource()
                 defer { if scope { url.stopAccessingSecurityScopedResource() } }
-                return try Data(contentsOf: url)
+                var next = Project()
+                next.input = try Data(contentsOf:url)
+                next.inputName = url.lastPathComponent
+                next.name = url.deletingPathExtension().lastPathComponent
+                _ = try Engine.scenePreview(next,coverage:false)
+                return next
             }.value
-            var next = document.project
-            next.input = data
-            next.inputName = url.lastPathComponent
-            next.name = url.deletingPathExtension().lastPathComponent
-            document.change(next, undo: undo, name: "Import")
-        } catch { NSAlert(error: error).runModal() }
+            document.change(next,undo:undo,name:"Import")
+        } catch { failure = error.localizedDescription }
     }
 
-    private func save() {
+    private func save(package: Bool) {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = document.project.name + "." + Engine.outputExtension
-        panel.canCreateDirectories = true
+        panel.nameFieldStringValue = document.project.name+(package ? " Bake":".nlight")
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        let source = document.project
-        exporting = true
-        Task {
-            defer { exporting = false }
+        let source = document.project, metrics = report?.results ?? []
+        let id = UUID()
+        runID = id
+        status = String(localized:"Exporting…")
+        job = Task {
             do {
-                try await Task.detached(priority: .userInitiated) { try Engine.export(source, to: url) }.value
+                let work = Task.detached {
+                    if package {
+                        let fm = FileManager.default
+                        let scratch = url.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
+                        try fm.createDirectory(at:scratch,withIntermediateDirectories:false)
+                        defer { try? fm.removeItem(at:scratch) }
+                        try Engine.export(source,to:scratch.appendingPathComponent("Field.nlight"))
+                        try Engine.exportDecoders(to:scratch)
+                        let encoder = JSONEncoder()
+                        encoder.outputFormatting = [.prettyPrinted,.sortedKeys]
+                        try encoder.encode(metrics).write(to:scratch.appendingPathComponent("Comparison.json"))
+                        try Task.checkCancellation()
+                        try fm.moveItem(at:scratch,to:url)
+                    } else {
+                        try Task.checkCancellation()
+                        try Engine.export(source,to:url)
+                    }
+                }
+                try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
+                guard id == runID else { return }
                 output = url
-            } catch { NSAlert(error: error).runModal() }
+                status = String(localized:"Export complete")
+            } catch {
+                guard id == runID else { return }
+                failure = error.localizedDescription
+                status = String(localized:"Export failed")
+            }
+            job = nil
         }
     }
 }

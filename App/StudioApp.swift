@@ -40,10 +40,10 @@ import StudioKit
     var body: some Scene {
         DocumentGroup { (document: StudioDocument) in
             Editor(document: document)
-                .frame(minWidth: 880, minHeight: 580)
+                .frame(minWidth: 940, minHeight: 600)
         } makeDocument: { _, _ in StudioDocument() }
-        .defaultSize(width: 1180, height: 780)
-        .commands { InspectorCommands() }
+        .defaultSize(width: 1000, height: 640)
+        .commands { InspectorCommands(); StudioCommands() }
         Settings {
             Form {
                 Toggle("Show viewport metrics", isOn: $showMetrics)
