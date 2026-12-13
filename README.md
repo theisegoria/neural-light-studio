@@ -1,4 +1,4 @@
-<img src="Resources/IconArtwork/Foreground.png" width="112" alt="">
+<img src="Resources/IconArtwork/Previews/Default-128.png" width="112" alt="">
 
 # Neural Light Studio
 
@@ -26,11 +26,11 @@ mkdir -p build
 "$cli" --help
 ```
 
-[Engine guide](docs/Engine.md) · [Runtime](Runtime) · [Architecture and roadmap](docs/Roadmap.md) · [Contributing](CONTRIBUTING.md)
+[Engine guide](docs/Engine.md) · [Runtime](Runtime) · [Architecture and roadmap](docs/Roadmap.md) · [Contributing](CONTRIBUTING.md) · [Packaging](docs/Release.md)
 
 ## Verification
 
-Run `swift test` for package checks. On a Mac with a graphical login, `./script/test.sh` also builds the application, checks sample reproducibility and export, opens the sample in a dedicated instance and waits for a completed Metal frame. Use a new output path for each export.
+Run `swift test` for package checks. On a Mac with a graphical login, `./script/test.sh` also builds the application, checks sample reproducibility and export, opens the sample in a dedicated instance and waits for a completed offscreen Metal frame and verified test process exit. Use a new output path for each export.
 
 | Check | Evidence |
 | --- | --- |

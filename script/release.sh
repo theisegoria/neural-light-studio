@@ -133,7 +133,7 @@ for entry in LICENSE NOTICE THIRD_PARTY_NOTICES.md README.md; do copy_payload "$
 shopt -s nullglob
 for entry in "$root"/Examples/*."$ext" "$root"/Examples/*.{json,jsonl} \
     "$root"/Runtime/*.{h,hpp,c,cpp,m,mm,metal,swift,md,modulemap} "$root"/Tests/Runtime/*.{c,cpp,m,mm,swift} \
-    "$root"/docs/*.{md,json} "$root"/CONTRIBUTING.md "$root"/Resources/IconArtwork/Foreground.png; do
+    "$root"/docs/*.{md,json} "$root"/CONTRIBUTING.md "$root"/Resources/IconArtwork/Previews/Default-128.png; do
     if [[ -f "$entry" ]]; then copy_payload "$entry"; fi
 done
 shopt -u nullglob
