@@ -4,7 +4,9 @@ import simd
 typealias V3 = SIMD3<Float>
 struct Triangle: Sendable {
     var a,b,c,color: V3
-    init(_ a: V3, _ b: V3, _ c: V3, _ color: V3) throws {
+    let node: Int
+    init(_ a: V3, _ b: V3, _ c: V3, _ color: V3, node: Int = -1) throws {
+        self.node = node
         self.a = a; self.b = b; self.c = c; self.color = color
         guard [a,b,c].allSatisfy({ simd_length_squared($0) < 1e14 }) else { throw StudioError("Invalid scene coordinates.") }
     }
@@ -30,7 +32,7 @@ struct BakeScene: Sendable {
         guard s.isFinite, s>0 else { throw StudioError("Empty scene bounds.") }
         let o = (hi+lo)/2 - V3(repeating: s/2)
         origin = o; extent = s
-        surfaces = try faces.map { try Triangle(($0.a-o)/s,($0.b-o)/s,($0.c-o)/s,$0.color) }
+        surfaces = try faces.map { try Triangle(($0.a-o)/s,($0.b-o)/s,($0.c-o)/s,$0.color,node:$0.node) }
     }
 
     static func room(_ height: Float) throws -> [Triangle] {

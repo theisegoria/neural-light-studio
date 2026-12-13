@@ -26,6 +26,18 @@ app="$PWD/build/Build/Products/Debug/Neural Light Studio.app"
 "$cli" inspect "$example" > "$work/swiftpm.json"
 "$app/Contents/MacOS/neural-light" inspect "$example" > "$work/xcode.json"
 cmp "$work/swiftpm.json" "$work/xcode.json"
+cmp Examples/Shutters.nlightproject "$app/Contents/Resources/Shutters.nlightproject"
+model="$work/States/States.nlight"
+"$cli" state-bake Examples/Shutters.nlightproject --out "$work/States"
+"$app/Contents/MacOS/neural-light" export Examples/Shutters.nlightproject --out "$work/Export.nlight"
+cmp "$model" "$work/Export.nlight"
+cc -std=c99 -Wall -Wextra -Werror -I "$work/States" Examples/state_decode.c -lm -o "$work/decoder"
+"$work/decoder" "$model" 1 0 0.5 0 > "$work/c.rgb"
+"$cli" state-decode "$model" 1,0,0.5,0 0.7 0 1 0 1 0 > "$work/cli.rgb"
+awk 'NF!=3 {exit 1} NR==1 {for(i=1;i<=3;i++) rgb[i]=$i}
+    NR==2 {for(i=1;i<=3;i++) if (($i-rgb[i])^2 > 1e-10) exit 1}
+    END {if (NR!=2) exit 1}' "$work/c.rgb" "$work/cli.rgb"
+if "$work/decoder" "$model" 1 1 0 0 2>/dev/null; then echo "Accepted conflicting variants"; exit 1; fi
 open -n -g -a "$app" --env "STUDIO_SMOKE_RESULT=$work/render.txt" "$work/Sample.nlightproject"
 for ((i=0;i<180;i++)); do
     if test -s "$work/render.txt" && test -s "$work/render.txt.pid"; then
@@ -33,6 +45,7 @@ for ((i=0;i<180;i++)); do
         if ! kill -0 "$pid" 2>/dev/null; then
             cat "$work/render.txt"
             grep -q 'Sample: Metal frame completed' "$work/render.txt"
+            grep -q 'Shutters: Metal frame completed' "$work/render.txt"
             echo 'Verified test application exit.'
             exit 0
         fi

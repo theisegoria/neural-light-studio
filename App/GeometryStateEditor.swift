@@ -1,0 +1,380 @@
+import SwiftUI
+import StudioKit
+
+/// Group edits stay local to the sheet until Apply. The viewport and export
+/// use the same fitted file and every new preview only changes its weights.
+struct GeometryStateEditor: View {
+    let document: StudioDocument
+    let parentUndo: UndoManager?
+    let initial: Project
+    @Environment(\.dismiss) private var dismiss
+    @State private var source: Project
+    @State private var nodes = [LightMeshNode]()
+    @State private var groups = [LightStateGroup]()
+    @State private var selection = 0
+    @State private var result: GeometryBake?
+    @State private var issue: String?
+    @State private var job: Task<Void,Never>?
+    @State private var run = UUID()
+    @State private var completed = 0
+    @State private var output: URL?
+    @State private var fetching = true
+    @State private var changedSample = false
+
+    init(document: StudioDocument,undo: UndoManager?) {
+        self.document = document
+        parentUndo = undo
+        initial = document.project
+        _source = State(initialValue:document.project)
+        _groups = State(initialValue:document.project.stateGroups ?? [])
+    }
+
+    private var count: Int { groups.reduce(0) { $0+$1.variants.count } }
+    private var draft: Project {
+        var p = source
+        p.stateGroups = groups.isEmpty ? nil : groups
+        return p
+    }
+
+    var body: some View {
+        VStack(spacing:0) {
+            HStack {
+                Label("Geometry states",systemImage:"square.3.layers.3d").font(.headline)
+                Spacer()
+                Text(source.inputName ?? String(localized:"Built-in room")).foregroundStyle(.secondary)
+                Button("Try door and shutter") { loadExample() }.disabled(fetching || job != nil)
+            }.padding(16)
+            Divider()
+            HStack(spacing:0) {
+                ScrollView {
+                    VStack(alignment:.leading,spacing:12) {
+                        if fetching { ProgressView() }
+                        else if nodes.count < 2 {
+                            Text("Import a glTF scene with at least two mesh nodes or try the example. Keep at least one receiver stationary.")
+                                .foregroundStyle(.secondary)
+                        } else {
+                            groupPicker
+                            if groups.indices.contains(selection) {
+                                LightGroupForm(group:$groups[selection],nodes:nodes,
+                                    taken:Set(groups.indices.filter { $0 != selection }.flatMap { groups[$0].nodeIndices }),
+                                    count:count).id(selection)
+                            }
+                        }
+                    }.padding(14)
+                }.frame(width:315).disabled(job != nil)
+                Divider()
+                VStack(alignment:.leading,spacing:12) {
+                    if let result {
+                        GeometryStage(bake:result,groups:result.groups)
+                    } else if job != nil {
+                        Spacer()
+                        ProgressView("Tracing geometry and fitting patches…",value:Double(completed),total:Double(max(1,count)))
+                        Spacer()
+                    } else {
+                        ContentUnavailableView("Compare lighting variants",systemImage:"door.left.hand.open",
+                            description:Text("Set a pivot and one or more poses. Fit the base once, then preview each group independently."))
+                    }
+                    if let issue { Text(verbatim:issue).foregroundStyle(.orange).textSelection(.enabled).lineLimit(4) }
+                    if changedSample {
+                        Text("Apply will replace the current scene with the example. Undo restores it.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    HStack {
+                        if job != nil {
+                            ProgressView().controlSize(.small)
+                            Button("Stop") { cancel() }
+                        } else {
+                            Button("Bake variants") { fit() }.disabled(groups.isEmpty || fetching)
+                            if let result { Button("Export states…") { save(result) } }
+                        }
+                        Spacer()
+                        if let output {
+                            Button("Show export") { NSWorkspace.shared.activateFileViewerSelecting([output]) }
+                        }
+                    }
+                }.frame(maxWidth:.infinity,maxHeight:.infinity).padding(14)
+            }
+            Divider()
+            HStack {
+                Text("Pivots and offsets use world metres. Y points up.").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Apply") { apply() }.keyboardShortcut(.defaultAction)
+                    .disabled(job != nil || fetching || draft == initial)
+            }.padding(16)
+        }.frame(width:880,height:600)
+        .task { await loadNodes(source) }
+        .onChange(of:groups) { cancel(); result = nil; output = nil; issue = nil }
+        .onDisappear { cancel() }
+    }
+
+    private var groupPicker: some View {
+        VStack(alignment:.leading,spacing:8) {
+            HStack {
+                Button("Add group",systemImage:"plus") {
+                    let assigned = Set(groups.flatMap(\.nodeIndices))
+                    guard let node = nodes.first(where:{ !assigned.contains($0.id) }) else { return }
+                    let n = (1...65).first { i in !groups.contains { $0.name == "Group \(i)" } } ?? 1
+                    groups.append(.init(name:"Group \(n)",base:"Base",nodeIndices:[node.id],
+                                        pivotMeters:node.lower,variants:[.init(name:"Open",yawDegrees:90)]))
+                    selection = groups.count-1
+                }.disabled(count >= 64 || Set(groups.flatMap(\.nodeIndices)).count >= nodes.count-1)
+                Spacer()
+                if groups.indices.contains(selection) {
+                    Button("Remove group",systemImage:"trash") {
+                        groups.remove(at:selection)
+                        selection = max(0,selection-1)
+                    }.labelStyle(.iconOnly)
+                }
+            }
+            if !groups.isEmpty {
+                Picker("Group",selection:$selection) {
+                    ForEach(groups.indices,id:\.self) { i in Text(verbatim:"\(i+1) · \(groups[i].name)").tag(i) }
+                }
+                if groups.count > 1 {
+                    HStack {
+                        Button("Move earlier") { groups.swapAt(selection,selection-1); selection -= 1 }.disabled(selection <= 0)
+                        Button("Move later") { groups.swapAt(selection,selection+1); selection += 1 }.disabled(selection+1 >= groups.count)
+                    }.controlSize(.small)
+                    Text("Later groups blend last where patches overlap.").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func loadNodes(_ project: Project) async {
+        fetching = true
+        defer { fetching = false }
+        do {
+            let list = try await Task.detached { try project.meshNodes() }.value
+            guard !Task.isCancelled else { return }
+            source = project
+            nodes = list
+            groups = project.stateGroups ?? []
+            selection = 0
+            result = nil
+            issue = nil
+        } catch { if project.input != nil { issue = error.localizedDescription } }
+    }
+
+    private func loadExample() {
+        do {
+            guard let url = Bundle.main.url(forResource:"Shutters",withExtension:Studio.projectExtension) else {
+                throw StudioError(String(localized:"Example project unavailable."))
+            }
+            let example = try Project.read(Data(contentsOf:url))
+            Task { await loadNodes(example); changedSample = source.input != initial.input }
+        } catch { issue = error.localizedDescription }
+    }
+
+    private func cancel() {
+        run = UUID()
+        job?.cancel()
+        job = nil
+    }
+
+    private func fit() {
+        cancel()
+        let id = run, p = draft
+        result = nil
+        issue = nil
+        output = nil
+        completed = 0
+        job = Task {
+            let task = Task.detached(priority:.userInitiated) {
+                try GeometryBake(p) { done,_ in
+                    Task { @MainActor in if run == id { completed = done } }
+                }
+            }
+            do {
+                let bake = try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+                guard id == run else { return }
+                result = bake
+            } catch {
+                guard id == run else { return }
+                issue = error.localizedDescription
+            }
+            job = nil
+        }
+    }
+
+    private func save(_ bake: GeometryBake) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "Lighting states"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let id = run
+        job = Task {
+            let task = Task.detached { try bake.export(to:url) }
+            do {
+                try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+                guard id == run else { return }
+                output = url
+            } catch {
+                guard id == run else { return }
+                issue = error.localizedDescription
+            }
+            job = nil
+        }
+    }
+
+    private func apply() {
+        guard document.project == initial else {
+            issue = String(localized:"The scene changed. Close and reopen the state editor.")
+            return
+        }
+        do {
+            let next = draft
+            _ = try next.encoded()
+            document.change(next,undo:parentUndo,name:"Edit geometry states")
+            if document.project == next { dismiss() }
+            else { issue = document.historyIssue }
+        } catch { issue = error.localizedDescription }
+    }
+}
+
+private struct LightGroupForm: View {
+    @Binding var group: LightStateGroup
+    let nodes: [LightMeshNode]
+    let taken: Set<Int>
+    let count: Int
+
+    var body: some View {
+        VStack(alignment:.leading,spacing:10) {
+            TextField("Group name",text:$group.name)
+            TextField("Base pose",text:$group.base)
+            Text("Mesh nodes").font(.headline)
+            ForEach(nodes) { node in
+                Toggle(isOn:Binding(get:{group.nodeIndices.contains(node.id)},set:{on in
+                    group.nodeIndices.removeAll { $0 == node.id }
+                    if on { group.nodeIndices.append(node.id) }
+                })) { Text(verbatim:"\(node.id) · \(node.name)") }
+                    .toggleStyle(.checkbox).disabled(taken.contains(node.id))
+            }
+            Text("Pivot (m)").font(.headline)
+            xyz($group.pivotMeters)
+            Button("Use lower bound") {
+                if let first = nodes.first(where:{ group.nodeIndices.contains($0.id) }) { group.pivotMeters = first.lower }
+            }.disabled(group.nodeIndices.isEmpty).controlSize(.small)
+            ForEach(group.variants.indices,id:\.self) { i in
+                Divider()
+                HStack {
+                    TextField("Variant name",text:$group.variants[i].name)
+                    Button("Remove variant",systemImage:"minus.circle") { group.variants.remove(at:i) }
+                        .labelStyle(.iconOnly).disabled(group.variants.count == 1)
+                }
+                HStack {
+                    Text("Yaw")
+                    Slider(value:$group.variants[i].yawDegrees,in:-180...180,step:1) { Text("Yaw") }.labelsHidden()
+                    Text(verbatim:"\(group.variants[i].yawDegrees.formatted())°").monospacedDigit()
+                }
+                Text("Offset (m)").font(.callout)
+                xyz($group.variants[i].offsetMeters)
+            }
+            Button("Add variant",systemImage:"plus") {
+                let n = (1...65).first { i in !group.variants.contains { $0.name == "Pose \(i)" } } ?? 1
+                group.variants.append(.init(name:"Pose \(n)",yawDegrees:45))
+            }.disabled(count >= 64)
+        }.textFieldStyle(.roundedBorder)
+    }
+
+    private func xyz(_ v: Binding<SIMD3<Float>>) -> some View {
+        HStack {
+            TextField("X",value:v.x,format:.number)
+            TextField("Y",value:v.y,format:.number)
+            TextField("Z",value:v.z,format:.number)
+        }.monospacedDigit()
+    }
+}
+
+private struct GeometryStage: View {
+    let bake: GeometryBake
+    let groups: [LightStateGroup]
+    @State private var weights: [Float]
+    @State private var latent = false
+    @State private var revision = 0
+    @State private var mesh: Mesh?
+    @State private var camera = Camera()
+    @State private var start: Camera?
+    @State private var error: String?
+
+    init(bake: GeometryBake,groups: [LightStateGroup]) {
+        self.bake = bake
+        self.groups = groups
+        _weights = State(initialValue:Array(repeating:0,count:bake.patchSizes.count))
+    }
+
+    private struct Frame: Hashable {
+        let weights: [Float]
+        let latent: Bool
+    }
+
+    var body: some View {
+        VStack(alignment:.leading,spacing:10) {
+            ZStack {
+                Color.black
+                if let mesh {
+                    Viewport(mesh:mesh,revision:revision,camera:camera) { error = $0 }
+                        .accessibilityLabel("Geometry lighting preview")
+                        .gesture(DragGesture().onChanged { event in
+                            let anchor = start ?? camera
+                            start = anchor
+                            camera.yaw = anchor.yaw + event.translation.width*0.008
+                            camera.pitch = min(1.55,max(-1.55,anchor.pitch+event.translation.height*0.008))
+                        }.onEnded { _ in start = nil })
+                        .onTapGesture(count:2) { camera = Camera() }
+                } else { ProgressView() }
+            }.clipShape(RoundedRectangle(cornerRadius:12)).frame(minHeight:195)
+            HStack {
+                Toggle("Blend latents",isOn:$latent)
+                Spacer()
+                Text(verbatim:"\(bake.baseBytes) → \(bake.bytes.count) B").monospacedDigit()
+            }
+            ScrollView {
+                VStack(alignment:.leading,spacing:10) {
+                    ForEach(groups.indices,id:\.self) { i in
+                        let offset = groups.prefix(i).reduce(0) { $0+$1.variants.count }
+                        Text(verbatim:groups[i].name+" · "+groups[i].base).font(.headline)
+                        ForEach(groups[i].variants.indices,id:\.self) { v in
+                            let row = offset+v
+                            if weights.indices.contains(row) {
+                                HStack {
+                                    Text(verbatim:groups[i].variants[v].name).lineLimit(1).frame(width:95,alignment:.leading)
+                                    Slider(value:Binding(get:{weights[row]},set:{ value in
+                                        for j in groups[i].variants.indices { weights[offset+j] = row == offset+j ? value : 0 }
+                                    }),in:0...1) { Text(verbatim:groups[i].variants[v].name) }.labelsHidden()
+                                    Text(weights[row],format:.percent.precision(.fractionLength(0))).monospacedDigit().frame(width:42)
+                                    if bake.patchSizes[row] == 0 {
+                                        Text("No patch").foregroundStyle(.secondary)
+                                    } else {
+                                        Text(verbatim:"\(bake.patchSizes[row]) B").monospacedDigit()
+                                        if let passed = bake.endpointChecks[row] {
+                                            Image(systemName:passed ? "checkmark.circle":"exclamationmark.triangle")
+                                                .foregroundStyle(passed ? Color.green:Color.orange)
+                                                .accessibilityLabel(passed ? Text("Within endpoint target") : Text("Endpoint error above target"))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }.frame(height:150)
+            HStack {
+                Text("Overlap samples")
+                Text(verbatim:String(bake.overlapCount)).monospacedDigit()
+                if let error { Text(verbatim:error).foregroundStyle(.orange) }
+            }.font(.caption)
+        }
+        .task(id:Frame(weights:weights,latent:latent)) {
+            let values = weights, alternative = latent
+            do {
+                try await Task.sleep(for:.milliseconds(25))
+                let task = Task.detached(priority:.userInitiated) { try bake.preview(weights:values,latent:alternative) }
+                let view = try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+                try Task.checkCancellation()
+                mesh = view.surfaces.first
+                revision += 1
+            } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+        }
+    }
+}

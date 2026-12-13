@@ -45,10 +45,10 @@ public enum StudioLink {
     }
 
     private static let formats: [String:Descriptor] = [
-        "nmotion": .init("neural-motion",2,"NMOT"),
-        "nskinmodel": .init("neural-skin",3,"NSKN"),
+        "nmotion": .init("neural-motion",3,"NMOT"),
+        "nskinmodel": .init("neural-skin",4,"NSKN"),
         "hapticrules": .init("haptic-composer",2),
-        "nlight": .init("neural-light",2,"NLGT"),
+        "nlight": .init("neural-light",3,"NLGT"),
         "nlightcurves": .init("neural-light",1),
         "terrain_bundle": .init("terrain-studio",1,"SLB1"),
         "terrain_scatter": .init("terrain-studio",1,"SLB1"),

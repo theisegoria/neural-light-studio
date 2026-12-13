@@ -6,6 +6,7 @@ struct GLTF: Decodable {
     struct Asset: Decodable { let version: String }
     struct Scene: Decodable { let nodes: [Int] }
     struct Node: Decodable {
+        let name: String?
         let children: [Int]?
         let mesh: Int?
         let matrix, translation, rotation, scale: [Float]?
@@ -135,7 +136,7 @@ struct GLTF: Decodable {
                     return V3(p.x,p.y,p.z)
                 }
                 for k in Swift.stride(from: 0, to: length, by: 3) {
-                    result.append(try Triangle(point(k), point(k+1), point(k+2), color))
+                    result.append(try Triangle(point(k), point(k+1), point(k+2), color,node:index))
                 }
             }
         }

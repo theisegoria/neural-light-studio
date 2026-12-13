@@ -28,10 +28,12 @@ public struct Project: Codable, Sendable, Equatable {
     public private(set) var version: Int
     public var name: String
     public var values: [String: Double] {
-        didSet { version = (values["layers"] ?? 2) > 8 ? 2 : 1 }
+        didSet { version = requiredVersion }
     }
     public var input: Data?
     public var inputName: String?
+    public var stateGroups: [LightStateGroup]? { didSet { version = requiredVersion } }
+    private var requiredVersion: Int { stateGroups != nil ? 3 : (values["layers"] ?? 2) > 8 ? 2 : 1 }
     public init() {
         format = Studio.identifier
         version = 1
@@ -52,17 +54,21 @@ public struct Project: Codable, Sendable, Equatable {
     public static func read(_ data: Data) throws -> Project {
         let project = try JSONDecoder().decode(Self.self, from: data)
         let count = project["layers"]
-        guard project.format == Studio.identifier, project.version == (count > 8 ? 2 : 1),
+        guard project.format == Studio.identifier, project.version == project.requiredVersion,
               count.rounded() == count else {
             throw StudioError("This file is for another tool or project version.")
         }
         for control in Engine.controls where !control.range.contains(project[control.key]) {
             throw StudioError("Out of range: \(control.title)")
         }
+        if let groups = project.stateGroups {
+            try LightStateGroup.validate(groups,project:project,scene:BakeScene(project))
+        }
         return project
     }
 
     public func encoded() throws -> Data {
+        if let groups = stateGroups { try LightStateGroup.validate(groups,project:self,scene:BakeScene(self)) }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes]
         return try encoder.encode(self)

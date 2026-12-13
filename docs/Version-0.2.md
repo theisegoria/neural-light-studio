@@ -15,7 +15,7 @@ The [current field](Engine.md) uses three quantised grids and a 39 → 32 → 32
 
 ### 0.2-P0-2 · Door and shutter variants
 
-**Single-door preview available.** The [Door workspace and CLI](CPUReference.md#export-a-hinged-door) fit sparse replacement latents with a frozen decoder and compare two runtime blends with independently traced poses. The [NLP1 sidecar](NLIGHT_FORMAT.md#nlp1-hinged-door-sidecar) supports one procedural group and a finest-cell mask. The sample meets the endpoint target with twice as many grid-only epochs as full-field epochs. Imported glTF variants, multiple groups, overlap evaluation and a general state directory remain open. The checklist below describes the wider target.
+**Source preview available.** The [geometry state editor](GeometryStates.md) and CLI support independently posed glTF groups, ordered overlap and [NLGT 3 files](NLIGHT_FORMAT.md). The two-group fixture passes the proposed full-box endpoint target. Validation on production levels remains open. The original [single-door trial](CPUReference.md#export-a-hinged-door) still exports the NLP1 sidecar.
 
 1. In Scene, group nodes into at least two named variants. Bake the first variant of every group as the base. Trace each alternative independently, avoiding a bake for every combination. Select regions with a local irradiance change over 2%, define the near-black tolerance and align boxes to the grid.
 2. Within each box fit latent grids with frozen decoder weights. Specify the group and variant names, grid bounds, layer mask, offsets, sizes and per-channel scale and bias. Limit the initial file to 64 patches. Document and test a fixed overlap order and point-in-box convention in C and Metal. Reject malformed or overlapping byte ranges.

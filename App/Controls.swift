@@ -48,6 +48,11 @@ struct Controls: View {
                     if project.input == nil { row("height") }
                     else { Text(project.inputName ?? "glTF").lineLimit(2) }
                     LabeledContent("Bounds",value:extent.map { String(format:"%.2f m",$0) } ?? "—")
+                    if let groups = project.stateGroups {
+                        LabeledContent("Geometry states",value:String(groups.count))
+                        Text("Scene shows the base pose. Open Geometry states to blend or export variants.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                    }
                 }
                 if workspace == "Door" {
                     heading("Door")
@@ -83,7 +88,7 @@ struct Controls: View {
                     Divider()
                 }
                 heading("Grid")
-                LabeledContent("File size",value:"\(Engine.byteCount(project)) B").monospacedDigit()
+                LabeledContent(project.stateGroups == nil ? "File size" : "Base field",value:"\(Engine.byteCount(project)) B").monospacedDigit()
                 LabeledContent("Finest cell",value:cell)
                 LabeledContent("Levels",value:"R, R/2, R/4")
                 if workspace != "Export" { row("level") }

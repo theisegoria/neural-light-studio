@@ -1,0 +1,66 @@
+[
+  {
+    "name": "Door",
+    "base": "Closed",
+    "nodeIndices": [
+      1
+    ],
+    "pivotMeters": [
+      1,
+      0,
+      0.6
+    ],
+    "variants": [
+      {
+        "name": "Open",
+        "yawDegrees": 90,
+        "offsetMeters": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "name": "Ajar",
+        "yawDegrees": 40,
+        "offsetMeters": [
+          0,
+          0,
+          0
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Shutter",
+    "base": "Down",
+    "nodeIndices": [
+      2
+    ],
+    "pivotMeters": [
+      1,
+      1.1,
+      0.6
+    ],
+    "variants": [
+      {
+        "name": "Raised",
+        "yawDegrees": 0,
+        "offsetMeters": [
+          0,
+          0.62,
+          0
+        ]
+      },
+      {
+        "name": "Unchanged",
+        "yawDegrees": 0,
+        "offsetMeters": [
+          0,
+          0,
+          0
+        ]
+      }
+    ]
+  }
+]

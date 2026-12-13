@@ -29,6 +29,7 @@ struct Editor: View {
     @State private var dragStart: Camera?
     @SceneStorage("showInspector") private var inspector = true
     @State private var importing = false
+    @State private var editingStates = false
     @State private var failure: String?
     @State private var output: URL?
     @State private var job: Task<Void,Never>?
@@ -83,6 +84,9 @@ struct Editor: View {
             }
         }
         .onChange(of: document.project,initial:true) { run() }
+        .sheet(isPresented:$editingStates) {
+            GeometryStateEditor(document:document,undo:undo)
+        }
         .onChange(of: desk) { run() }
         .onChange(of: markers) { run() }
         .onChange(of: cpuReference) { run() }
@@ -106,6 +110,8 @@ struct Editor: View {
             if desk == .scene {
                 Button("Import…", systemImage:"square.and.arrow.down") { importing = true }
                     .keyboardShortcut("i",modifiers:[.command,.shift])
+                Button("Geometry states…",systemImage:"square.3.layers.3d") { editingStates = true }
+                    .keyboardShortcut("g",modifiers:[.command,.shift])
             }
             if desk == .sample || desk == .train {
                 Button(LocalizedStringKey(desk == .sample ? "Sample" : "Start Run")) { run(force:true) }
@@ -388,6 +394,8 @@ struct Editor: View {
                 let work = Task.detached {
                     if let state {
                         try state.export(to:url)
+                    } else if package, source.stateGroups != nil {
+                        try GeometryBake(source).export(to:url)
                     } else if package {
                         let fm = FileManager.default
                         let scratch = url.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)

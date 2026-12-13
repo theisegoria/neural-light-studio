@@ -19,14 +19,16 @@ Wire version 1 uses canonical compact UTF-8 JSON with sorted ASCII keys and unes
 
 | Tool | Kinds and accepted major versions | Authority |
 | --- | --- | --- |
-| neural-motion | nmotion 1–2 | presentation |
-| neural-skin | nskinmodel 1–3 | presentation |
+| neural-motion | nmotion 1–3 | presentation |
+| neural-skin | nskinmodel 1–4 | presentation |
 | haptic-composer | hapticrules 1–2 | presentation |
-| neural-light | nlight 1–2, nlightcurves 1 | presentation |
+| neural-light | nlight 1–3, nlightcurves 1 | presentation |
 | terrain-studio | terrain_bundle 1 | simulation |
 | terrain-studio | terrain_scatter 1 | presentation |
 | svo-bake | svo 1, svoedits 1 | presentation |
 | face-animation | facetrack 1–3, facestyle 1–3 | presentation |
+
+The sender and inspection host recognise the optional NMOT 3 recovery set, NSKN 4 reaction data and NLGT 3 geometry table. The link verifies transport integrity and the declared format version. An engine must still check every model with the corresponding reader before swapping it. Hosts with older decoders should reject the update and keep their previous asset.
 
 Only the simulation authority should accept terrain changes and replicate them to clients. Treat any presentation asset that affects gameplay as an authoritative change too. The sample receiver rejects simulation by default. Never accept a ticket solely because its CRC passed.
 

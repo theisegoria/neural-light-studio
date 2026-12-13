@@ -5,14 +5,14 @@ The runtime file is little endian. Inputs are positions in metres and unit norma
 | Offset in bytes | Contents |
 | --- | --- |
 | 0 | Four bytes spelling NLGT |
-| 4 | UInt32 version, 1 for 1–8 layers or 2 for 9–32 layers |
+| 4 | UInt32 version, 1 for 1–8 layers, 2 for 9–32 layers, 3 for geometry states |
 | 8 | UInt32 finest grid side in cells, a power of two from 4 to 128 |
 | 12 | UInt32 layer count |
 | 16 | Three Float32 components of the world origin |
 | 28 | Float32 scalar extent, strictly positive |
 | 32 | UInt32 total grid bytes |
 | 36 | UInt32 weight count |
-| 40 | Six reserved zero words |
+| 40 | Six zero words for v1 and v2 or the state directory descriptor for v3 |
 | 64 | Three dense grids of 8-channel UInt8 features, followed by the decoder weights |
 
 For side R the grid sides are R, R/2 and R/4, each with (side + 1)³ vertices in X-fastest order. Expand each channel with byte / 127.5 − 1. The decoder has 39 inputs and two 32-unit hidden layers. Its output width is 3 times the light count. Weights are row-major Float32 with the bias last in each row. There are exactly 2,336 + 99 × layers floats. There is no padding at the end.
@@ -58,3 +58,30 @@ nl_decode_door(base, prepared, patch, weight, position, normal, gains, rgb);
 Prepare once at load time. At each sample use the finest cell containing the normalized position, with lower faces inclusive and upper faces exclusive. The outer positive boundary maps to the final cell. Outside the field or an active cell, or at weight zero, evaluate the unchanged base. At weight one evaluate the prepared field. Between these weights blend decoded RGB. No per-sample allocation is needed. For the experimental single decode, prepare again with the desired fractional weight and sample at weight one. Preparation rounds interpolated grid bytes to the nearest integer.
 
 The [Metal shader](../Runtime/nlight_decode.metal) uses the same mask and cell convention. Dispatch one thread per sample with `decodeDoorSamples`. Bind the base, interleaved world position and unit normal pairs (16-byte float3 stride), layer gains, RGB output (16-byte stride), prepared field, sidecar and Float32 weight to buffers 0 through 6 respectively. The host must validate and prepare the endpoint first. No overlap order is defined because one alternative is supported.
+
+## NLGT v3 · Independent geometry states
+
+A project with `stateGroups` uses project version 3. The author selects the zero-based mesh node indices of the embedded glTF scene. Each group has a name, a base name, a pivot in world metres, and one or more non-base variants with a name, positive-Y yaw in degrees and a translation in world metres. Transform the original world position around the pivot, then translate. Assign each mesh-bearing node to at most one group. Use the stationary mesh triangles as receivers and the entire transformed mesh for occlusion and bounce lighting. Keep the original field origin and extent for every trace. A missing group list retains the ordinary project and NLGT layouts.
+
+File version 3 preserves the 64-byte header, three grids and one set of weights. Its six extension words are the size of the plain field, the number of non-base rows, the number of groups, the total file size, the fingerprint of the original v1/v2 field and the fingerprint of the entire tail after that field. The same FNV-1a check as NLP1 applies. The original header is recovered by choosing 1 or 2 based on layer count and zeroing words 10 through 15. This is an integrity check only. Grid side is at most 16 for this version.
+
+Immediately after the weights come 1–64 rows of 144 bytes each. Use little-endian UInt32 values in the first 48 bytes.
+
+| Byte | Meaning |
+| --- | --- |
+| 0, 4 | Zero-based group and one-based variant within the group. Variant zero is the original pose. |
+| 8, 12 | Absolute byte offset of the NLP1 data and its byte count |
+| 16 | Layer bit mask, least significant bit for lamp 0 |
+| 20, 32 | Lower XYZ and exclusive upper XYZ of the finest-grid cell box |
+| 44 | Reserved zero |
+| 48, 80, 112 | Group, base and variant names in UTF-8, each occupying 32 bytes with NUL padding |
+
+Rows are contiguous by group and variant, in author order. Names must be unique in their scope and fit 31 UTF-8 bytes. Patches follow the table contiguously in row order with no padding. Zero offset, size, mask and box mean no patch. The row remains selectable. The payload retains NLP1’s exact bitmaps, fingerprint, full latent vector and fixed channel scale and bias. The row mask restricts which output layers receive a correction. A box bounds the active cells. Use the cell bitmap inside it to exclude unchanged space. Changed cells come only from training receivers exceeding a relative 2% threshold on a lamp, using 0.001 as the minimum local norm.
+
+### Host binding
+
+Validate once with `nl_validate`. Allocate `nl_state_bytes` bytes aligned to four bytes. Call `nl_state_prepare` with this buffer to reconstruct the plain base and one field-sized slot per row. The first slot is the base. The caller owns both buffers and keeps them immutable for sampling. Set one finite Float32 weight in [0,1] per row and choose at most one nonzero variant per group. Check selections with `nl_state_weights`. All zero selects the base. Host logic drives the weights.
+
+Use `nl_decode_states` for ordered output blending. For each active cell, interpolate each affected lamp from its current value toward the variant’s predicted irradiance, iterating groups in table order. Later groups therefore control the shared lamps at weight one. Other lamps retain their previous values. Accumulate the lamp contributions in light order. Positions outside the field or outside all selected cells retain the original field result. The experimental latent path prepares fractional replacements using `nl_state_prepare` with a weight vector, then samples those rows with weights of one. Rebuild this experimental buffer when weights change.
+
+The Metal entry point `decodeStateSamples` binds the original validated file, interleaved float3 positions and normals, lamp gains, output RGB, the prepared field buffer and the row-weight vector at indices 0–5. Dispatch exactly one thread per query. Files without state groups use the original fast path. The older single-door sidecar remains independent.

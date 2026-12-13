@@ -146,10 +146,10 @@ static inline int sl_decode(const char *p,sl_ticket *t) {
 
 static inline unsigned sl_version_max(const sl_ticket *t) {
 #define SL_MATCH(K,T,V) if (!strcmp(t->assetKind,K) && !strcmp(t->tool,T)) return V
-    SL_MATCH("nmotion","neural-motion",2);
-    SL_MATCH("nskinmodel","neural-skin",3);
+    SL_MATCH("nmotion","neural-motion",3);
+    SL_MATCH("nskinmodel","neural-skin",4);
     SL_MATCH("hapticrules","haptic-composer",2);
-    SL_MATCH("nlight","neural-light",2);
+    SL_MATCH("nlight","neural-light",3);
     SL_MATCH("nlightcurves","neural-light",1);
     SL_MATCH("terrain_bundle","terrain-studio",1);
     SL_MATCH("terrain_scatter","terrain-studio",1);

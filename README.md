@@ -22,6 +22,10 @@ Drag to orbit, use the zoom slider to inspect details, and double-click to reset
 
 The [curve example](docs/Curves.md) previews a failing light and a gradual restoration. Use **Compare → Load Curves** and choose [Failure.nlightcurves](Examples/Failure.nlightcurves). The app and command line can bake up to 32 independently weighted layers. Projects and exports with more than eight layers require the [v2 reader](docs/NLIGHT_FORMAT.md).
 
+## Doors and shutters
+
+Open [Shutters.nlightproject](Examples/Shutters.nlightproject) and choose **Scene → Geometry states → Bake variants**. Swing the door and lift the shutter independently. Export one field with a shared decoder, then use the [C99 example](Examples/state_decode.c) to sample it. The [guide](docs/GeometryStates.md) covers node assignment, runtime weights, measured error and memory use. These models need the v3 reader.
+
 ## Xcode
 
 Open [NeuralLightStudio.xcodeproj](NeuralLightStudio.xcodeproj) directly. Select **My Mac** on Apple silicon. XcodeGen and a development team are unnecessary for local builds.

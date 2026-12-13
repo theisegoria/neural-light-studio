@@ -2,7 +2,11 @@ CONTRIBUTING.md
 Examples/Failure.nlightcurves
 Examples/History.nlightproject
 Examples/Sample.nlightproject
+Examples/Shutters.gltf
+Examples/Shutters.json
+Examples/Shutters.nlightproject
 Examples/receiver.c
+Examples/state_decode.c
 LICENSE
 NOTICE
 README.md
@@ -17,6 +21,7 @@ docs/Benchmarks.md
 docs/CPUReference.md
 docs/Curves.md
 docs/Engine.md
+docs/GeometryStates.md
 docs/NLIGHT_FORMAT.md
 docs/Release.md
 docs/Roadmap.md

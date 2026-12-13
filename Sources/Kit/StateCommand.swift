@@ -1,0 +1,48 @@
+import Foundation
+import simd
+
+enum StateCommand {
+    static func run(_ args: [String]) throws -> String {
+        guard args.count >= 2 else { throw StudioError(Engine.help) }
+        let source = URL(fileURLWithPath:args[1])
+        let data = try Data(contentsOf:source)
+        switch args[0] {
+        case "state-nodes" where args.count == 2:
+            return try Project.read(data).meshNodes().map { node in
+                let p = node.lower, q = node.upper
+                return "\(node.id)\t\(node.name)\t\(p.x),\(p.y),\(p.z) to \(q.x),\(q.y),\(q.z) m"
+            }.joined(separator:"\n")
+        case "states" where args.count == 6 && args[2] == "--groups" && args[4] == "--out":
+            let recipe = URL(fileURLWithPath:args[3])
+            let output = URL(fileURLWithPath:args[5])
+            guard output.pathExtension == Studio.projectExtension, let size = try recipe.resourceValues(forKeys:[.fileSizeKey]).fileSize, size <= 1<<20 else {
+                throw StudioError("Choose a group list under 1 MiB and a new lighting project.")
+            }
+            let groups = try JSONDecoder().decode([LightStateGroup].self,from:Data(contentsOf:recipe))
+            var history = try HistoryTimeline(data:data,tool:Studio.cli)
+            var p = try Project.read(history.current)
+            p.stateGroups = groups.isEmpty ? nil : groups
+            try history.record(p.encoded(),op:"Edit geometry states",params:["groups":String(groups.count)])
+            try history.encoded().write(to:output,options:.withoutOverwriting)
+            return output.path
+        case "state-bake" where args.count == 4 && args[2] == "--out":
+            let bake = try GeometryBake(Project.read(data))
+            try bake.export(to:URL(fileURLWithPath:args[3]))
+            return "\(bake.endpointNames.count) variants · \(bake.overlapCount) overlap samples · \(bake.baseBytes) → \(bake.bytes.count) bytes"
+        case "state-decode" where args.count == 9 || (args.count == 10 && args.last == "--latent"):
+            let state = try StateField(data)
+            let components = args[2].split(separator:",",omittingEmptySubsequences:false)
+            let weights = components.compactMap { Float($0) }
+            let nums = args[3..<9].compactMap(Float.init)
+            guard weights.count == components.count, nums.count == 6, nums.allSatisfy(\.isFinite) else { throw StudioError(Engine.help) }
+            let n = V3(nums[3],nums[4],nums[5]), p = V3(nums[0],nums[1],nums[2])
+            guard abs(simd_length(n)-1)<0.001 else { throw StudioError("Expected a unit normal.") }
+            let values = try state.checked(weights)
+            let latent = args.count == 10
+            let frame = try latent ? StateField(data,latent:values) : state
+            let rgb = frame.decode(p,n,Array(repeating:1,count:state.layers),latent ? values.map { $0>0 ? 1:0 } : values)
+            return "\(rgb.x) \(rgb.y) \(rgb.z)"
+        default: throw StudioError(Engine.help)
+        }
+    }
+}

@@ -208,3 +208,27 @@ func linkVolumeFixture(_ root: URL) throws -> URL {
     try FileManager.default.createSymbolicLink(at:dir,withDestinationURL:original)
     #expect(throws:LinkError.self) { try StudioLink.bundle(folder,scatter:false) }
 }
+
+@Test func linkRecognisesOptionalModelVersionsAndStopsAtKnownLayouts() throws {
+    let dir = try linkSandbox()
+    defer { try? FileManager.default.removeItem(at:dir) }
+    let fixtures: [(String,String,String,UInt8)] = [
+        ("neural-motion","nmotion","NMOT",3),
+        ("neural-skin","nskinmodel","NSKN",4),
+        ("neural-light","nlight","NLGT",3)
+    ]
+    for (tool,ext,magic,latest) in fixtures {
+        let file = dir.appendingPathComponent("header."+ext)
+        // Only exercise transport header negotiation. Full model readers test
+        // the additional sections independently before a game can accept one.
+        for version in 1...latest {
+            let header = Data(magic.utf8) + Data([version,0,0,0])
+            try header.write(to:file)
+            let t = try StudioLink.send(file,channel:"versions",id:ext,tool:tool,root:dir)
+            #expect(t.formatVersion == Int(version))
+            #expect(try Data(contentsOf:dir.appendingPathComponent("versions/"+t.path)) == header)
+        }
+        try (Data(magic.utf8) + Data([latest+1,0,0,0])).write(to:file)
+        #expect(throws:LinkError.self) { try StudioLink.send(file,channel:"versions",id:ext,tool:tool,root:dir) }
+    }
+}

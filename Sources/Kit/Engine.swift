@@ -120,6 +120,10 @@ public enum Engine {
       door-study <sample-project>
       door-bake <sample-project> --out <new-folder> [--degrees <0...90>]
       door-decode <folder> <weight> x y z nx ny nz
+      state-nodes <project>
+      states <project> --groups <groups.json> --out <new-project>
+      state-bake <project> --out <new-folder>
+      state-decode <file.nlight> w1,w2,... x y z nx ny nz [--latent]
       probes <project> --out probes.f32
       export-decoder --out <folder>
       train <project> --out <file.nlight>
@@ -161,11 +165,18 @@ public enum Engine {
     }
 
     public static func export(_ project: Project, to url: URL) throws {
+        if project.stateGroups != nil {
+            try GeometryBake(project,study:false).bytes.write(to:url,options:.atomic)
+            return
+        }
         try cache.get(project).field.bytes.write(to: url, options: .atomic)
     }
 
     public static func run(_ args: [String]) throws -> String {
         guard args.count >= 2 else { throw StudioError(help) }
+        if ["state-nodes","states","state-bake","state-decode"].contains(args[0]) {
+            return try StateCommand.run(args)
+        }
         if args[0] == "export-decoder", args.count == 3, args[1] == "--out" {
             try exportDecoders(to: URL(fileURLWithPath: args[2]))
             return args[2]
@@ -254,6 +265,11 @@ public enum Engine {
             """
         case "inspect":
             let field = try Field(data)
+            if data[4] == 3 {
+                let groups = try StateField(data)
+                return "NLGT v3 · \(field.layers) layers · \(data.count) bytes\n" + groups.names.enumerated()
+                    .map { "\($0.offset)\t\($0.element)" }.joined(separator:"\n")
+            }
             return "NLGT v\(field.layers > 8 ? 2 : 1) · \(field.layers) layers · \(data.count) bytes"
         case "decode" where args.count == 8:
             let numbers = args.dropFirst(2).compactMap(Float.init)

@@ -31,10 +31,10 @@ inline void nlight_hidden(device const float* w, thread const float* x, thread f
     }
 }
 
-inline float3 nlight_decode(device const uchar* data, float3 position, float3 n, constant float* gains) {
+inline device const float* nlight_hidden_state(device const uchar* data, float3 position, float3 n, thread float *b) {
     device const NLHeader& h=*reinterpret_cast<device const NLHeader*>(data);
     float3 p=(position-float3(h.origin))/h.extent;
-    float x[39]={},a[32],b[32];
+    float x[39]={},a[32];
     device const uchar* g=data+64;
     for(uint level=0;level<3;level++) {
         uint r=h.side>>level;
@@ -65,9 +65,16 @@ inline float3 nlight_decode(device const uchar* data, float3 position, float3 n,
     device const float* w=reinterpret_cast<device const float*>(g);
     nlight_hidden<39>(w,x,a);
     nlight_hidden<32>(w+1280,a,b);
+    return w+2336;
+}
+
+inline float3 nlight_decode(device const uchar* data, float3 position, float3 n, constant float* gains) {
+    device const NLHeader& h=*reinterpret_cast<device const NLHeader*>(data);
+    float b[32];
+    device const float* w=nlight_hidden_state(data,position,n,b);
     float3 rgb=0;
     for(uint i=0;i<h.layers;i++) {
-        device const float* layer=w+2336+99*i;
+        device const float* layer=w+99*i;
         float3 y=float3(nlight_row<32>(layer,b),nlight_row<32>(layer+33,b),nlight_row<32>(layer+66,b));
         rgb+=gains[i]*max(float3(0),exp(y)-1);
     }
@@ -100,4 +107,48 @@ kernel void decodeDoorSamples(device const uchar* base [[buffer(0)]],device cons
                               device const uchar* prepared [[buffer(4)]],device const uchar* patch [[buffer(5)]],
                               constant float& weight [[buffer(6)]],uint i [[thread_position_in_grid]]) {
     results[i]=nlight_door(base,prepared,patch,weight,points[2*i],points[2*i+1],gains);
+}
+
+// The CPU validates the 144-byte table, cell maps, weights and prepared slots.
+kernel void decodeStateSamples(device const uchar* data [[buffer(0)]],device const float3* points [[buffer(1)]],
+                               constant float* gains [[buffer(2)]],device float3* results [[buffer(3)]],
+                               device const uchar* fields [[buffer(4)]],constant float* weights [[buffer(5)]],
+                               uint i [[thread_position_in_grid]]) {
+    device const NLHeader& h=*reinterpret_cast<device const NLHeader*>(data);
+    float3 p=points[2*i], n=points[2*i+1], q=(p-float3(h.origin))/h.extent;
+    if(!all(q>=0) || !all(q<=1)) { results[i]=nlight_decode(fields,p,n,gains); return; }
+    uint3 c=min(uint3(q*h.side),uint3(h.side-1));
+    uint cell=c.x+h.side*(c.y+h.side*c.z);
+    float3 layers[32];
+    uint first=0, last=0, fullMask=0xffffffffu>>(32-h.layers);
+    for(uint k=h.reserved[1];k>0;k--) {
+        if(!(weights[k-1]>0)) continue;
+        device const uint* row=reinterpret_cast<device const uint*>(data+h.reserved[0]+144*(k-1));
+        if(!row[3] || !(data[row[2]+40+(cell>>3)] & (1u<<(cell&7)))) continue;
+        if(!last) last=k;
+        if(weights[k-1]==1 && row[4]==fullMask) { first=k; break; }
+    }
+    if(first==last) { results[i]=nlight_decode(fields+first*h.reserved[0],p,n,gains); return; }
+    for(uint k=first;k<=last;k++) {
+        float amount=1;
+        uint mask=~0u;
+        if(k!=first) {
+            amount=weights[k-1];
+            if(!(amount>0)) continue;
+            device const uint* row=reinterpret_cast<device const uint*>(data+h.reserved[0]+144*(k-1));
+            if(!row[3] || !(data[row[2]+40+(cell>>3)] & (1u<<(cell&7)))) continue;
+            mask=row[4];
+        }
+        float hidden[32];
+        device const float* head=nlight_hidden_state(fields+k*h.reserved[0],p,n,hidden);
+        for(uint j=0;j<h.layers;j++) if(mask&(1u<<j)) {
+            device const float* w=head+99*j;
+            float3 y=float3(nlight_row<32>(w,hidden),nlight_row<32>(w+33,hidden),nlight_row<32>(w+66,hidden));
+            float3 value=max(float3(0),exp(y)-1);
+            layers[j]=amount==1 ? value : mix(layers[j],value,amount);
+        }
+    }
+    float3 sum=0;
+    for(uint j=0;j<h.layers;j++) sum+=layers[j]*gains[j];
+    results[i]=sum;
 }

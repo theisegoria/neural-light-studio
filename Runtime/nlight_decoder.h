@@ -54,16 +54,14 @@ static inline size_t nl_grid_bytes(unsigned r) {
     return total;
 }
 static inline unsigned nl_weights(unsigned layers) { return 40*32+33*32+33*layers*3; }
-static inline int nl_validate(const void *data, size_t size) {
-    NLHeader h;
-    if(!data || size<64 || ((uintptr_t)data & 3)) return 0;
-    memcpy(&h,data,64);
+static inline int nl_plain_header(NLHeader h, size_t size) {
     if(h.magic!=0x54474c4eu || h.version!=(h.layers<=8?1u:2u) || h.side<4 || h.side>128 || (h.side&(h.side-1)) ||
        !h.layers || h.layers>32 || !(h.extent>0) || !isfinite(h.extent)) return 0;
     for(int i=0;i<3;i++) if(!isfinite(h.origin[i])) return 0;
     return h.grid_bytes==nl_grid_bytes(h.side) && h.weight_count==nl_weights(h.layers) &&
            size==64+h.grid_bytes+4*h.weight_count;
 }
+static inline int nl_validate(const void *data,size_t size);
 static inline void nl_corners(unsigned r, const float *p, unsigned *id, float *weight) {
     unsigned base[3]; float frac[3];
     for(int i=0;i<3;++i) {
@@ -92,10 +90,10 @@ static inline void nl_dense(const float *w,int a,int b,const float *x,float *y,i
     }
 }
 /* Call nl_validate once before using the field. A null gains array enables all lights. */
-static inline void nl_decode(const void *data,const float *position,const float *normal,const float *gains,float *rgb) {
+static inline void nl_logits(const void *data,const float *position,const float *normal,float *out) {
     NLHeader h; memcpy(&h,data,64);
     const unsigned char *g=(const unsigned char*)data+64;
-    float p[3],x[39]={0},a[32],b[32],out[96];
+    float p[3],x[39]={0},a[32],b[32];
     for(int i=0;i<3;i++) p[i]=(position[i]-h.origin[i])/h.extent;
     for(unsigned l=0;l<3;l++) {
         unsigned r=h.side>>l, id[8]; float wt[8];
@@ -106,6 +104,10 @@ static inline void nl_decode(const void *data,const float *position,const float 
     nl_features(p,normal,x);
     const float *w=(const float*)g;
     nl_dense(w,39,32,x,a,1);nl_dense(w+1280,32,32,a,b,1);nl_dense(w+2336,32,h.layers*3,b,out,0);
+}
+static inline void nl_decode(const void *data,const float *position,const float *normal,const float *gains,float *rgb) {
+    NLHeader h; memcpy(&h,data,64);
+    float out[96]; nl_logits(data,position,normal,out);
     for(int c=0;c<3;c++) {
         rgb[c]=0;
         for(unsigned k=0;k<h.layers;k++) {
@@ -143,6 +145,7 @@ static inline int nl_prepare_door(const void *base, size_t fieldSize,
        ((uintptr_t)out&3) || out==base || out==patch || capacity<fieldSize ||
        !(weight>=0 && weight<=1)) return 0;
     NLHeader h; memcpy(&h,base,64);
+    if(h.version==3) return 0;
     uint32_t t[10]; memcpy(t,patch,40);
     unsigned cells=h.side*h.side*h.side, nodes=h.grid_bytes/8;
     unsigned offset=40+cells/8+(nodes+7)/8;
@@ -192,6 +195,205 @@ static inline void nl_decode_door(const void *base,const void *prepared,const vo
         for(int c=0;c<3;c++) rgb[c]+=weight*(open[c]-rgb[c]);
     }
 }
+/* NLGT v3. Validate once at load. All scalar words are little endian. */
+typedef struct {
+    uint32_t group, variant, offset, bytes, mask, lo[3], hi[3], reserved;
+    char group_name[32], base_name[32], variant_name[32];
+} NLStateRow;
+typedef char NLStateRowHas144Bytes[sizeof(NLStateRow)==144?1:-1];
+
+static inline NLStateRow nl_state_row(const void *data, uint32_t index) {
+    NLHeader h;
+    NLStateRow row;
+    memcpy(&h,data,64);
+    memcpy(&row,(const uint8_t*)data+h.reserved[0]+index*sizeof(row),sizeof(row));
+    return row;
+}
+static inline int nl_state_name(const char *s) {
+    const uint8_t *p=(const uint8_t *)s;
+    unsigned i=0, visible=0;
+    while(i<32 && p[i]) {
+        uint32_t code=p[i++];
+        if(code<32 || code==127) return 0;
+        if(code>32) visible=1;
+        if(code<128) continue;
+        if(code<194 || code>244) return 0;
+        unsigned extra=code<224 ? 1 : code<240 ? 2 : 3;
+        if(i+extra>=32) return 0;
+        code&=127u>>(extra+1);
+        for(unsigned k=0;k<extra;k++) {
+            if((p[i]&192)!=128) return 0;
+            code=(code<<6)|(p[i++]&63);
+        }
+        if((extra==2 && code<2048) || (extra==3 && code<65536) ||
+           (code>=0xd800 && code<=0xdfff) || code>0x10ffff) return 0;
+    }
+    if(!visible || i==32) return 0;
+    for(;i<32;i++) if(p[i]) return 0;
+    return 1;
+}
+static inline NLHeader nl_state_plain(NLHeader h) {
+    h.version=h.layers<=8?1:2;
+    memset(h.reserved,0,sizeof(h.reserved));
+    return h;
+}
+static inline int nl_validate_states(const void *data,size_t size) {
+    NLHeader h;
+    if(!data || ((uintptr_t)data&3) || size<64) return 0;
+    memcpy(&h,data,64);
+    const uint32_t base=h.reserved[0], n=h.reserved[1], groups=h.reserved[2];
+    if(h.version!=3 || h.side>16 || !n || n>64 || !groups || groups>n ||
+       size!=h.reserved[3] || base<64 || base>size || n*sizeof(NLStateRow)>size-base) return 0;
+    NLHeader plain=nl_state_plain(h);
+    if(!nl_plain_header(plain,base)) return 0;
+    const uint8_t *p=(const uint8_t*)data;
+    uint32_t hash=nl_fingerprint(&plain,64);
+    for(uint32_t i=64;i<base;++i) hash=(hash^p[i])*16777619u;
+    if(h.reserved[4]!=hash || h.reserved[5]!=nl_fingerprint(p+base,size-base)) return 0;
+    uint32_t group=0, next=1;
+    size_t offset=base+n*sizeof(NLStateRow);
+    for(uint32_t i=0;i<n;i++) {
+        const NLStateRow row=nl_state_row(data,i);
+        if(!nl_state_name(row.group_name) || !nl_state_name(row.base_name) ||
+           !nl_state_name(row.variant_name) || !strcmp(row.variant_name,row.base_name) ||
+           row.reserved || row.group>=groups) return 0;
+        if(i && row.group==group+1) { ++group; next=1; }
+        if(row.group!=group || row.variant!=next++) return 0;
+        for(uint32_t j=0;j<i;j++) {
+            const NLStateRow prior=nl_state_row(data,j);
+            if(prior.group==group) {
+                if(strcmp(prior.group_name,row.group_name) || strcmp(prior.base_name,row.base_name) ||
+                   !strcmp(prior.variant_name,row.variant_name)) return 0;
+            } else if(!strcmp(prior.group_name,row.group_name)) return 0;
+        }
+        if(!row.bytes) {
+            if(row.offset || row.mask) return 0;
+            for(int k=0;k<3;k++) if(row.lo[k] || row.hi[k]) return 0;
+            continue;
+        }
+        const unsigned all=0xffffffffu>>(32-h.layers);
+        if(!row.mask || (row.mask&~all) || row.offset!=offset ||
+           row.bytes>size-offset || row.bytes<40) return 0;
+        for(int k=0;k<3;k++) if(row.lo[k]>=row.hi[k] || row.hi[k]>h.side) return 0;
+        const uint8_t *patch=p+offset;
+        const unsigned cells=h.side*h.side*h.side, nodes=h.grid_bytes/8;
+        const unsigned start=40+cells/8+(nodes+7)/8;
+        uint32_t meta[10]; memcpy(meta,patch,sizeof(meta));
+        if(meta[0]!=0x31504c4eu || meta[1]!=1 || meta[2]!=hash || meta[3]!=h.side ||
+           meta[4]!=h.layers || meta[5]!=all || !meta[6] || meta[6]>cells || !meta[7] ||
+           meta[7]>nodes || meta[8]!=start || row.bytes!=start+8*meta[7] ||
+           meta[9]!=nl_fingerprint(patch+40,row.bytes-40)) return 0;
+        unsigned active=0,changed=0;
+        for(unsigned j=0;j<cells;j++) if(nl_enabled(patch+40,j)) {
+            unsigned id=j;
+            for(int k=0;k<3;k++,id/=h.side) if(id%h.side<row.lo[k] || id%h.side>=row.hi[k]) return 0;
+            active++;
+        }
+        for(unsigned j=0;j<((nodes+7)/8)*8;j++) if(nl_enabled(patch+40+cells/8,j)) {
+            if(j>=nodes) return 0;
+            changed++;
+        }
+        if(active!=meta[6] || changed!=meta[7]) return 0;
+        offset+=row.bytes;
+    }
+    return offset==size && group+1==groups;
+}
+static inline int nl_validate(const void *data,size_t size) {
+    if(!data || ((uintptr_t)data&3) || size<64) return 0;
+    NLHeader h; memcpy(&h,data,64);
+    return h.version==3 ? nl_validate_states(data,size) : nl_plain_header(h,size);
+}
+static inline size_t nl_state_bytes(const void *data,size_t size) {
+    if(!nl_validate_states(data,size)) return 0;
+    NLHeader h; memcpy(&h,data,64);
+    return (size_t)h.reserved[0]*(h.reserved[1]+1);
+}
+/* Weights are indexed by zero-based table row. Call after validation. */
+static inline int nl_state_weights(const void *data,const float *weights,size_t count) {
+    if(!data || !weights || !count || count>64) return 0;
+    NLHeader h; memcpy(&h,data,64);
+    if(h.version!=3 || h.reserved[1]!=count) return 0;
+    unsigned last=64;
+    for(uint32_t i=0;i<count;++i) {
+        if(!(weights[i]>=0 && weights[i]<=1)) return 0;
+        if(weights[i]>0) {
+            unsigned group=nl_state_row(data,i).group;
+            if(group==last) return 0;
+            last=group;
+        }
+    }
+    return 1;
+}
+/* Pass NULL for latentWeights to prepare endpoints for normal output blending.
+   The output buffer must be independent, writable and four-byte aligned. */
+static inline int nl_state_prepare(const void *data,size_t size,const float *latentWeights,
+                                   void *out,size_t capacity) {
+    size_t required=nl_state_bytes(data,size);
+    if(!required || !out || ((uintptr_t)out&3) || required>capacity) return 0;
+    uintptr_t a=(uintptr_t)data,b=(uintptr_t)out;
+    if(a<=b ? b-a<size : a-b<required) return 0;
+    NLHeader h; memcpy(&h,data,64);
+    if(latentWeights && !nl_state_weights(data,latentWeights,h.reserved[1])) return 0;
+    uint8_t *plain=(uint8_t*)out;
+    size_t span=h.reserved[0];
+    NLHeader first=nl_state_plain(h);
+    memcpy(plain,&first,64);
+    memcpy(plain+64,(const uint8_t*)data+64,span-64);
+    for(uint32_t i=0;i<h.reserved[1];++i) {
+        NLStateRow row=nl_state_row(data,i);
+        uint8_t *target=plain+(i+1)*span;
+        if(!row.bytes) { memcpy(target,plain,span); continue; }
+        if(!nl_prepare_door(plain,span,(const uint8_t*)data+row.offset,row.bytes,
+                            latentWeights?latentWeights[i]:1.f,target,span)) return 0;
+    }
+    return 1;
+}
+/* Only use validated file, weights and matching prepared storage. */
+static inline void nl_decode_states(const void *data,const void *prepared,const float *weights,
+        const float *position,const float *normal,const float *gains,float *rgb) {
+    NLHeader h; memcpy(&h,data,64);
+    const uint8_t *file=(const uint8_t*)data, *fields=(const uint8_t*)prepared;
+    float values[96], other[96];
+    int changed=0;
+    /* A full replacement of every lamp supersedes all previous rows.
+       In particular, a prepared all-lamp latent blend needs one decode. */
+    uint32_t first=0;
+    const uint32_t all=0xffffffffu>>(32-h.layers);
+    for(uint32_t k=h.reserved[1];k>0;k--) {
+        if(weights[k-1]!=1.f) continue;
+        NLStateRow row=nl_state_row(data,k-1);
+        if(row.mask==all && nl_door_active(fields,file+row.offset,position)) {
+            first=k;
+            break;
+        }
+    }
+    const uint8_t *initial=fields+first*h.reserved[0];
+    for(uint32_t i=first;i<h.reserved[1];i++) {
+        if(!(weights[i]>0)) continue;
+        NLStateRow row=nl_state_row(data,i);
+        if(!row.bytes || !nl_door_active(fields,file+row.offset,position)) continue;
+        if(!changed) {
+            nl_logits(initial,position,normal,values);
+            for(unsigned k=0;k<h.layers*3;k++) values[k]=fmaxf(0,expm1f(values[k]));
+            changed=1;
+        }
+        nl_logits(fields+(i+1)*h.reserved[0],position,normal,other);
+        for(unsigned k=0;k<h.layers;k++) if(row.mask&(1u<<k)) for(unsigned c=0;c<3;c++) {
+            unsigned j=k*3+c;
+            float target=fmaxf(0,expm1f(other[j]));
+            values[j]=weights[i]==1 ? target : values[j]+weights[i]*(target-values[j]);
+        }
+    }
+    if(!changed) { nl_decode(initial,position,normal,gains,rgb); return; }
+    for(unsigned c=0;c<3;c++) {
+        rgb[c]=0;
+        for(unsigned k=0;k<h.layers;k++) {
+            volatile float value=(gains?gains[k]:1.f)*values[3*k+c];
+            rgb[c]+=value;
+        }
+    }
+}
+
 #ifdef __cplusplus
 }
 #endif

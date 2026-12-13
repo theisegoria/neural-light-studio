@@ -113,7 +113,16 @@ struct Viewport: NSViewRepresentable {
             let preview = try Engine.preview(snapshot, mode: 0, time: 0.25)
             let renderer = Renderer()
             let triangles = try renderer.verify(preview.mesh)
-            result = "Sample: Metal frame completed (\(triangles) triangles, offscreen pixel check)\n"
+            guard let url = Bundle.main.url(forResource:"Shutters",withExtension:Studio.projectExtension) else {
+                throw StudioError("Missing geometry example")
+            }
+            let states = try GeometryBake(Project.read(Data(contentsOf:url)),study:false)
+            let frame = try states.preview(weights:[1,0,0.5,0])
+            guard let mesh = frame.surfaces.first else { throw StudioError("Missing geometry frame") }
+            let stateRenderer = Renderer()
+            let moving = try stateRenderer.verify(mesh)
+            result = "Sample: Metal frame completed (\(triangles) triangles, offscreen pixel check)\n" +
+                "Shutters: Metal frame completed (\(moving) triangles, door open and shutter half raised)\n"
         } catch {
             result = "Sample failed: \(error.localizedDescription)\n"
         }

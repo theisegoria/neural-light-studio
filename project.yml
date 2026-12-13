@@ -42,6 +42,8 @@ targets:
     sources:
       - path: App
         excludes: ["Info.plist"]
+      - path: Examples/Shutters.nlightproject
+        buildPhase: resources
       - path: Resources/NeuralLightStudio.icon
         type: file
         buildPhase: resources

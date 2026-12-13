@@ -98,7 +98,23 @@ enum Sampler {
             }
         }
         guard let output = gpu.makeBuffer(length: size * 4, options: .storageModeShared) else { throw StudioError("Could not allocate irradiance buffer.") }
-        let nodes = try buffer(tree.nodes), faces = try buffer(tree.faces), samples = try buffer(queries)
+        // The shader consumes four aligned float3 values. The mesh node index
+        // belongs to authoring and must never change the shader's array stride.
+        func geometry(_ tris: [Triangle]) throws -> MTLBuffer {
+            let stride = MemoryLayout<V3>.stride
+            guard let result = gpu.makeBuffer(length:tris.count*4*stride,options:.storageModeShared) else {
+                throw StudioError("Could not allocate triangle storage.")
+            }
+            let target = result.contents().bindMemory(to:V3.self,capacity:tris.count*4)
+            for (i,f) in tris.enumerated() {
+                target[i*4] = f.a
+                target[i*4+1] = f.b
+                target[i*4+2] = f.c
+                target[i*4+3] = f.color
+            }
+            return result
+        }
+        let nodes = try buffer(tree.nodes), faces = try geometry(tree.faces), samples = try geometry(queries)
         // Keep individual submissions short even at the highest ray and layer counts.
         // The global row index also seeds the sample direction, independent of tile boundaries.
         let chunk = min(batchLimit, max(64, 524_288 / (rays * (layers + 1))))
