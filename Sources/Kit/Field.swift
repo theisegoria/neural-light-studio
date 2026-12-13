@@ -3,6 +3,11 @@ import simd
 import Baker
 import LightRuntime
 
+final class EpochSink: Sendable {
+    let send: @Sendable (Int, Float) -> Void
+    init(_ send: @escaping @Sendable (Int,Float) -> Void) { self.send = send }
+}
+
 struct Field: Sendable {
     let bytes: Data
     let layers: Int
@@ -15,7 +20,7 @@ struct Field: Sendable {
         bytes = data
     }
 
-    init(scene: BakeScene, rows: [Float], side: Int, layers: Int, epochs: Int) throws {
+    init(scene: BakeScene, rows: [Float], side: Int, layers: Int, epochs: Int, progress: @escaping @Sendable (Int,Float) -> Void = { _,_ in }) throws {
         let width = 6+3*layers
         let samples = rows.count / width
         guard samples > 0, rows.count == samples*width else { throw StudioError("No samples for training.") }
@@ -30,10 +35,18 @@ struct Field: Sendable {
         header.weight_count = nl_weights(header.layers)
         var data = withUnsafeBytes(of: header) { Data($0) }
         data.append(Data(count: Int(header.grid_bytes + 4*header.weight_count)))
-        data.withUnsafeMutableBytes { buffer in
+        let sink = EpochSink(progress)
+        let complete = withExtendedLifetime(sink) {
+            data.withUnsafeMutableBytes { buffer in
             nl_train(rows, Int32(samples), Int32(side), Int32(layers), Int32(epochs), 1729,
-                     buffer.baseAddress!.advanced(by: 64).assumingMemoryBound(to: UInt8.self))
+                     buffer.baseAddress!.advanced(by: 64).assumingMemoryBound(to: UInt8.self), { context, i, value in
+                if Task.isCancelled { return 0 }
+                Unmanaged<EpochSink>.fromOpaque(context!).takeUnretainedValue().send(Int(i),value)
+                return 1
+            }, Unmanaged.passUnretained(sink).toOpaque())
+            }
         }
+        guard complete != 0 else { throw CancellationError() }
         try self.init(data)
     }
 
@@ -59,14 +72,16 @@ struct Field: Sendable {
 struct ProbeGrid {
     let side: Int
     let width: Int
+    let bands: Int
     let visibility: Bool
     var table: [Float]
     let budget: Int
     var usedBytes: Int { table.count * 4 }
-    init(samples: [Float], layers: Int, budget: Int, visibility: Bool) {
+    init(samples: [Float], layers: Int, budget: Int, visibility: Bool, order: Int = 2) {
         self.budget = budget
         self.visibility = visibility
-        width = layers * 27 + (visibility ? 3:0)
+        bands = order == 1 ? 4:9
+        width = layers * 3 * bands + (visibility ? 3:0)
         side = max(1,Int(pow(Double(budget - 64) / Double(width * 4),1.0/3.0)))
         let count = side*side*side
         table = [Float](repeating: 0, count: count*width)
@@ -94,18 +109,19 @@ struct ProbeGrid {
                 let norm = basis.reduce(Float.zero) { $0+$1*$1 }
                 for (cell,w) in neighbours(p) where w > 0.001 {
                     for c in 0..<(3*layers) {
-                        let index = cell*width + c*9
+                        let index = cell*width + c*bands
                         var estimate: Float = 0
-                        for j in 0..<9 { estimate += table[index+j]*basis[j] }
+                        for j in 0..<bands { estimate += table[index+j]*basis[j] }
                         let residual = (samples[offset+6+c]-estimate)*min(0.42,2*w)/norm
-                        for j in 0..<9 { table[index+j] += residual*basis[j] }
+                        for j in 0..<bands { table[index+j] += residual*basis[j] }
                     }
                 }
             }
         }
     }
     func sh(_ n: V3) -> [Float] {
-        [1,n.x,n.y,n.z,n.x*n.y,n.y*n.z,3*n.z*n.z-1,n.x*n.z,n.x*n.x-n.y*n.y]
+        if bands == 4 { return [1,n.x,n.y,n.z] }
+        return [1,n.x,n.y,n.z,n.x*n.y,n.y*n.z,3*n.z*n.z-1,n.x*n.z,n.x*n.x-n.y*n.y]
     }
     func neighbours(_ p: V3) -> [(Int,Float)] {
         let q = simd_clamp(p*Float(side)-0.5,.zero,V3(repeating: Float(side-1)))
@@ -131,9 +147,9 @@ struct ProbeGrid {
             }
             for layer in gains.indices {
                 for c in 0..<3 {
-                    let index = cell*width + (layer*3+c)*9
+                    let index = cell*width + (layer*3+c)*bands
                     var v: Float = 0
-                    for j in 0..<9 { v += table[index+j]*basis[j] }
+                    for j in 0..<bands { v += table[index+j]*basis[j] }
                     result[c] += max(0,v)*weight*gains[layer]
                 }
             }

@@ -17,8 +17,8 @@ void backward(const float *w, float *gw, int a, int b, const float *x,
     }
 }
 }
-extern "C" void nl_train(const float *rows, int count, int side, int layers,
-                         int passes, uint32_t seed, unsigned char *result) {
+extern "C" int nl_train(const float *rows, int count, int side, int layers,
+                         int passes, uint32_t seed, unsigned char *result, NLEpoch progress, void *context) {
     const int cells=(int)nl_grid_bytes(side), nw=nl_weights(layers), total=nw+cells, outputs=layers*3;
     std::vector<float> params(total), grad(total), mean(total), var(total);
     float *g=params.data(), *w=g+cells, *dw=grad.data()+cells;
@@ -30,6 +30,7 @@ extern "C" void nl_train(const float *rows, int count, int side, int layers,
     std::vector<int> order(count);
     std::iota(order.begin(),order.end(),0);
     for(int epoch=0;epoch<passes;++epoch) {
+        double loss=0;
         std::shuffle(order.begin(),order.end(),rng);
         for(int sample=0;sample<count;++sample) {
             const float *row=rows+order[sample]*(6+outputs);
@@ -51,6 +52,7 @@ extern "C" void nl_train(const float *rows, int count, int side, int layers,
             nl_features(row,row+3,x);
             nl_dense(w,39,32,x,a,1);nl_dense(w+1280,32,32,a,b,1);nl_dense(w+2336,32,outputs,b,y,0);
             for(int c=0;c<outputs;c++) dy[c]=(y[c]-log1pf(row[6+c]))/(0.25f+row[6+c]);
+            for(int c=0;c<outputs;c++) loss+=double(dy[c])*dy[c];
             backward(w+2336,dw+2336,32,outputs,b,db,y,dy,false);
             backward(w+1280,dw+1280,32,32,a,da,b,db,true);
             backward(w,dw,39,32,x,dx,a,da,true);
@@ -67,7 +69,9 @@ extern "C" void nl_train(const float *rows, int count, int side, int layers,
                 }
             }
         }
+        if(progress && !progress(context,epoch+1,float(loss/(count*outputs)))) return 0;
     }
     for(int i=0;i<cells;i++) result[i]=(unsigned char)roundf((1+g[i])*127.5f);
     memcpy(result+cells,w,nw*sizeof(float));
+    return 1;
 }

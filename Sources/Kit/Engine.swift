@@ -4,15 +4,16 @@ import simd
 private final class Cache: @unchecked Sendable {
     private let lock = NSLock()
     private var previous: (Project, Bake)?
-    func get(_ project: Project) throws -> Bake {
+    func get(_ project: Project, retrain: Bool = false, progress: @escaping @Sendable (Int, Float) -> Void = { _,_ in }) throws -> Bake {
         try lock.withLock {
             try Task.checkCancellation()
             var key = project
             key["exposure"] = 0
             key["warm"] = 1
             key["cool"] = 1
-            if let (saved, bake) = previous, saved == key { return bake }
-            let result = try Bake(key)
+            for i in 0..<8 { key.values.removeValue(forKey: "lamp"+String(i)) }
+            if !retrain, let (saved, bake) = previous, saved == key { return bake }
+            let result = try Bake(key, progress: progress)
             previous = (key, result)
             return result
         }
@@ -25,10 +26,11 @@ struct Bake: Sendable {
     let rows: [Float]
     let validation: Set<Int>
     let field: Field
+    let firstOrder: ProbeGrid
     let probes: ProbeGrid
     let visible: ProbeGrid
 
-    init(_ p: Project) throws {
+    init(_ p: Project, progress: @escaping @Sendable (Int,Float) -> Void = { _,_ in }) throws {
         let s = try BakeScene(p)
         let patches = try s.patches()
         let layers = Int(p["layers"])
@@ -41,8 +43,9 @@ struct Bake: Sendable {
             training.append(contentsOf: rows[(i*step)..<((i+1)*step)])
         }
         try Task.checkCancellation()
-        let model = try Field(scene: s, rows: training, side: 1 << Int(p["level"]), layers: layers, epochs: Int(p["epochs"]))
+        let model = try Field(scene: s, rows: training, side: 1 << Int(p["level"]), layers: layers, epochs: Int(p["epochs"]), progress: progress)
         try Task.checkCancellation()
+        firstOrder = ProbeGrid(samples: training, layers: layers, budget: model.bytes.count, visibility: false, order: 1)
         probes = ProbeGrid(samples: training,layers: layers, budget: model.bytes.count,visibility: false)
         visible = ProbeGrid(samples: training,layers: layers, budget: model.bytes.count,visibility: true)
         self.validation = validation
@@ -100,15 +103,19 @@ public enum Engine {
     public static let outputExtension = "nlight"
     public static let help = """
       import <embedded.gltf> --out <project>
+      scan <project>
+      sample <project> --out samples.f32
+      probes <project> --out probes.f32
+      export-decoder --out <folder>
       train <project> --out <file.nlight>
       compare <project>
       inspect <file.nlight>
       decode <file.nlight> x y z nx ny nz
     """
-    private static let cache = Cache()
+    fileprivate static let cache = Cache()
 
-    private static func gains(_ p: Project) -> [Float] {
-        (0..<Int(p["layers"])).map { Float(p[$0 % 2 == 0 ? "warm":"cool"]) }
+    static func gains(_ p: Project) -> [Float] {
+        (0..<Int(p["layers"])).map { Float(min(3,max(0,p.values["lamp"+String($0)] ?? p[$0 % 2 == 0 ? "warm":"cool"]))) }
     }
 
     public static func preview(_ project: Project, mode: Int, time: Double) throws -> Preview {
@@ -141,6 +148,10 @@ public enum Engine {
 
     public static func run(_ args: [String]) throws -> String {
         guard args.count >= 2 else { throw StudioError(help) }
+        if args[0] == "export-decoder", args.count == 3, args[1] == "--out" {
+            try exportDecoders(to: URL(fileURLWithPath: args[2]))
+            return args[2]
+        }
         let data = try Data(contentsOf: URL(fileURLWithPath: args[1]))
         switch args[0] {
         case "import" where args.count == 4 && args[2] == "--out":
@@ -151,6 +162,20 @@ public enum Engine {
             _ = try BakeScene(p)
             try p.encoded().write(to: URL(fileURLWithPath: args[3]), options: .atomic)
             return args[3]
+        case "scan":
+            let p = try Project.read(data)
+            let s = try BakeScene(p)
+            return "Triangles: \(s.surfaces.count), extent: \(s.extent) m, field: \(byteCount(p)) bytes"
+        case "sample" where args.count == 4 && args[2] == "--out":
+            let p = try Project.read(data)
+            let scene = try BakeScene(p)
+            let samples = try Sampler.run(scene, scene.patches(), rays: Int(p["rays"]), layers: Int(p["layers"]))
+            try samples.withUnsafeBytes { try Data($0).write(to: URL(fileURLWithPath:args[3]),options:.atomic) }
+            return args[3]
+        case "probes" where args.count == 4 && args[2] == "--out":
+            let bake = try cache.get(Project.read(data))
+            try bake.probes.table.withUnsafeBytes { try Data($0).write(to: URL(fileURLWithPath:args[3]),options:.atomic) }
+            return "Order 2, \(bake.probes.side) cubed, \(bake.field.layers) layers"
         case "train" where args.count == 4 && args[2] == "--out":
             try export(Project.read(data),to: URL(fileURLWithPath: args[3]))
             return args[3]
@@ -178,5 +203,11 @@ public enum Engine {
             return "\(result.x) \(result.y) \(result.z)"
         default: throw StudioError(help)
         }
+    }
+}
+
+extension Engine {
+    static func bake(_ p: Project, retrain: Bool, progress: @escaping @Sendable (Int,Float)->Void) throws -> Bake {
+        try cache.get(p,retrain:retrain,progress:progress)
     }
 }
