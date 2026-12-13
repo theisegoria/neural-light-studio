@@ -47,6 +47,7 @@
 		9AD58B0CD95535DA1F1FB745 /* Shutters.nlightproject in Resources */ = {isa = PBXBuildFile; fileRef = 3E4BA24062114A0738DA9027 /* Shutters.nlightproject */; };
 		9C28F826973B0925756561D9 /* Compare.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9D187C01FCA73F25B99293A /* Compare.swift */; };
 		A0DE15176E959FE4EFF0FA88 /* Scene.metal in Sources */ = {isa = PBXBuildFile; fileRef = 22FE56A6C059748676A974A3 /* Scene.metal */; };
+		A1FF8B33A3639A2C3FDF7865 /* StateCorrections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2339C26736131E644EAB5B75 /* StateCorrections.swift */; };
 		A30C8E6DE7EEBBFFA50F9C7D /* ProbeComparisonTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 799C882B23E141AA3B738AC4 /* ProbeComparisonTests.swift */; };
 		A325AD22C2D51AEBD9332A40 /* LinkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BCB732C511DED7054A618EC /* LinkTests.swift */; };
 		A5AE8DF3CF4D5260F2352724 /* Baker.h in CopyFiles */ = {isa = PBXBuildFile; fileRef = 1EFFAC9FFD9DCEE12B5ED648 /* Baker.h */; };
@@ -149,6 +150,7 @@
 		1EFFAC9FFD9DCEE12B5ED648 /* Baker.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Baker.h; sourceTree = "<group>"; };
 		22FE56A6C059748676A974A3 /* Scene.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = Scene.metal; sourceTree = "<group>"; };
 		231B9E64070812310D0BDDD6 /* CommandTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandTests.swift; sourceTree = "<group>"; };
+		2339C26736131E644EAB5B75 /* StateCorrections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StateCorrections.swift; sourceTree = "<group>"; };
 		2A92C8166D2518188425757A /* StudioBench.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioBench.swift; sourceTree = "<group>"; };
 		2BCB732C511DED7054A618EC /* LinkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkTests.swift; sourceTree = "<group>"; };
 		2DB056F71CBCF5B07433F470 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
@@ -394,6 +396,7 @@
 				7E846237693961CD5AC029BF /* Scene.swift */,
 				1099E58EF6BE8AA1D0CA92B0 /* StateBake.swift */,
 				9241C66FC7FFD8CF85D6A76C /* StateCommand.swift */,
+				2339C26736131E644EAB5B75 /* StateCorrections.swift */,
 				7011214EB3267417EB9C773B /* Studio.swift */,
 				2A92C8166D2518188425757A /* StudioBench.swift */,
 				C8CD673B23E0577EC2BEFF53 /* StudioLink.swift */,
@@ -723,6 +726,7 @@
 				4BE6D8A0EE0BD59649F29054 /* Scene.swift in Sources */,
 				AC3DF85E77213C7CB0664362 /* StateBake.swift in Sources */,
 				A85EBFC6BC9FDBFAC76F0C4B /* StateCommand.swift in Sources */,
+				A1FF8B33A3639A2C3FDF7865 /* StateCorrections.swift in Sources */,
 				AC95B2E581346B5B690FD8F4 /* Studio.swift in Sources */,
 				35A66576282B624BF81C7789 /* StudioBench.swift in Sources */,
 				C0B6ECD680FD67C68FC26279 /* StudioLink.swift in Sources */,

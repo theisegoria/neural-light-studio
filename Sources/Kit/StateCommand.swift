@@ -25,11 +25,11 @@ enum StateCommand {
             try history.record(p.encoded(),op:"Edit geometry states",params:["groups":String(groups.count)])
             try history.encoded().write(to:output,options:.withoutOverwriting)
             return output.path
-        case "state-bake" where args.count == 4 && args[2] == "--out":
-            let bake = try GeometryBake(Project.read(data))
+        case "state-bake" where (args.count == 4 || (args.count == 5 && args.last == "--corrections")) && args[2] == "--out":
+            let bake = try GeometryBake(Project.read(data),corrections:args.count == 5)
             try bake.export(to:URL(fileURLWithPath:args[3]))
-            return "\(bake.endpointNames.count) variants · \(bake.overlapCount) overlap samples · \(bake.baseBytes) → \(bake.bytes.count) bytes"
-        case "state-decode" where args.count == 9 || (args.count == 10 && args.last == "--latent"):
+            return "\(bake.endpointNames.count) variants · \(bake.overlapCount) overlap samples · \(bake.baseBytes) → \(bake.bytes.count) bytes" + (bake.correctionBytes.map { " + \($0.count) B corrections" } ?? "")
+        case "state-decode" where args.count == 9 || (args.count == 10 && args.last == "--latent") || (args.count == 11 && args[9] == "--corrections"):
             let state = try StateField(data)
             let components = args[2].split(separator:",",omittingEmptySubsequences:false)
             let weights = components.compactMap { Float($0) }
@@ -38,9 +38,19 @@ enum StateCommand {
             let n = V3(nums[3],nums[4],nums[5]), p = V3(nums[0],nums[1],nums[2])
             guard abs(simd_length(n)-1)<0.001 else { throw StudioError("Expected a unit normal.") }
             let values = try state.checked(weights)
+            var corrections:Data?
+            if args.count == 11 {
+                let companion = URL(fileURLWithPath:args[10])
+                guard let size = try companion.resourceValues(forKeys:[.fileSizeKey]).fileSize,size <= 65536 else {
+                    throw StudioError("Expected a correction file under 64 KiB.")
+                }
+                let bytes = try Data(contentsOf:companion)
+                try state.validateCorrections(bytes)
+                corrections = bytes
+            }
             let latent = args.count == 10
             let frame = try latent ? StateField(data,latent:values) : state
-            let rgb = frame.decode(p,n,Array(repeating:1,count:state.layers),latent ? values.map { $0>0 ? 1:0 } : values)
+            let rgb = frame.decode(p,n,Array(repeating:1,count:state.layers),latent ? values.map { $0>0 ? 1:0 } : values,corrections:corrections)
             return "\(rgb.x) \(rgb.y) \(rgb.z)"
         default: throw StudioError(Engine.help)
         }

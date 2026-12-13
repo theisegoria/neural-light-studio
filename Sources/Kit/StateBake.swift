@@ -28,6 +28,7 @@ struct GeometryStudy: Codable, Sendable {
     let endpoints: [Endpoint]
     let poses: [Pose]
     let overlap: Overlap?
+    let corrections: StateCorrections.Study?
 }
 
 public struct GeometryBake: Sendable {
@@ -36,6 +37,7 @@ public struct GeometryBake: Sendable {
     let report: GeometryStudy
     let exposure: Float
     public var bytes: Data { field.file }
+    public let correctionBytes: Data?
     public var endpointNames: [String] { field.names }
     public var groups: [LightStateGroup] { geometry.groups }
     public var patchSizes: [Int] { report.endpoints.map(\.patchBytes) }
@@ -43,7 +45,7 @@ public struct GeometryBake: Sendable {
     public var overlapCount: Int { report.overlap?.affected ?? 0 }
     public var baseBytes: Int { report.baseBytes }
 
-    public init(_ project: Project,study: Bool = true,
+    public init(_ project: Project,study: Bool = true,corrections:Bool = false,
                 progress: @Sendable (Int,Int) -> Void = { _,_ in }) throws {
         guard let power = Int(exactly:project["level"]), (2...4).contains(power),
               let layers = Int(exactly:project["layers"]), (1...32).contains(layers),
@@ -233,15 +235,19 @@ public struct GeometryBake: Sendable {
                 crossing = .init(selectedRows:enabled,affected:0,ordered:nil,latent:nil,baseOnly:nil)
             }
         }
+        let correction = try corrections ? StateCorrections.fit(state,geometry:geometry,rows:table,
+            rays:rays,train:train,held:held,gains:gains,study:study) : nil
+        correctionBytes = correction?.bytes.isEmpty == false ? correction?.bytes : nil
         self.geometry = geometry
         field = state
         exposure = exp2(Float(project["exposure"]))
         report = GeometryStudy(baseBytes:base.bytes.count,totalBytes:file.count,tableBytes:144*variants,
                                preparedBytes:state.prepared.count,heldOut:held.count,lamps:gains,
-                               endpoints:endpoints,poses:poses,overlap:crossing)
+                               endpoints:endpoints,poses:poses,overlap:crossing,corrections:correction?.study)
     }
 
-    public func preview(weights: [Float], latent: Bool = false) throws -> Comparison {
+    public func preview(weights: [Float], latent: Bool = false,corrected:Bool = false) throws -> Comparison {
+        if corrected && (latent || correctionBytes == nil) { throw StudioError("Bake corrections and select output blending.") }
         let valid = try field.checked(weights)
         let scene = try geometry.scene(valid)
         let state = try latent ? StateField(field.file,latent:weights) : field
@@ -252,7 +258,7 @@ public struct GeometryBake: Sendable {
         }
         for (index,f) in geometry.queries.enumerated() {
             if index.isMultiple(of:256) { try Task.checkCancellation() }
-            let rgb = state.decode(scene.origin+f.center*scene.extent,f.normal,report.lamps,amounts)
+            let rgb = state.decode(scene.origin+f.center*scene.extent,f.normal,report.lamps,amounts,corrections:corrected ? correctionBytes : nil)
             let lit = (exposure*rgb+0.032)*f.color
             draw(f,lit/(1+lit))
         }
@@ -270,6 +276,7 @@ public struct GeometryBake: Sendable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys,.prettyPrinted,.withoutEscapingSlashes]
         try bytes.write(to:temp.appendingPathComponent("States.nlight"))
+        try correctionBytes?.write(to:temp.appendingPathComponent("States.nlrc"))
         try encoder.encode(report).write(to:temp.appendingPathComponent("Report.json"))
         try Engine.exportDecoders(to:temp)
         try Task.checkCancellation()

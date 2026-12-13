@@ -30,6 +30,8 @@ The [curve example](docs/Curves.md) previews a failing light and a gradual resto
 
 Open [Shutters.nlightproject](Examples/Shutters.nlightproject) and choose **Scene → Geometry states → Bake variants**. Swing the door and lift the shutter independently. Export one field with a shared decoder, then use the [C99 example](Examples/state_decode.c) to sample it. The [guide](docs/GeometryStates.md) covers node assignment, runtime weights, measured error and memory use. These models need the v3 reader.
 
+For several moving groups, try **Fit lighting corrections** before baking. This optional training pass keeps the original field and adds a small companion. On the shipped scene it lowered Open + Raised relative MSE from 0.01366 to 0.00540, although 144 of 448 individual receivers got worse. See [the comparison and host commands](docs/GeometryStates.md#correct-overlapping-states-and-intermediate-poses).
+
 ## Xcode
 
 Open [NeuralLightStudio.xcodeproj](NeuralLightStudio.xcodeproj) directly. Select **My Mac** on Apple silicon. XcodeGen and a development team are unnecessary for local builds.

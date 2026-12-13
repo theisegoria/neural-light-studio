@@ -201,15 +201,23 @@ struct StateField: Sendable {
         return weights
     }
 
-    func decode(_ p: V3,_ normal: V3,_ gains: [Float],_ weights: [Float]) -> V3 {
+    func decode(_ p: V3,_ normal: V3,_ gains: [Float],_ weights: [Float],corrections:Data? = nil) -> V3 {
         precondition(gains.count == layers && weights.count == count)
         var result = V3.zero
         file.withUnsafeBytes { file in prepared.withUnsafeBytes { fields in
             withUnsafeBytes(of:p) { position in withUnsafeBytes(of:normal) { n in
                 withUnsafeMutableBytes(of:&result) { dst in
-                    nl_decode_states(file.baseAddress,fields.baseAddress,weights,
-                        position.bindMemory(to:Float.self).baseAddress,n.bindMemory(to:Float.self).baseAddress,
-                        gains,dst.bindMemory(to:Float.self).baseAddress)
+                    let point = position.bindMemory(to:Float.self).baseAddress
+                    let vector = n.bindMemory(to:Float.self).baseAddress
+                    let output = dst.bindMemory(to:Float.self).baseAddress
+                    if let corrections {
+                        corrections.withUnsafeBytes { extra in
+                            nl_decode_corrected_states(file.baseAddress,fields.baseAddress,extra.baseAddress,
+                                                       weights,point,vector,gains,output)
+                        }
+                    } else {
+                        nl_decode_states(file.baseAddress,fields.baseAddress,weights,point,vector,gains,output)
+                    }
                 }
             }}
         }}

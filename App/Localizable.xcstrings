@@ -1,6 +1,10 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Fit lighting corrections": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Fit lighting corrections"}},"ja":{"stringUnit":{"state":"needs_review","value":"照明の補正を計算"}}}},
+    "Trace midpoints and overlapping pairs. Export a separate correction file.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Trace midpoints and overlapping pairs. Export a separate correction file."}},"ja":{"stringUnit":{"state":"needs_review","value":"中間点と重なり合うペアをトレースし、補正ファイルを個別に書き出します。"}}}},
+    "Use corrections": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Use corrections"}},"ja":{"stringUnit":{"state":"needs_review","value":"補正を使用"}}}},
+    "The correction file applies to output blending only.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"The correction file applies to output blending only."}},"ja":{"stringUnit":{"state":"needs_review","value":"補正ファイルは出力のブレンドでのみ使用できます。"}}}},
     "Profile GPU": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Profile GPU"}},"ja":{"stringUnit":{"state":"needs_review","value":"GPUを計測"}}}},
     "Time each decoder on the GPU at 1440p": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Time each decoder on the GPU at 1440p"}},"ja":{"stringUnit":{"state":"needs_review","value":"各デコーダーのGPU時間を1440pで計測します"}}}},
     "Export comparison…": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Export comparison…"}},"ja":{"stringUnit":{"state":"needs_review","value":"比較結果を書き出す…"}}}},

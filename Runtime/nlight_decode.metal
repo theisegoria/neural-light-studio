@@ -109,14 +109,63 @@ kernel void decodeDoorSamples(device const uchar* base [[buffer(0)]],device cons
     results[i]=nlight_door(base,prepared,patch,weight,points[2*i],points[2*i+1],gains);
 }
 
-// The CPU validates the 144-byte table, cell maps, weights and prepared slots.
-kernel void decodeStateSamples(device const uchar* data [[buffer(0)]],device const float3* points [[buffer(1)]],
-                               constant float* gains [[buffer(2)]],device float3* results [[buffer(3)]],
-                               device const uchar* fields [[buffer(4)]],constant float* weights [[buffer(5)]],
-                               uint i [[thread_position_in_grid]]) {
+// Optional NLRC v1. Validate and bind only with the matching field.
+inline void nlight_correct(device const NLHeader& h,device const uchar* data,
+        device const uchar* extra,constant float* weights,float3 q,float3 n,uint cell,
+        thread float3* layers) {
+    uint last=0, selected=0;
+    for(uint k=0;k<h.reserved[1];k++) {
+        if(!(weights[k]>0)) continue;
+        device const uint* row=reinterpret_cast<device const uint*>(data+h.reserved[0]+144*k);
+        if(!row[3]) continue;
+        if(++selected>2) return;
+        last=k;
+    }
+    if(!selected) return;
+    uint a=0;
+    if(abs(n.y)>abs(n.x)) a=1;
+    if(abs(n.z)>abs(n[a])) a=2;
+    uint3 uv=min(uint3(q*4),uint3(3));
+    uint key=16*(2*a+uint(n[a]<0))+uv[(a+1)%3]+4*uv[(a+2)%3];
+    uint rows=reinterpret_cast<device const uint*>(extra)[3], stride=1+3*h.layers;
+    device const uchar* entry=extra+32;
+    for(uint r=0;r<rows;r++) {
+        device const uint* row=reinterpret_cast<device const uint*>(entry);
+        uint i=row[0],j=row[1],bins=row[2];
+        float scale=as_type<float>(row[3]);
+        device const uchar* values=entry+16;
+        entry=values+((bins*stride+3u)&~3u);
+        float weight=i==j ? 4*weights[i]*(1-weights[i]) : weights[i]*weights[j];
+        if(!(weight>0)) continue;
+        device const uint* left=reinterpret_cast<device const uint*>(data+h.reserved[0]+144*i);
+        device const uint* right=reinterpret_cast<device const uint*>(data+h.reserved[0]+144*j);
+        if(!(data[left[2]+40+(cell>>3)] & data[right[2]+40+(cell>>3)] & (1u<<(cell&7)))) continue;
+        uint lo=0,hi=bins;
+        while(lo<hi) {
+            uint mid=(lo+hi)/2;
+            if(values[mid*stride]<key) lo=mid+1; else hi=mid;
+        }
+        if(lo==bins || values[lo*stride]!=key) continue;
+        uint mask=left[4]&right[4],fade=0;
+        if(i==j && selected==2 && last>i) {
+            device const uint* after=reinterpret_cast<device const uint*>(data+h.reserved[0]+144*last);
+            if(data[after[2]+40+(cell>>3)] & (1u<<(cell&7))) fade=after[4];
+        }
+        device const char* v=reinterpret_cast<device const char*>(values+lo*stride+1);
+        for(uint k=0;k<h.layers;k++) if(mask&(1u<<k)) {
+            float factor=scale*weight*((fade&(1u<<k)) ? 1-weights[last] : 1);
+            layers[k]+=factor*float3(v[3*k],v[3*k+1],v[3*k+2]);
+        }
+    }
+    for(uint k=0;k<h.layers;k++) layers[k]=max(float3(0),layers[k]);
+}
+
+inline float3 nlight_state_color(device const uchar* data,device const float3* points,
+                                constant float* gains,device const uchar* fields,
+                                constant float* weights,device const uchar* extra,uint i) {
     device const NLHeader& h=*reinterpret_cast<device const NLHeader*>(data);
     float3 p=points[2*i], n=points[2*i+1], q=(p-float3(h.origin))/h.extent;
-    if(!all(q>=0) || !all(q<=1)) { results[i]=nlight_decode(fields,p,n,gains); return; }
+    if(!all(q>=0) || !all(q<=1)) return nlight_decode(fields,p,n,gains);
     uint3 c=min(uint3(q*h.side),uint3(h.side-1));
     uint cell=c.x+h.side*(c.y+h.side*c.z);
     float3 layers[32];
@@ -128,7 +177,7 @@ kernel void decodeStateSamples(device const uchar* data [[buffer(0)]],device con
         if(!last) last=k;
         if(weights[k-1]==1 && row[4]==fullMask) { first=k; break; }
     }
-    if(first==last) { results[i]=nlight_decode(fields+first*h.reserved[0],p,n,gains); return; }
+    if(first==last && !extra) return nlight_decode(fields+first*h.reserved[0],p,n,gains);
     for(uint k=first;k<=last;k++) {
         float amount=1;
         uint mask=~0u;
@@ -148,9 +197,25 @@ kernel void decodeStateSamples(device const uchar* data [[buffer(0)]],device con
             layers[j]=amount==1 ? value : mix(layers[j],value,amount);
         }
     }
+    if(extra) nlight_correct(h,data,extra,weights,q,n,cell,layers);
     float3 sum=0;
     for(uint j=0;j<h.layers;j++) sum+=layers[j]*gains[j];
-    results[i]=sum;
+    return sum;
+}
+
+// The CPU validates the 144-byte table, cell maps, weights and prepared slots.
+kernel void decodeStateSamples(device const uchar* data [[buffer(0)]],device const float3* points [[buffer(1)]],
+                               constant float* gains [[buffer(2)]],device float3* results [[buffer(3)]],
+                               device const uchar* fields [[buffer(4)]],constant float* weights [[buffer(5)]],
+                               uint i [[thread_position_in_grid]]) {
+    results[i]=nlight_state_color(data,points,gains,fields,weights,nullptr,i);
+}
+
+kernel void decodeCorrectedStateSamples(device const uchar* data [[buffer(0)]],device const float3* points [[buffer(1)]],
+                               constant float* gains [[buffer(2)]],device float3* results [[buffer(3)]],
+                               device const uchar* fields [[buffer(4)]],constant float* weights [[buffer(5)]],
+                               device const uchar* extra [[buffer(6)]],uint i [[thread_position_in_grid]]) {
+    results[i]=nlight_state_color(data,points,gains,fields,weights,extra,i);
 }
 
 // NLPG v1. Validate on the CPU with nl_probe_validate. Use the same bindings

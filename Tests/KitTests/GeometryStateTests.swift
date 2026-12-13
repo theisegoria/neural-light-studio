@@ -109,12 +109,14 @@ private func stateExample() throws -> Project {
 }
 
 @Test func stateShaderMatchesCForOverlapsAndNoOps() throws {
-    let p = try stateExample(), bake = try GeometryBake(p,study:false)
+    let p = try stateExample(), bake = try GeometryBake(p,study:false,corrections:true)
+    let extra = try #require(bake.correctionBytes)
     let gpu = try #require(MTLCreateSystemDefaultDevice())
     let source = stateRoot.appendingPathComponent("Runtime/nlight_decode.metal")
     let library = try gpu.makeLibrary(source:String(contentsOf:source,encoding:.utf8),options:nil)
     let fn = try #require(library.makeFunction(name:"decodeStateSamples"))
-    let kernel = try gpu.makeComputePipelineState(function:fn)
+    let original = try gpu.makeComputePipelineState(function:fn)
+    let corrected = try gpu.makeComputePipelineState(function:#require(library.makeFunction(name:"decodeCorrectedStateSamples")))
     let queue = try #require(gpu.makeCommandQueue())
     let room = bake.geometry.source, faces = bake.geometry.queries
     var inputs = faces.indices.filter { $0%7 == 3 }.flatMap { i in
@@ -125,12 +127,14 @@ private func stateExample() throws -> Project {
     func buffer(_ data: Data) throws -> MTLBuffer {
         try #require(data.withUnsafeBytes { gpu.makeBuffer(bytes:$0.baseAddress!,length:$0.count) })
     }
-    let file = try buffer(bake.bytes), points = try buffer(inputs.withUnsafeBytes { Data($0) })
+    let companion = try buffer(extra), file = try buffer(bake.bytes), points = try buffer(inputs.withUnsafeBytes { Data($0) })
     let output = try #require(gpu.makeBuffer(length:count*MemoryLayout<V3>.stride,options:.storageModeShared))
     var peak: Float = 0
     let selections: [[Float]] = [[0,0,0,0],[1,0,0,0],[0,0.35,0,0],[0,0,0,1],[1,0,1,0],[0.21,0,0.68,0]]
-    for selection in selections {
-        for latent in [false,true] {
+    for selection in selections + [[0,1,1,0],[0,0.5,0.5,0],[0.5,0,0,0]] {
+        for mode in 0..<3 {
+            let latent = mode == 1, correctedMode = mode == 2
+            let kernel = correctedMode ? corrected : original
             let state = try latent ? StateField(bake.bytes,latent:selection) : bake.field
             let weights: [Float] = latent ? selection.map { $0 > 0 ? 1 : 0 } : selection
             let endpoints = try buffer(state.prepared)
@@ -143,6 +147,7 @@ private func stateExample() throws -> Project {
             enc.setBuffer(output,offset:0,index:3)
             enc.setBuffer(endpoints,offset:0,index:4)
             weights.withUnsafeBytes { enc.setBytes($0.baseAddress!,length:$0.count,index:5) }
+            if correctedMode { enc.setBuffer(companion,offset:0,index:6) }
             enc.dispatchThreads(MTLSize(width:count,height:1,depth:1),
                                 threadsPerThreadgroup:MTLSize(width:kernel.threadExecutionWidth,height:1,depth:1))
             enc.endEncoding()
@@ -151,13 +156,83 @@ private func stateExample() throws -> Project {
             try #require(command.status == .completed)
             let result = output.contents().assumingMemoryBound(to:V3.self)
             for i in 0..<count {
-                let expected = state.decode(inputs[2*i],inputs[2*i+1],gains,weights)
+                let expected = state.decode(inputs[2*i],inputs[2*i+1],gains,weights,corrections:correctedMode ? extra : nil)
                 let d = simd_distance(expected,result[i])
                 try #require(d.isFinite)
                 peak = max(peak,d)
             }
         }
     }
-    print("Scene state C99 / Metal · \(count*selections.count*2) samples · peak RGB distance \(peak)")
+    print("Scene state C99 / Metal · \(count*(selections.count+3)*3) samples · peak RGB distance \(peak)")
     #expect(peak < 0.0001)
+}
+
+@Test func calibratedStateFieldIsOptionalBoundedAndModelSpecific() throws {
+    let project = try stateExample()
+    let bake = try GeometryBake(project,corrections:true)
+    let extra = try #require(bake.correctionBytes)
+    let study = try #require(bake.report.corrections)
+    let state = bake.field
+    #expect(extra.count <= bake.baseBytes/4 && bake.bytes.count+extra.count < 2*bake.baseBytes)
+    #expect(study.rows.count == 5 && study.checks.count == 44)
+    #expect(study.rows.allSatisfy { $0.trainingReceivers <= 2688 && $0.first != 3 && $0.second != 3 })
+    #expect(study.heldOut == 448)
+    #expect(study.checks.allSatisfy { $0.worsenedReceivers <= $0.receivers })
+    let edges = study.checks.filter { $0.first == $0.second && $0.firstWeight == 1 }
+    #expect(edges.count == 3 && edges.allSatisfy { $0.worsenedReceivers == 0 && $0.ordered.relativeMSE == $0.corrected.relativeMSE })
+    let pairs = study.checks.filter { $0.first != $0.second }
+    #expect(pairs.count == 32 && pairs.contains { $0.worsenedReceivers > 0 })
+    let open = try #require(pairs.first { $0.first == 0 && $0.firstWeight == 1 && $0.secondWeight == 1 })
+    #expect(open.receivers == 448)
+    #expect(try #require(open.corrected.relativeMSE) < 0.5 * #require(open.ordered.relativeMSE))
+    let mid = try #require(study.checks.first { $0.first == 0 && $0.second == 0 && $0.firstWeight == 0.5 })
+    #expect(try #require(mid.corrected.relativeMSE) < #require(mid.ordered.relativeMSE))
+    // Regeneration without validation samples must produce identical trained bytes.
+    let plain = try GeometryBake(project,study:false,corrections:true)
+    #expect(plain.bytes == bake.bytes && plain.correctionBytes == extra)
+    #expect(plain.report.corrections?.checks.isEmpty == true)
+    for index in [0,4,8,12,16,20,24,28,32,36,40,44,48,extra.count-1] {
+        var invalid = extra
+        invalid[index] ^= 1
+        #expect(throws:StudioError.self) { try state.validateCorrections(invalid) }
+    }
+    for (offset,value) in [(32,3),(36,1),(40,97),(47,255),(48,96),(49,128),(55,0)] {
+        var invalid = extra
+        invalid[offset] = UInt8(value)
+        let digest = invalid.withUnsafeBytes { nl_fingerprint($0.baseAddress!.advanced(by:32),$0.count-32) }
+        withUnsafeBytes(of:digest) { invalid.replaceSubrange(24..<28,with:$0) }
+        #expect(throws:StudioError.self) { try state.validateCorrections(invalid) }
+    }
+    for size in [0,31,32,48,extra.count-1] {
+        #expect(throws:StudioError.self) { try state.validateCorrections(Data(extra.prefix(size))) }
+    }
+    let gains:[Float] = [0.7,1.4]
+    let overlap:[Float] = [1,0,1,0], normal = V3(0,1,0)
+    for x:V3 in [[-0.01,0,0],[3,0,0],[0,0,3],[0.7,0,1]] {
+        let weights:[[Float]] = [[0,0,0,0],[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]]
+        for w in weights + (x.x == 0.7 ? [] : [overlap]) {
+            #expect(state.decode(x,normal,gains,w,corrections:extra) == state.decode(x,normal,gains,w))
+        }
+        let left = state.decode(x,normal,[1,0],overlap,corrections:extra)
+        let right = state.decode(x,normal,[0,1],overlap,corrections:extra)
+        let mixed = state.decode(x,normal,gains,overlap,corrections:extra)
+        #expect(simd_distance(left*gains[0]+right*gains[1],mixed) <= 1e-6)
+    }
+    #expect(throws:StudioError.self) { try bake.preview(weights:overlap,latent:true,corrected:true) }
+    let original = try bake.preview(weights:overlap)
+    let improved = try bake.preview(weights:overlap,corrected:true)
+    #expect(original.surfaces[0].vertices.map(\.color) != improved.surfaces[0].vertices.map(\.color))
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try bake.export(to:directory)
+    defer { try? FileManager.default.removeItem(at:directory) }
+    let file = directory.appendingPathComponent("States.nlight")
+    let companion = directory.appendingPathComponent("States.nlrc")
+    #expect(try Data(contentsOf:file) == bake.bytes)
+    #expect(try Data(contentsOf:companion) == extra)
+    let args = ["state-decode",file.path,"1,0,1,0","0.7","0","1","0","1","0"]
+    let base = try Engine.run(args)
+    let corrected = try Engine.run(args+["--corrections",companion.path])
+    #expect(base != corrected)
+    #expect(throws:StudioError.self) { try Engine.run(args+["--corrections",file.path]) }
+    #expect(throws:StudioError.self) { try Engine.run(args+["--latent","--corrections",companion.path]) }
 }

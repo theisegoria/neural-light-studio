@@ -439,9 +439,102 @@ static inline int nl_state_prepare(const void *data,size_t size,const float *lat
     }
     return 1;
 }
+/* NLRC v1 is optional and belongs to exactly one NLGT v3 byte stream. */
+static inline int nl_validate_corrections(const void *field,size_t fieldSize,
+                                           const void *correction,size_t size) {
+    if(!correction || size<32 || size>65536 || !nl_validate_states(field,fieldSize)) return 0;
+    NLHeader h; memcpy(&h,field,64);
+    const uint8_t *p=(const uint8_t *)correction;
+    uint32_t header[8]; memcpy(header,p,32);
+    if(header[0]!=0x43524c4eu || header[1]!=1 || header[2]!=nl_fingerprint(field,fieldSize) ||
+       !header[3] || header[3]>8 || header[4]!=h.layers || header[5]!=size ||
+       header[6]!=nl_fingerprint(p+32,size-32) || header[7] || size>h.reserved[0]/4) return 0;
+    size_t offset=32;
+    const unsigned stride=1+3*h.layers;
+    unsigned visited[8];
+    for(unsigned r=0;r<header[3];++r) {
+        if(size-offset<16) return 0;
+        uint32_t row[3]; float scale;
+        memcpy(row,p+offset,12); memcpy(&scale,p+offset+12,4); offset+=16;
+        if(row[0]>row[1] || row[1]>=h.reserved[1] || !row[2] || row[2]>96 ||
+           !(scale>0 && scale<=1e20f) || row[2]*stride>size-offset) return 0;
+        const NLStateRow a=nl_state_row(field,row[0]),b=nl_state_row(field,row[1]);
+        if(!a.bytes || !b.bytes || !(a.mask&b.mask) || (row[0]!=row[1] && a.group==b.group)) return 0;
+        visited[r]=64*row[0]+row[1];
+        for(unsigned j=0;j<r;j++) if(visited[j]==visited[r]) return 0;
+        for(unsigned i=0;i<row[2];i++,offset+=stride) {
+            if(p[offset]>=96 || (i && p[offset]<=p[offset-stride])) return 0;
+            for(unsigned j=1;j<stride;j++) if(p[offset+j]==128) return 0;
+        }
+        while(offset%4) { if(offset>=size || p[offset]) return 0; ++offset; }
+    }
+    return offset==size;
+}
+
+/* Position is in world units. Use only for in-bounds queries. */
+static inline unsigned nl_correction_key(const void *data,const float *point,const float *normal) {
+    NLHeader h; memcpy(&h,data,64);
+    unsigned a=0;
+    for(unsigned i=1;i<3;i++) if(fabsf(normal[i])>fabsf(normal[a])) a=i;
+    unsigned key=16*(2*a+(normal[a]<0));
+    for(unsigned i=0;i<2;i++) {
+        unsigned j=(a+1+i)%3;
+        float q=(point[j]-h.origin[j])/h.extent;
+        key+=((unsigned)fminf(3,fmaxf(0,4*q)))<<(2*i);
+    }
+    return key;
+}
+
+static inline void nl_correct_layers(const void *data,const void *corrections,
+        const float *weights,const float *p,const float *normal,float *values) {
+    NLHeader h; memcpy(&h,data,64);
+    const uint8_t *file=(const uint8_t *)data,*bytes=(const uint8_t *)corrections;
+    uint32_t active[2],count=0,rows;
+    for(unsigned i=0;i<h.reserved[1];i++) if(weights[i]>0) {
+        NLStateRow row=nl_state_row(data,i);
+        if(!row.bytes) continue;
+        if(count==2) return;
+        active[count++]=i;
+    }
+    if(!count) return;
+    memcpy(&rows,bytes+12,4);
+    const unsigned key=nl_correction_key(data,p,normal),stride=1+3*h.layers;
+    const uint8_t *entry=bytes+32;
+    for(unsigned r=0;r<rows;r++) {
+        uint32_t row[3]; float scale;
+        memcpy(row,entry,12); memcpy(&scale,entry+12,4);
+        const uint8_t *bins=entry+16;
+        entry=bins+((stride*row[2]+3u)&~3u);
+        const unsigned i=row[0],j=row[1];
+        float weight=i==j ? 4*weights[i]*(1-weights[i]) : weights[i]*weights[j];
+        if(!(weight>0)) continue;
+        NLStateRow a=nl_state_row(data,i),b=nl_state_row(data,j);
+        if(!nl_door_active(data,file+a.offset,p) || !nl_door_active(data,file+b.offset,p)) continue;
+        unsigned lo=0,hi=row[2];
+        while(lo<hi) {
+            unsigned mid=(lo+hi)/2;
+            if(bins[mid*stride]<key) lo=mid+1; else hi=mid;
+        }
+        if(lo==row[2] || bins[lo*stride]!=key) continue;
+        const uint8_t *v=bins+lo*stride+1;
+        unsigned mask=a.mask&b.mask,fade=0;
+        float later=0;
+        if(i==j && count==2 && active[1]>i) {
+            NLStateRow after=nl_state_row(data,active[1]);
+            if(nl_door_active(data,file+after.offset,p)) { fade=after.mask; later=weights[active[1]]; }
+        }
+        for(unsigned k=0;k<h.layers;k++) if(mask&(1u<<k)) {
+            float factor=scale*weight*((fade&(1u<<k)) ? 1-later : 1);
+            for(unsigned c=3*k;c<3*k+3;c++) values[c]+=factor*(v[c]<128 ? (int)v[c] : (int)v[c]-256);
+        }
+    }
+    for(unsigned c=0;c<3*h.layers;c++) values[c]=fmaxf(0,values[c]);
+}
+
 /* Only use validated file, weights and matching prepared storage. */
-static inline void nl_decode_states(const void *data,const void *prepared,const float *weights,
-        const float *position,const float *normal,const float *gains,float *rgb) {
+static inline void nl_state_components(const void *data,const void *prepared,const float *weights,
+        const float *position,const float *normal,const float *gains,float *rgb,
+        const void *corrections,float *layer_output) {
     NLHeader h; memcpy(&h,data,64);
     const uint8_t *file=(const uint8_t*)data, *fields=(const uint8_t*)prepared;
     float values[96], other[96];
@@ -475,7 +568,13 @@ static inline void nl_decode_states(const void *data,const void *prepared,const 
             values[j]=weights[i]==1 ? target : values[j]+weights[i]*(target-values[j]);
         }
     }
-    if(!changed) { nl_decode(initial,position,normal,gains,rgb); return; }
+    if(!changed) {
+        if(!corrections && !layer_output) { nl_decode(initial,position,normal,gains,rgb); return; }
+        nl_logits(initial,position,normal,values);
+        for(unsigned k=0;k<h.layers*3;k++) values[k]=fmaxf(0,expm1f(values[k]));
+    }
+    if(corrections) nl_correct_layers(data,corrections,weights,position,normal,values);
+    if(layer_output) { memcpy(layer_output,values,3*h.layers*sizeof(float)); return; }
     for(unsigned c=0;c<3;c++) {
         rgb[c]=0;
         for(unsigned k=0;k<h.layers;k++) {
@@ -483,6 +582,17 @@ static inline void nl_decode_states(const void *data,const void *prepared,const 
             rgb[c]+=value;
         }
     }
+}
+
+static inline void nl_decode_states(const void *data,const void *prepared,const float *weights,
+        const float *position,const float *normal,const float *gains,float *rgb) {
+    nl_state_components(data,prepared,weights,position,normal,gains,rgb,NULL,NULL);
+}
+
+/* Validate companion and weights first. Use ordinary, unblended prepared fields. */
+static inline void nl_decode_corrected_states(const void *data,const void *prepared,const void *corrections,
+        const float *weights,const float *position,const float *normal,const float *gains,float *rgb) {
+    nl_state_components(data,prepared,weights,position,normal,gains,rgb,corrections,NULL);
 }
 
 #ifdef __cplusplus

@@ -51,3 +51,47 @@ The 17,248-byte base grows to 30,853 bytes with four 144-byte rows and three pat
 Each active row has five comparisons from 0% to 100% against traced poses. At 45° on Open the ideal interpolation of traced endpoints measured 0.00161, output blending 0.00585 and latent blending 0.00624. One M5 run took 0.562 ms to blend outputs across 448 samples. Latent sampling took 0.280 ms plus 0.159 ms for preparation. These are individual CPU measurements. They exclude scene updates, training and presentation. Rebuild the experimental buffer when weights change. A prepared replacement affecting every lamp needs one decode. Partial lamp masks can still require the base or preceding rows.
 
 The C99 and Metal implementations agreed to a peak RGB distance below 0.000001 over 5,412 queries, including overlaps, no-ops and boundaries. The sample validates one small static room. An arbitrary arrangement may miss the error target. Check the recorded endpoint flags, skipped rows and overlap sample count before shipping a level.
+
+## Correct overlapping states and intermediate poses
+
+Enable **Fit lighting corrections** before **Bake variants** in the geometry editor. Toggle **Use corrections** after the bake to compare the same pose. **Export states** writes the companion beside the ordinary model. The fit setting belongs to this bake only. The normal field export and Send to Game transfer the ordinary model. **Blend latents** bypasses the correction. The correction needs the outputs from full endpoint fields.
+
+Run this from a checkout with a release CLI. Choose a new output folder.
+
+```sh
+cli=.build/release/neural-light
+"$cli" state-bake Examples/Shutters.nlightproject --out Calibrated --corrections
+"$cli" state-decode Calibrated/States.nlight 1,0,1,0 0.7 0 1 0 1 0
+"$cli" state-decode Calibrated/States.nlight 1,0,1,0 0.7 0 1 0 1 0 \
+  --corrections Calibrated/States.nlrc
+cc -std=c99 -O2 -I Calibrated Examples/state_decode.c -lm -o read-states
+./read-states Calibrated/States.nlight 1 0 1 0 --corrections Calibrated/States.nlrc
+```
+
+The [NLRC layout](NLIGHT_FORMAT.md#optional-nlrc-v1--state-corrections) specifies the C99 and Metal calls, blending, masks and integrity checks. At this receiver the ordered result was (0.21467, 0.27349, 0.30333) with both lamps at unit gain. Applying the companion gave (0.32856, 0.36207, 0.36564). The CPU shader comparison uses all held-out positions below.
+
+### What the bake learns
+
+The original latent grids, frozen decoder and version 3 model bytes stay unchanged. The optional pass traces a midpoint for each selected variant and a simultaneous full pose for each selected pair. It subtracts the ordered decoder from the traced irradiance of each lamp. Only the training split participates, excluding every seventh receiver starting at index 3. Every correction byte is final before the extra validation poses are evaluated. Repeating the fit without the validation pass produced identical bytes.
+
+Corrections use the dominant signed surface normal and a 4 × 4 projection of position onto the perpendicular plane. Each occupied bin stores the sum of RGB residuals divided by the sample count plus two, shrinking sparse estimates towards zero. Bins with fewer than four training receivers are discarded. The fit ranks bins by count times squared magnitude to stay within the space budget. It quantises the selected residuals with one signed 8-bit scale per row. No separate full model is trained for a combination.
+
+In table order, the first four eligible cross-group pairs get priority, then the first four active midpoints. Rows require common lamps. Pair rows also require intersecting active cells. Total correction storage is capped at 25% of the plain base size and at 64 KiB. A row can be omitted for lack of space or signal. No correction file is written when every row is skipped. Inspect `corrections.rows` and `candidateCount` in `Report.json` to see the actual coverage. Beyond two active nonempty variants the portable decoder falls back to the original ordering. Reordering groups requires a new fit. Parallel surfaces can share a projected bin. Abrupt changes in the dominant normal or bin can be visible.
+
+### Measured trade-offs
+
+A release run on the example used 2,688 training and 448 held-out receivers. Ajar's sparse mask covered 2,676 and 443 respectively. Each correction row stored 80 bins. The five rows and header took 2,912 bytes, giving **33,765 bytes** including the 30,853-byte model. The plain base was 17,248 bytes. The same prepared field buffer is used for both blend modes. The small table is read directly.
+
+Relative MSE compares decoded and CPU-traced linear RGB on the same held-out active receivers. For paired rows, both masks must be active. The right column counts receivers whose absolute RGB error increased.
+
+| Weights in row order | Ordered | Corrected | Worse receivers |
+|---|---:|---:|---:|
+| Open + Raised (1, 0, 1, 0) | 0.013665 | 0.005404 | 144 / 448 |
+| Ajar + Raised (0, 1, 1, 0) | 0.007609 | 0.004683 | 140 / 443 |
+| Door at 45° (0.5, 0, 0, 0) | 0.005849 | 0.005029 | 193 / 448 |
+| Door at 20° (0, 0.5, 0, 0) | 0.004940 | 0.004799 | 213 / 443 |
+| Half raised (0, 0, 0.5, 0) | 0.005358 | 0.004350 | 174 / 448 |
+
+Each pair was evaluated at the 16 combinations of 25%, 50%, 75% and 100%. Mean error fell on all 32 paired poses and the nine single intermediate poses. At 45° the blend of traced endpoint values still gave lower error (0.00161). The three single full endpoints were unchanged. **5,254 of 14,256 paired receiver observations got worse.** The largest increase in RGB distance was 0.10431. Reversing group order and rebaking changed the full Open + Raised result from 0.017967 to 0.005230. All tests use the same small room. Neither an unseen building nor animated gameplay is represented.
+
+In the portable example, 11 measured alternating CPU passes after warm-up used 4,096 floor queries each with Open and Raised. On the development Mac the median elapsed time rose from 405 to 440 ns per receiver. These figures exclude preparation and rendering. The C99 and Metal checks covered 12,177 queries across ordered, latent and corrected modes. Peak RGB distance was below 0.000001. The C host and CLI rejected a companion from a reordered model. Keep the ordered path available for comparison.

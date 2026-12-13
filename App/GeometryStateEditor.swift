@@ -13,6 +13,7 @@ struct GeometryStateEditor: View {
     @State private var groups = [LightStateGroup]()
     @State private var selection = 0
     @State private var result: GeometryBake?
+    @State private var fitCorrections = false
     @State private var issue: String?
     @State private var job: Task<Void,Never>?
     @State private var run = UUID()
@@ -53,6 +54,8 @@ struct GeometryStateEditor: View {
                             Text("Import a glTF scene with at least two mesh nodes or try the example. Keep at least one receiver stationary.")
                                 .foregroundStyle(.secondary)
                         } else {
+                            Toggle("Fit lighting corrections",isOn:$fitCorrections)
+                                .help("Trace midpoints and overlapping pairs. Export a separate correction file.")
                             groupPicker
                             if groups.indices.contains(selection) {
                                 LightGroupForm(group:$groups[selection],nodes:nodes,
@@ -104,6 +107,7 @@ struct GeometryStateEditor: View {
             }.padding(16)
         }.frame(width:880,height:600)
         .task { await loadNodes(source) }
+        .onChange(of:fitCorrections) { cancel(); result = nil; output = nil; issue = nil }
         .onChange(of:groups) { cancel(); result = nil; output = nil; issue = nil }
         .onDisappear { cancel() }
     }
@@ -175,14 +179,14 @@ struct GeometryStateEditor: View {
 
     private func fit() {
         cancel()
-        let id = run, p = draft
+        let id = run, p = draft, corrected = fitCorrections
         result = nil
         issue = nil
         output = nil
         completed = 0
         job = Task {
             let task = Task.detached(priority:.userInitiated) {
-                try GeometryBake(p) { done,_ in
+                try GeometryBake(p,corrections:corrected) { done,_ in
                     Task { @MainActor in if run == id { completed = done } }
                 }
             }
@@ -291,6 +295,7 @@ private struct GeometryStage: View {
     let groups: [LightStateGroup]
     @State private var weights: [Float]
     @State private var latent = false
+    @State private var corrected = false
     @State private var revision = 0
     @State private var mesh: Mesh?
     @State private var camera = Camera()
@@ -301,11 +306,12 @@ private struct GeometryStage: View {
         self.bake = bake
         self.groups = groups
         _weights = State(initialValue:Array(repeating:0,count:bake.patchSizes.count))
+        _corrected = State(initialValue:bake.correctionBytes != nil)
     }
 
     private struct Frame: Hashable {
         let weights: [Float]
-        let latent: Bool
+        let latent, corrected: Bool
     }
 
     var body: some View {
@@ -326,8 +332,15 @@ private struct GeometryStage: View {
             }.clipShape(RoundedRectangle(cornerRadius:12)).frame(minHeight:195)
             HStack {
                 Toggle("Blend latents",isOn:$latent)
-                Spacer()
-                Text(verbatim:"\(bake.baseBytes) → \(bake.bytes.count) B").monospacedDigit()
+                if let extra = bake.correctionBytes {
+                    Toggle("Use corrections",isOn:$corrected).disabled(latent)
+                        .help("The correction file applies to output blending only.")
+                    Spacer()
+                    Text(verbatim:"\(bake.bytes.count) + \(extra.count) B").monospacedDigit()
+                } else {
+                    Spacer()
+                    Text(verbatim:"\(bake.baseBytes) → \(bake.bytes.count) B").monospacedDigit()
+                }
             }
             ScrollView {
                 VStack(alignment:.leading,spacing:10) {
@@ -365,11 +378,11 @@ private struct GeometryStage: View {
                 if let error { Text(verbatim:error).foregroundStyle(.orange) }
             }.font(.caption)
         }
-        .task(id:Frame(weights:weights,latent:latent)) {
-            let values = weights, alternative = latent
+        .task(id:Frame(weights:weights,latent:latent,corrected:corrected)) {
+            let values = weights, alternative = latent, applyCorrections = corrected && !latent
             do {
                 try await Task.sleep(for:.milliseconds(25))
-                let task = Task.detached(priority:.userInitiated) { try bake.preview(weights:values,latent:alternative) }
+                let task = Task.detached(priority:.userInitiated) { try bake.preview(weights:values,latent:alternative,corrected:applyCorrections) }
                 let view = try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
                 try Task.checkCancellation()
                 mesh = view.surfaces.first
