@@ -297,7 +297,17 @@ public enum StudioLink {
               terrain || descriptor.magic != "SLB1" else { throw LinkError("This tool cannot send that asset kind.") }
         let payload: Data
         if terrain { payload = try bundle(asset,scatter:scatter) }
-        else if let data = try read(asset) { payload = data }
+        else if let data = try read(asset) {
+            // These two authoring formats also double as game assets. A manually
+            // selected project may contain discarded edits and private references.
+            if (kind == "hapticrules" || kind == "facestyle"),
+               var object = try JSONSerialization.jsonObject(with:data) as? [String:Any],
+               object.removeValue(forKey:"suite") != nil {
+                payload = try JSONSerialization.data(withJSONObject:object,options:[.sortedKeys,.withoutEscapingSlashes])
+            } else {
+                payload = data
+            }
+        }
         else { throw LinkError("Missing asset.") }
         let major = try version(payload,kind:kind,descriptor:descriptor)
         let crc = checksum(payload)

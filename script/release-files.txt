@@ -1,5 +1,6 @@
 CONTRIBUTING.md
 Examples/Failure.nlightcurves
+Examples/History.nlightproject
 Examples/Sample.nlightproject
 Examples/receiver.c
 LICENSE
@@ -20,4 +21,5 @@ docs/NLIGHT_FORMAT.md
 docs/Release.md
 docs/Roadmap.md
 docs/STUDIOLINK.md
+docs/STUDIO_PROJECT.md
 docs/Version-0.2.md

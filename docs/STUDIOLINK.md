@@ -63,3 +63,7 @@ Open a channel with `sl_open(directory, allocator)` and finish with `sl_close`. 
 The receiver acknowledges invalid tickets, sizes, CRCs and unsupported versions as rejected and returns `SL_REJECTED`. Continue polling for later valid updates. Stop on `SL_IO` or `SL_INVALID` and check the channel and any pending acknowledgement. To inspect a mapped terrain payload, call `sl_bundle_open` and then `sl_bundle_next` for each entry. Pointers borrow the mapped bytes.
 
 The idle path checks a single file stamp. Verification reads the entire changed asset. For large assets keep polling and validation off the render thread, then pass the prepared state to the thread that owns the swap. The header creates no threads. Simulated process death is covered by a local transaction journal. The next writer recovers pending retirement or abandoned payloads before publishing. There is no guarantee against storage failure or power loss.
+
+## Document privacy
+
+For a manually selected `.hapticrules` or `.facestyle` document, the sender removes the top-level `suite` field before publishing the payload and computing its size and checksum. This keeps retained undo steps, earlier inputs and reference paths on the authoring side. A plain asset travels byte for byte. The selected source file stays unchanged. Visible fields can still contain authored text or inputs, so review the current content before sending.

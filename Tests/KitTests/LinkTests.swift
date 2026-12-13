@@ -37,6 +37,26 @@ private func linkFixture(_ dir: URL) throws -> URL {
     #expect(throws:LinkError.self) { try StudioLink.status(channel:"test",sequence:1,root:root) }
 }
 
+@Test func linkKeepsAuthoringHistoryPrivate() throws {
+    let root = try linkSandbox()
+    defer { try? FileManager.default.removeItem(at:root) }
+    for (kind,tool) in [("facestyle","face-animation"),("hapticrules","haptic-composer")] {
+        let source = root.appendingPathComponent("sample."+kind)
+        let content = #"{"format":"io.github.theisegoria.hapticcomposer","version":1,"values":{"value":0.25}}"#
+        let enrolled = Data((content.dropLast() + #","suite":{"history":"private","references":["private"]}}"#).utf8)
+        try enrolled.write(to:source)
+        let ticket = try StudioLink.send(source,channel:"test",id:"demo",tool:tool,root:root)
+        let sent = try Data(contentsOf:root.appendingPathComponent("test/"+ticket.path))
+        let visible = try JSONSerialization.jsonObject(with:sent) as? NSDictionary
+        #expect(visible == (try JSONSerialization.jsonObject(with:Data(content.utf8)) as? NSDictionary))
+        #expect(ticket.crc32 == StudioLink.checksum(sent) && ticket.bytes == sent.count)
+        #expect(try Data(contentsOf:source) == enrolled)
+        try Data(content.utf8).write(to:source)
+        let plain = try StudioLink.send(source,channel:"test",id:"demo",tool:tool,root:root)
+        #expect(try Data(contentsOf:root.appendingPathComponent("test/"+plain.path)) == Data(content.utf8))
+    }
+}
+
 @Test func linkPrunesOnlyMatchingSeries() throws {
     let root = try linkSandbox()
     let fm = FileManager.default

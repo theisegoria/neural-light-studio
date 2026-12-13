@@ -2,25 +2,6 @@ import SwiftUI
 import UniformTypeIdentifiers
 import StudioKit
 
-/// Deliver only snapshots the system has actually finished writing.
-struct LinkDocumentWriter: DocumentWriter {
-    let writer: FileWrapperDocumentWriter<Project>
-    let session: GameLinkSession
-
-    init(configuration: sending DocumentWriteConfiguration, session: GameLinkSession) {
-        self.session = session
-        writer = FileWrapperDocumentWriter<Project>(configuration) { project, _ in
-            FileWrapper(regularFileWithContents: try project.encoded())
-        }
-    }
-
-    @concurrent func write(snapshot: sending Project, to destination: sending URL,
-                           previous: sending Project?, progress: consuming Subprogress) async throws {
-        try await writer.write(snapshot:snapshot,to:destination,previous:previous,progress:progress)
-        await session.saved(snapshot)
-    }
-}
-
 @MainActor @Observable final class GameLinkSession {
     var channel = "preview" { didSet { if channel != oldValue { automatic = false } } }
     var assetID = "sample" { didSet { if assetID != oldValue { automatic = false } } }

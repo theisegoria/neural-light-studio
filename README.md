@@ -48,6 +48,24 @@ mkdir -p build
 
 [Engine guide](docs/Engine.md) · [Runtime](Runtime) · [Architecture and roadmap](docs/Roadmap.md) · [Contributing](CONTRIBUTING.md) · [Packaging](docs/Release.md)
 
+## Project history
+
+After an edit, choose **Keep History** to save undo and redo with the `.nlightproject` file. Use **Project History** in the toolbar to inspect edits, change the storage limit or relink a moved asset. Change a layer, a light setting or a training parameter. The separate lighting atlas and door correction files keep their own versions.
+
+Open a writable copy of [History.nlightproject](Examples/History.nlightproject) to try it. Three edits are active. Choose **Edit → Redo** for “Double the rays per sample”, then undo to return to the saved state.
+
+A project with history may contain deleted data. Use the [history commands](docs/STUDIO_PROJECT.md) to make a clean copy of the current content before sharing.
+
+```sh
+mkdir -p build
+work=$(mktemp -d "$PWD/build/history-demo.XXXXXXXX")
+swift build -c release --product neural-light
+cli=.build/release/neural-light
+"$cli" history init Examples/Sample.nlightproject --out "$work/Working.nlightproject"
+"$cli" history verify "$work/Working.nlightproject"
+"$cli" history extract "$work/Working.nlightproject" --out "$work/Current.nlightproject"
+```
+
 ## Send to Game
 
 Use **Send to Game** (⌥⌘L) to publish a snapshot into a local development channel. The [Studio Link guide](docs/STUDIOLINK.md) covers optional sending after save, file transfer and host acknowledgements. This tool supports `.nlight` fields and `.nlightcurves` sidecars. Validate the layer names against the active field before accepting a gain curve. The door patch format is separate.
