@@ -29,6 +29,17 @@ int nl_trace_reference_lights(const float *faces, int face_count, const float *q
                               const uint32_t *ids, int query_count, int rays, int layers,
                               const float *lights, int light_count,
                               float *rows, NLCancelled cancelled);
+/* The same tracer with point, spot and directional lights. Each light has 13
+   floats: XYZ in bake-cube units, linear RGB, a layer index below `layers`, a
+   kind (0 point, 1 spot, 2 directional), the unit direction the light points
+   along, then the cone scale and offset of KHR_lights_punctual:
+   scale = 1 / max(0.001, cos(inner) - cos(outer)), offset = -cos(outer) * scale.
+   A point light ignores the last five values. A directional light ignores its
+   position and has no distance falloff. */
+int nl_trace_reference_rig(const float *faces, int face_count, const float *queries,
+                           const uint32_t *ids, int query_count, int rays, int layers,
+                           const float *lights, int light_count,
+                           float *rows, NLCancelled cancelled);
 #ifdef __cplusplus
 }
 #endif

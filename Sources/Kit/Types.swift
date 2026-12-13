@@ -33,12 +33,14 @@ public struct Project: Codable, Sendable, Equatable {
     public var input: Data?
     public var inputName: String?
     public var stateGroups: [LightStateGroup]? { didSet { version = requiredVersion } }
-    /// Explicit point lights. Nil keeps the built-in ring with one lamp per layer.
+    /// Explicit lights. Nil keeps the built-in ring with one lamp per layer.
     public var lights: [SceneLight]? { didSet { version = requiredVersion } }
     /// Optional display names keyed by layer ID (`lamp0`…). Older readers ignore them.
     public var layerNames: [String: String]?
     private var requiredVersion: Int {
-        lights != nil ? 4 : stateGroups != nil ? 3 : (values["layers"] ?? 2) > 8 ? 2 : 1
+        // Version 5 keeps an editor that only knows point lights from baking a
+        // spot or directional light as one.
+        lights?.contains { $0.kind != nil } == true ? 5 : lights != nil ? 4 : stateGroups != nil ? 3 : (values["layers"] ?? 2) > 8 ? 2 : 1
     }
     public init() {
         format = Studio.identifier

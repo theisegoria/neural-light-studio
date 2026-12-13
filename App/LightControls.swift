@@ -53,7 +53,7 @@ struct LayerRow: View {
     }
 }
 
-/// Import explicit point lights and split layers that hold several of them.
+/// Import explicit lights, split layers that hold several of them and merge layers.
 struct LightRigControls: View {
     let document: StudioDocument
     @Environment(\.undoManager) private var undo
@@ -118,13 +118,29 @@ struct LightRigControls: View {
                 }
                 Text("Splitting moves the chosen light to a new last layer at the same gain. Existing layer IDs stay. Train again to bake the new layer.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                if count > 1 {
+                    ForEach(0..<count,id:\.self) { layer in
+                        Menu {
+                            ForEach(0..<count,id:\.self) { other in
+                                if other != layer {
+                                    Button { apply(String(localized:"Merge Light Layers")) { try $0.mergeLayer(layer,into:other) } }
+                                    label: { Text(verbatim:project.layerTitle(other)) }
+                                }
+                            }
+                        } label: {
+                            Text("Merge \(project.layerTitle(layer)) into…")
+                        }
+                    }
+                    Text("Merging moves a layer's lights into another layer and removes it. Later layers move down one ID. The mix stays the same: with different gains the merged layer takes the larger gain and the quieter lights are dimmed to match. Train again to bake the result.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                }
                 Button("Use Built-in Lamps") { apply(String(localized:"Remove Explicit Lights")) { $0.removeLights() } }
             } else {
                 Text("The built-in ring places one lamp per layer.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             }
             Button("Import Lights…",systemImage:"lightbulb") { importing = true }
-                .help("Read KHR_lights_punctual point lights from an embedded glTF file")
+                .help("Read KHR_lights_punctual point, spot and directional lights from an embedded glTF file")
             if let note {
                 Text(note).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             }

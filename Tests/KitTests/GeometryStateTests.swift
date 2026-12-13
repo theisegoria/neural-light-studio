@@ -236,3 +236,32 @@ private func stateExample() throws -> Project {
     #expect(throws:StudioError.self) { try Engine.run(args+["--corrections",file.path]) }
     #expect(throws:StudioError.self) { try Engine.run(args+["--latent","--corrections",companion.path]) }
 }
+
+@Test func stateDirectoryIsAnOptionalRevisionThatPlainReadersReject() throws {
+    var p = try stateExample()
+    p["rays"] = 8
+    p["epochs"] = 1
+    p["level"] = 2
+    let bake = try GeometryBake(p,study:false)
+    var header = NLHeader()
+    bake.bytes.withUnsafeBytes { source in withUnsafeMutableBytes(of:&header) { $0.copyMemory(from:UnsafeRawBufferPointer(rebasing:source[0..<64])) } }
+    // The directory lives in NLGT 3. A reader that knows versions 1 and 2 refuses the file.
+    #expect(header.version == 3 && nl_plain_header(header,bake.bytes.count) == 0)
+    #expect(nl_validate(Array(bake.bytes),bake.bytes.count) == 1)
+    // Inside it the plain field is unchanged: zeroing the six directory words gives a valid v1 header.
+    let plain = nl_state_plain(header)
+    #expect(plain.version == 1 && nl_plain_header(plain,bake.baseBytes) == 1)
+    #expect(nl_plain_header(plain,bake.bytes.count) == 0)
+
+    // Without groups the writer still produces version 1 or 2 with six zero words.
+    var ungrouped = p
+    ungrouped.stateGroups = nil
+    #expect(ungrouped.version == 1)
+    let scene = try BakeScene(ungrouped)
+    for layers in [2,9] {
+        let rows = try CPUReference.sample(scene,Array(scene.patches().prefix(120)),rays:8,layers:layers)
+        let field = try Field(scene:scene,rows:rows,side:4,layers:layers,epochs:1)
+        #expect(field.bytes[4] == (layers > 8 ? 2 : 1) && field.bytes[40..<64].allSatisfy { $0 == 0 })
+        #expect(throws: StudioError.self) { try StateField(field.bytes) }
+    }
+}

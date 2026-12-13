@@ -190,6 +190,20 @@ extern "C" int nl_trace_reference_lights(const float *faces, int count, const fl
                                           const uint32_t *ids, int queryCount, int rays, int layers,
                                           const float *rig, int rigCount,
                                           float *rows, NLCancelled cancelled) {
+    if (!rig) return rigCount==0 ? nl_trace_reference_rig(faces,count,queries,ids,queryCount,rays,layers,nullptr,0,rows,cancelled) : 0;
+    if (rigCount<1 || rigCount>256) return 0;
+    try {
+        // Seven floats per point light, widened to the 13-float layout.
+        std::vector<float> wide(13ull*rigCount,0.f);
+        for (int k=0;k<rigCount;++k) std::copy(rig+7ull*k,rig+7ull*k+7,wide.begin()+13ull*k);
+        return nl_trace_reference_rig(faces,count,queries,ids,queryCount,rays,layers,wide.data(),rigCount,rows,cancelled);
+    } catch (...) { return 0; }
+}
+
+extern "C" int nl_trace_reference_rig(const float *faces, int count, const float *queries,
+                                       const uint32_t *ids, int queryCount, int rays, int layers,
+                                       const float *rig, int rigCount,
+                                       float *rows, NLCancelled cancelled) {
     constexpr int maxLights = 256;
     if (!faces || !queries || !ids || !rows || count<1 || queryCount<1 ||
         rays<1 || rays>256 || layers<1 || layers>32) return 0;
@@ -200,16 +214,23 @@ extern "C" int nl_trace_reference_lights(const float *faces, int count, const fl
         if (root<0) return 0;
         constexpr double tau = 6.283185307179586;
         const int lightCount = rig ? rigCount : layers;
-        std::vector<Vec> lights(lightCount), colors(lightCount);
-        std::vector<int> slot(lightCount);
+        std::vector<Vec> lights(lightCount), colors(lightCount), axes(lightCount);
+        std::vector<double> coneScale(lightCount), coneOffset(lightCount);
+        std::vector<int> slot(lightCount), kind(lightCount);
         for (int k=0;k<lightCount;++k) {
             if (rig) {
-                const float *item=rig+7ull*k;
-                for (int a=0;a<7;++a) if (!std::isfinite(item[a])) return 0;
+                const float *item=rig+13ull*k;
+                for (int a=0;a<13;++a) if (!std::isfinite(item[a])) return 0;
                 if (item[6]<0 || item[6]>=layers || item[6]!=std::floor(item[6])) return 0;
+                if (item[7]!=0 && item[7]!=1 && item[7]!=2) return 0;
                 lights[k]=read3(item);
                 colors[k]=read3(item+3);
                 slot[k]=int(item[6]);
+                kind[k]=int(item[7]);
+                axes[k]=read3(item+8);
+                if (kind[k]!=0 && std::abs(axes[k].dot(axes[k])-1)>1e-3) return 0;
+                coneScale[k]=item[11];
+                coneOffset[k]=item[12];
                 continue;
             }
             const double theta=tau*k/layers;
@@ -237,14 +258,30 @@ extern "C" int nl_trace_reference_lights(const float *faces, int count, const fl
                 Vec normal=other.normal;
                 if (normal.dot(ray)>0) normal=normal*(-1);
                 for (int k=0; k<lightCount; ++k) {
-                    Vec light=lights[k]-q;
-                    const double d=std::max(.001,std::sqrt(light.dot(light)));
-                    light=light*(1./d);
-                    const double cosTheta=std::min(1.,normal.dot(light));
-                    if (cosTheta<=0) continue;
-                    double maxT=d-.0002;
+                    Vec light; double weight, maxT;
+                    if (kind[k]==2) {
+                        // Parallel rays: no position and no distance falloff.
+                        light=axes[k]*(-1);
+                        const double cosTheta=std::min(1.,normal.dot(light));
+                        if (cosTheta<=0) continue;
+                        weight=.34*cosTheta;
+                        maxT=10;
+                    } else {
+                        light=lights[k]-q;
+                        const double d=std::max(.001,std::sqrt(light.dot(light)));
+                        light=light*(1./d);
+                        const double cosTheta=std::min(1.,normal.dot(light));
+                        if (cosTheta<=0) continue;
+                        weight=.34*cosTheta/(.08+d*d);
+                        if (kind[k]==1) {
+                            const double cone=std::min(1.,std::max(0.,-axes[k].dot(light)*coneScale[k]+coneOffset[k]));
+                            if (cone<=0) continue;
+                            weight*=cone*cone;
+                        }
+                        maxT=d-.0002;
+                    }
                     if (scene.trace(root,q+normal*.0001,light,maxT,true)>=0) continue;
-                    total[slot[k]]=total[slot[k]]+other.color*colors[k]*(.34*cosTheta/(.08+d*d));
+                    total[slot[k]]=total[slot[k]]+other.color*colors[k]*weight;
                 }
             }
             float *row=rows+size_t(id)*(6+3*layers);

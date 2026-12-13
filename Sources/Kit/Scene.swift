@@ -19,7 +19,7 @@ struct BakeScene: Sendable {
     let origin: V3
     let extent: Float
     /// Explicit lights in bake-cube units. Nil selects the built-in ring.
-    let lights: [RigLight]?
+    var lights: [RigLight]?
 
     init(_ project: Project) throws {
         var faces = try project.input.map(GLTF.read) ?? Self.room(Float(project["height"]))

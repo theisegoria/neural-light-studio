@@ -4,7 +4,8 @@ import simd
 
 /// One cosine-weighted path segment followed by next-event estimation.
 /// Each layer has its own radiance channel triplet so it can be reweighted after training.
-/// An explicit rig supplies two float4 values per light: position with its layer index, then colour.
+/// An explicit rig supplies four float4 values per light: position with its layer index, colour with
+/// its kind (0 point, 1 spot, 2 directional), the direction it points along, then the cone scale and offset.
 enum Sampler {
     static let source = """
     #include <metal_stdlib>
@@ -62,23 +63,43 @@ enum Sampler {
             float3 normal=normalize(cross(other.b-other.a,other.c-other.a));
             if(dot(normal,d)>0)normal=-normal;
             for(uint k=0;k<lightCount;k++) {
-                float3 lamp, tint;
-                uint slot=k;
+                float3 lamp, tint, axis=float3(0);
+                float2 cone=float2(0);
+                uint slot=k, kind=0;
                 if(rigCount>0) {
-                    float4 head=rig[2*k];
+                    float4 head=rig[4*k], body=rig[4*k+1];
                     lamp=head.xyz;
                     slot=min(uint(head.w),layers-1);
-                    tint=rig[2*k+1].xyz;
+                    tint=body.xyz;
+                    kind=uint(body.w);
+                    axis=rig[4*k+2].xyz;
+                    cone=rig[4*k+3].xy;
                 } else {
                     float a=2*pi*float(k)/layers;
                     lamp=float3(.5f+.29f*cos(a),.91f,.48f+.27f*sin(a));
                     tint=(k%2==0)?float3(1,.78,.51):float3(.57,.81,1);
                 }
-                float3 l=lamp-q;
-                float distance=max(.001f,length(l)); l/=distance;
-                float cosine=saturate(dot(normal,l));
-                if(cosine<=0 || trace(q+normal*.0001f,l,distance-.0002f,nodes,scene).face>=0)continue;
-                accum[slot]+=tint*other.color*(cosine*.34f/(.08f+distance*distance));
+                float3 l;
+                float cosine, weight, reach;
+                if(kind==2) {
+                    // Parallel rays: no position and no distance falloff.
+                    l=-axis;
+                    cosine=saturate(dot(normal,l));
+                    weight=cosine*.34f;
+                    reach=10;
+                } else {
+                    l=lamp-q;
+                    float distance=max(.001f,length(l)); l/=distance;
+                    cosine=saturate(dot(normal,l));
+                    weight=cosine*.34f/(.08f+distance*distance);
+                    if(kind==1) {
+                        float spot=saturate(-dot(axis,l)*cone.x+cone.y);
+                        weight*=spot*spot;
+                    }
+                    reach=distance-.0002f;
+                }
+                if(cosine<=0 || weight<=0 || trace(q+normal*.0001f,l,reach,nodes,scene).face>=0)continue;
+                accum[slot]+=tint*other.color*weight;
             }
         }
         device float *row=output+gid*(6+3*layers);
@@ -128,10 +149,13 @@ enum Sampler {
         }
         let nodes = try buffer(tree.nodes), faces = try geometry(tree.faces), samples = try geometry(queries)
         // The kernel always receives a rig buffer. A zero count selects the built-in ring.
-        var rig = [SIMD4<Float>](repeating:.zero,count:2)
+        var rig = [SIMD4<Float>](repeating:.zero,count:4)
         if let lights = scene.lights {
             _ = try RigLight.packed(lights,layers:layers)
-            rig = lights.flatMap { [SIMD4($0.position,Float($0.layer)),SIMD4($0.color,0)] }
+            rig = lights.flatMap {
+                [SIMD4($0.position,Float($0.layer)),SIMD4($0.color,Float($0.kind)),SIMD4($0.direction,0),
+                 SIMD4($0.cone.x,$0.cone.y,0,0)]
+            }
         }
         let rigBuffer = try buffer(rig), rigCount = scene.lights?.count ?? 0
         // Keep individual submissions short even at the highest ray and layer counts.

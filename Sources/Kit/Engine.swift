@@ -136,6 +136,7 @@ public enum Engine {
       lights <project> [--from <scene.gltf> --out <new-project> [--layers <1...32>] | --clear --out <new-project>]
       layer-name <project> <lampN> <name> --out <new-project>
       layer-split <project> <lampN> --lights <i,j,...> --out <new-project> [--name <name>]
+      layer-merge <project> <lampN> --from <lampM> --out <new-project> [--name <name>]
       names <project> --out <file.nlightnames>
       inspect <file.nlight | file.nlightnames>
       decode <file.nlight> x y z nx ny nz

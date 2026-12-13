@@ -1,13 +1,23 @@
 import Foundation
 import simd
 
-/// One explicit point light. `color` is linear RGB including its relative
+/// One explicit light. `color` is linear RGB including its relative
 /// intensity. Several lights can share a layer and are then mixed by one gain.
+/// A point light stores no `kind`, direction or cone, so its saved form is
+/// the same as before spot and directional lights existed.
 public struct SceneLight: Codable, Equatable, Sendable {
+    public enum Kind: String, Codable, Sendable { case spot, directional }
+
     public var name: String
     public var positionMeters: SIMD3<Float>
     public var color: SIMD3<Float>
     public var layer: Int
+    /// Nil is a point light.
+    public var kind: Kind?
+    /// The unit direction a spot or directional light points along, in world space.
+    public var direction: SIMD3<Float>?
+    /// Spot cone half-angles in radians, 0 ≤ inner < outer ≤ π/2.
+    public var innerConeAngle, outerConeAngle: Float?
 
     public static let limit = 256
 
@@ -16,6 +26,45 @@ public struct SceneLight: Codable, Equatable, Sendable {
         self.positionMeters = positionMeters
         self.color = color
         self.layer = layer
+    }
+
+    /// A spot light with the `KHR_lights_punctual` cone. The defaults are the extension's.
+    public static func spot(name: String, positionMeters: SIMD3<Float>, direction: SIMD3<Float>,
+                            innerConeAngle: Float = 0, outerConeAngle: Float = .pi/4,
+                            color: SIMD3<Float> = .one, layer: Int = 0) -> SceneLight {
+        var light = SceneLight(name:name,positionMeters:positionMeters,color:color,layer:layer)
+        light.kind = .spot
+        light.direction = direction
+        light.innerConeAngle = innerConeAngle
+        light.outerConeAngle = outerConeAngle
+        return light
+    }
+
+    /// A directional light: parallel rays along `direction` with no distance falloff.
+    public static func directional(name: String, direction: SIMD3<Float>, color: SIMD3<Float> = .one,
+                                   layer: Int = 0) -> SceneLight {
+        var light = SceneLight(name:name,positionMeters:.zero,color:color,layer:layer)
+        light.kind = .directional
+        light.direction = direction
+        return light
+    }
+
+    /// The two cone terms both tracers use: scale, then offset.
+    var cone: SIMD2<Float> {
+        guard kind == .spot, let inner = innerConeAngle, let outer = outerConeAngle else { return .zero }
+        let scale = 1/max(0.001,cos(inner)-cos(outer))
+        return SIMD2(scale,-cos(outer)*scale)
+    }
+
+    private var shapeIsValid: Bool {
+        let unit = direction.map { $0.x.isFinite && $0.y.isFinite && $0.z.isFinite && abs(simd_length($0)-1) < 1e-4 }
+        switch kind {
+        case nil: return direction == nil && innerConeAngle == nil && outerConeAngle == nil
+        case .directional: return unit == true && innerConeAngle == nil && outerConeAngle == nil
+        case .spot:
+            guard unit == true, let inner = innerConeAngle, let outer = outerConeAngle else { return false }
+            return inner >= 0 && inner < outer && outer <= .pi/2
+        }
     }
 
     static func label(_ text: String) -> Bool {
@@ -52,6 +101,9 @@ public struct SceneLight: Codable, Equatable, Sendable {
                       c.x.isFinite, c.y.isFinite, c.z.isFinite,
                       simd_reduce_min(c) >= 0, simd_reduce_max(c) > 0, simd_reduce_max(c) <= 1000 else {
                     throw StudioError("Light \(light.name) needs a finite position and a colour from 0 to 1,000.")
+                }
+                guard light.shapeIsValid else {
+                    throw StudioError("Light \(light.name) needs a unit direction for a spot or directional light, and a spot cone with 0 ≤ inner < outer ≤ π/2.")
                 }
                 guard (0..<count).contains(light.layer) else {
                     throw StudioError("Light \(light.name) uses layer \(light.layer). This project has \(count) layers.")
@@ -156,6 +208,66 @@ public extension Project {
         return count
     }
 
+    /// Moves every light of `source` into `target` and removes `source`, the
+    /// inverse of a split. Layers after `source` move down by one and keep
+    /// their gains and names. Returns the new index of the merged layer.
+    ///
+    /// The mix is preserved. With equal gains the lights are unchanged. With
+    /// different gains the merged layer takes the larger gain and the lights
+    /// that came from the quieter layer are dimmed by smaller ÷ larger. A
+    /// layer at gain 0 cannot merge with a louder one, because its lights
+    /// would be stored dark.
+    @discardableResult
+    mutating func mergeLayer(_ source: Int, into target: Int, name: String? = nil) throws -> Int {
+        guard let rig = lights else {
+            throw StudioError("Import explicit lights first. To use fewer built-in lamps, lower the layer count.")
+        }
+        guard let count = Int(exactly: self["layers"]), (0..<count).contains(source), (0..<count).contains(target) else {
+            throw StudioError("Unknown light layer. This project has \(Int(self["layers"])) layers.")
+        }
+        guard source != target else { throw StudioError("Choose two different layers to merge.") }
+        // The same clamped values `Engine.gains` uses, kept in double precision.
+        var gains = (0..<count).map { min(3,max(0,values[Self.layerID($0)] ?? self[$0 % 2 == 0 ? "warm":"cool"])) }
+        let stored = (0..<count).map { values[Self.layerID($0)] }
+        let titles = (0..<count).map { layerNames?[Self.layerID($0)] }
+        var updated = rig
+        let loud = max(gains[source],gains[target]), quiet = min(gains[source],gains[target])
+        // Gains are applied in single precision, so that is how they are compared.
+        let differ = Float(loud) != Float(quiet)
+        if differ {
+            guard quiet > 0 else {
+                let muted = gains[source] == 0 ? source : target
+                throw StudioError("\(layerTitle(muted)) is at gain 0, so its lights would be stored dark. Raise its gain or match the two gains, then merge.")
+            }
+            let dimmed = gains[source] < gains[target] ? source : target
+            for i in updated.indices where updated[i].layer == dimmed { updated[i].color *= Float(quiet/loud) }
+            gains[target] = loud
+        }
+        for i in updated.indices {
+            if updated[i].layer == source { updated[i].layer = target }
+            if updated[i].layer > source { updated[i].layer -= 1 }
+        }
+        var next = self
+        for i in 0..<32 { next.values.removeValue(forKey:Self.layerID(i)) }
+        next.values["layers"] = Double(count-1)
+        var names = [String:String]()
+        for old in 0..<count where old != source {
+            let new = old > source ? old-1 : old
+            // A default gain depends on the layer's position, so a layer that
+            // moves, and the merged layer when its gain changed, stores its gain.
+            let keepsDefault = stored[old] == nil && new == old && !(old == target && differ)
+            if !keepsDefault { next.values[Self.layerID(new)] = old == target && differ ? loud : stored[old] ?? gains[old] }
+            names[Self.layerID(new)] = titles[old]
+        }
+        next.layerNames = names.isEmpty ? nil : names
+        next.lights = updated
+        let merged = target > source ? target-1 : target
+        if let name { try next.renameLayer(merged,to:name) }
+        try SceneLight.validate(next)
+        self = next
+        return merged
+    }
+
     /// Default control values. Explicit lights keep their layer count and
     /// names that no longer match a layer are dropped.
     func resettingControls() -> Project {
@@ -171,17 +283,17 @@ public extension Project {
         return next
     }
 
-    /// Reads `KHR_lights_punctual` point lights from an embedded glTF scene.
+    /// Reads `KHR_lights_punctual` point, spot and directional lights from an embedded glTF scene.
     static func sceneLights(gltf data: Data) throws -> LightImport { try PunctualLights.read(data) }
 }
 
 public struct LightImport: Sendable {
     public let lights: [SceneLight]
-    /// Spot, directional and unplaced lights that were left out.
+    /// Dark, unplaced and unknown lights that were left out.
     public let skipped: [String]
 }
 
-/// `KHR_lights_punctual` in static glTF 2.0. Only placed point lights are used.
+/// `KHR_lights_punctual` in static glTF 2.0. Placed point, spot and directional lights are used.
 struct PunctualLights: Decodable {
     struct Reference: Decodable { let light: Int }
     struct NodeExtensions: Decodable { let KHR_lights_punctual: Reference? }
@@ -191,11 +303,13 @@ struct PunctualLights: Decodable {
         let matrix, translation, rotation, scale: [Float]?
         let extensions: NodeExtensions?
     }
+    struct Spot: Decodable { let innerConeAngle, outerConeAngle: Float? }
     struct Light: Decodable {
         let name: String?
         let color: [Float]?
         let intensity: Float?
         let type: String
+        let spot: Spot?
     }
     struct Table: Decodable { let lights: [Light] }
     struct Extensions: Decodable { let KHR_lights_punctual: Table? }
@@ -215,7 +329,7 @@ struct PunctualLights: Decodable {
         guard let table = file.extensions?.KHR_lights_punctual?.lights, !table.isEmpty else {
             throw StudioError("This glTF file has no KHR_lights_punctual lights.")
         }
-        var placed = [(Int,V3,String?)](), seen = Set<Int>()
+        var placed = [(Int,V3,V3,String?)](), seen = Set<Int>()
         func visit(_ index: Int, parent: simd_float4x4, depth: Int) throws {
             guard file.nodes.indices.contains(index), depth < 128, seen.insert(index).inserted else {
                 throw StudioError("Invalid, cyclic or excessively deep glTF hierarchy.")
@@ -225,43 +339,71 @@ struct PunctualLights: Decodable {
                                                      rotation:node.rotation,scale:node.scale)
             if let id = node.extensions?.KHR_lights_punctual?.light {
                 guard table.indices.contains(id) else { throw StudioError("Missing glTF light \(id).") }
-                let p = matrix.columns.3
-                placed.append((id,V3(p.x,p.y,p.z),node.name))
+                // A light points along its node's local −Z axis.
+                let p = matrix.columns.3, z = matrix.columns.2
+                placed.append((id,V3(p.x,p.y,p.z),-V3(z.x,z.y,z.z),node.name))
             }
             for child in node.children ?? [] { try visit(child,parent:matrix,depth:depth+1) }
         }
         for root in file.scenes[file.scene ?? 0].nodes { try visit(root,parent:matrix_identity_float4x4,depth:0) }
 
-        var skipped = [String](), points = [(String,V3,V3,Float)](), used = Set<Int>()
-        for (id,position,nodeName) in placed {
+        var skipped = [String](), found = [(SceneLight,Float)](), used = Set<Int>()
+        for (id,position,axis,nodeName) in placed {
             used.insert(id)
             let light = table[id]
             let title = light.name ?? nodeName ?? "Light \(id+1)"
-            guard light.type == "point" else { skipped.append("\(title) (\(light.type))"); continue }
+            guard ["point","spot","directional"].contains(light.type) else {
+                skipped.append("\(title) (\(light.type))"); continue
+            }
             let rgb = light.color ?? [1,1,1], intensity = light.intensity ?? 1
             guard rgb.count == 3, rgb.allSatisfy({ $0.isFinite && $0 >= 0 }), intensity.isFinite, intensity >= 0 else {
                 throw StudioError("Light \(title) has an invalid colour or intensity.")
             }
             guard intensity > 0, rgb.contains(where: { $0 > 0 }) else { skipped.append("\(title) (dark)"); continue }
-            points.append((title,position,V3(rgb[0],rgb[1],rgb[2]),intensity))
+            let color = V3(rgb[0],rgb[1],rgb[2])
+            if light.type == "point" {
+                found.append((SceneLight(name:title,positionMeters:position,color:color),intensity))
+                continue
+            }
+            let length = simd_length(axis)
+            guard length.isFinite, length > 1e-12 else {
+                throw StudioError("Light \(title) has no direction. Check its node scale.")
+            }
+            if light.type == "directional" {
+                found.append((.directional(name:title,direction:axis/length,color:color),intensity))
+                continue
+            }
+            let inner = light.spot?.innerConeAngle ?? 0, outer = light.spot?.outerConeAngle ?? .pi/4
+            guard inner >= 0, inner < outer, outer <= .pi/2 else {
+                throw StudioError("Spot light \(title) needs cone angles with 0 ≤ inner < outer ≤ π/2.")
+            }
+            found.append((.spot(name:title,positionMeters:position,direction:axis/length,innerConeAngle:inner,
+                                outerConeAngle:outer,color:color),intensity))
         }
         for (id,light) in table.enumerated() where !used.contains(id) {
             skipped.append("\(light.name ?? "Light \(id+1)") (not placed in the default scene)")
         }
-        guard !points.isEmpty, let peak = points.map(\.3).max() else {
-            throw StudioError("No placed point lights found. Skipped: \(skipped.joined(separator:", ")).")
+        guard !found.isEmpty else {
+            throw StudioError("No placed lights found. Skipped: \(skipped.joined(separator:", ")).")
         }
-        guard points.count <= SceneLight.limit else {
-            throw StudioError("Found \(points.count) point lights. Use at most \(SceneLight.limit).")
+        guard found.count <= SceneLight.limit else {
+            throw StudioError("Found \(found.count) lights. Use at most \(SceneLight.limit).")
         }
+        // Point and spot intensities are candela and directional ones are lux,
+        // so each group is scaled by its own largest value.
+        let candela = found.filter { $0.0.kind != .directional }.map(\.1).max() ?? 1
+        let lux = found.filter { $0.0.kind == .directional }.map(\.1).max() ?? 1
         // Names identify lights in the sidecar, so repeated instances get a suffix.
         var names = Set<String>(), lights = [SceneLight]()
-        for (title,position,rgb,intensity) in points {
-            var name = String(decoding:title.utf8.prefix(56),as:UTF8.self), copy = 2
+        for (item,intensity) in found {
+            var light = item
+            var name = String(decoding:light.name.utf8.prefix(56),as:UTF8.self), copy = 2
             if !SceneLight.label(name) { name = "Light \(lights.count+1)" }
             let stem = name
             while !names.insert(name).inserted { name = "\(stem) \(copy)"; copy += 1 }
-            lights.append(SceneLight(name:name,positionMeters:position,color:rgb*(intensity/peak)))
+            light.name = name
+            light.color *= intensity/(light.kind == .directional ? lux : candela)
+            lights.append(light)
         }
         return LightImport(lights:lights,skipped:skipped)
     }
@@ -271,15 +413,27 @@ struct PunctualLights: Decodable {
 struct RigLight: Sendable, Equatable {
     var position, color: V3
     var layer: Int
+    /// 0 point, 1 spot, 2 directional, as both tracers read it.
+    var kind = 0
+    var direction = V3.zero
+    /// Cone scale and offset for a spot light.
+    var cone = SIMD2<Float>.zero
 
     static func normalized(_ project: Project, origin: V3, extent: Float) throws -> [RigLight]? {
         guard let lights = project.lights else { return nil }
         return try lights.map { light in
+            // A directional light has no position. Uniform scaling keeps directions.
+            if light.kind == .directional, let axis = light.direction {
+                return RigLight(position:.zero,color:light.color,layer:light.layer,kind:2,direction:axis)
+            }
             let p = (light.positionMeters-origin)/extent
             guard simd_reduce_min(p) >= -16, simd_reduce_max(p) <= 17 else {
                 throw StudioError("Light \(light.name) is more than 16 scene extents from the geometry.")
             }
-            return RigLight(position:p,color:light.color,layer:light.layer)
+            guard light.kind == .spot, let axis = light.direction else {
+                return RigLight(position:p,color:light.color,layer:light.layer)
+            }
+            return RigLight(position:p,color:light.color,layer:light.layer,kind:1,direction:axis,cone:light.cone)
         }
     }
 
@@ -292,13 +446,18 @@ struct RigLight: Sendable, Equatable {
         }
     }
 
-    /// Seven floats per light: position, colour and layer index.
+    /// Thirteen floats per light: position, colour, layer index, kind,
+    /// direction, cone scale and cone offset.
+    static let packedStride = 13
     static func packed(_ lights: [RigLight], layers: Int) throws -> [Float] {
         guard (1...SceneLight.limit).contains(lights.count),
               lights.allSatisfy({ (0..<layers).contains($0.layer) }) else {
             throw StudioError("The light rig does not match this layer count.")
         }
-        return lights.flatMap { [$0.position.x,$0.position.y,$0.position.z,$0.color.x,$0.color.y,$0.color.z,Float($0.layer)] }
+        return lights.flatMap {
+            [$0.position.x,$0.position.y,$0.position.z,$0.color.x,$0.color.y,$0.color.z,Float($0.layer),
+             Float($0.kind),$0.direction.x,$0.direction.y,$0.direction.z,$0.cone.x,$0.cone.y]
+        }
     }
 }
 
@@ -384,7 +543,7 @@ public struct LightNames: Equatable, Sendable {
 }
 
 enum LightCommand {
-    static let names = ["lights","layer-name","layer-split","names"]
+    static let names = ["lights","layer-name","layer-split","layer-merge","names"]
 
     private struct Listing: Encodable {
         struct Layer: Encodable { let id, name: String; let gain: Float; let lights: [Int] }
@@ -462,6 +621,16 @@ enum LightCommand {
             let index = try layer(args[2],in:p)
             return try listing(edit(data,args[6],op:"Split light layer",params:["layer":args[2],"lights":args[4]]) {
                 try $0.splitLayer(index,moving:parts.compactMap { $0 },name:title)
+            })
+        case "layer-merge" where (args.count == 7 || args.count == 9) && args[3] == "--from" && args[5] == "--out":
+            var title: String?
+            if args.count == 9 {
+                guard args[7] == "--name" else { throw StudioError(Engine.help) }
+                title = args[8]
+            }
+            let target = try layer(args[2],in:p), source = try layer(args[4],in:p)
+            return try listing(edit(data,args[6],op:"Merge light layers",params:["layer":args[2],"from":args[4]]) {
+                try $0.mergeLayer(source,into:target,name:title)
             })
         case "names" where args.count == 4 && args[2] == "--out":
             let url = URL(fileURLWithPath:args[3])
