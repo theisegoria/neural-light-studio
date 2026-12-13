@@ -14,6 +14,10 @@ Compare the reference and neural views near the box and inspect the error distri
 
 Drag to orbit, use the zoom slider to inspect details, and double-click to reset the camera. Save the project to preserve the inputs. Export creates a separate runtime artifact.
 
+## Independent lighting layers
+
+The [curve example](docs/Curves.md) previews a failing light and a gradual restoration. Use **Compare → Load Curves** and choose [Failure.nlightcurves](Examples/Failure.nlightcurves). The app and command line can bake up to 32 independently weighted layers. Projects and exports with more than eight layers require the [v2 reader](docs/NLIGHT_FORMAT.md).
+
 ## Xcode
 
 Open [NeuralLightStudio.xcodeproj](NeuralLightStudio.xcodeproj) directly. Select **My Mac** on Apple silicon. XcodeGen and a development team are unnecessary for local builds.

@@ -2,7 +2,7 @@
 
 Open the example room in the app or supply a single static glTF 2.0 file with embedded base64 buffers and dense Float32 positions. The importer applies scene transforms and reads triangle indices and base colours. Bake skins into static geometry first. External buffers and compressed extensions are unsupported. Use metre units and orient surfaces toward the incident light.
 
-The room is two metres across. At grid exponent 3, its finest cells measure 25 cm. Adjust the tall box to inspect occlusion. Up to eight point emitters alternate warm and cool tints around the upper part of the scene. The warm and cool controls change the mix in the viewer without retraining. For imported geometry the lamp layout follows a cube surrounding the scene. The room height control applies to the example only.
+The room is two metres across. At grid exponent 3, its finest cells measure 25 cm. Adjust the tall box to inspect occlusion. Up to 32 point emitters alternate warm and cool tints around the upper part of the scene. The warm and cool controls change the mix in the viewer without retraining. For imported geometry the lamp layout follows a cube surrounding the scene. The room height control applies to the example only.
 
 ## Pipeline
 
@@ -29,7 +29,7 @@ Use `neural-light import scene.gltf --out scene.nlightproject` for custom geomet
 
 ## Runtime format
 
-NLGT v1 stores little-endian Float32 and UInt32 scalars. The 64-byte header contains the four-byte magic, version, finest resolution in cells per axis, layer count, the three components of the world-space lower corner, cube extent, grid size in bytes, weight count, then six reserved words. Grid vertices are interleaved RGB-independent features in eight bytes per location. Grids run finest to coarsest and x changes fastest. The dequantization is byte / 127.5 − 1. Weights follow as row-major floats, one bias at the end of each row.
+[NLGT v1 and v2](NLIGHT_FORMAT.md) store little-endian Float32 and UInt32 scalars. The 64-byte header contains the four-byte magic, version, finest resolution in cells per axis, layer count, the three components of the world-space lower corner, cube extent, grid size in bytes, weight count, then six reserved words. Grid vertices are interleaved RGB-independent features in eight bytes per location. Grids run finest to coarsest and x changes fastest. The dequantization is byte / 127.5 − 1. Weights follow as row-major floats, one bias at the end of each row.
 
 Include [nlight_decoder.h](../Runtime/nlight_decoder.h) and check `nl_validate` on an aligned buffer before decoding. Supply a unit normal, a position in metres and either one multiplier per light or a null pointer for full intensity. For Metal use [nlight_decode.metal](../Runtime/nlight_decode.metal) after CPU validation. The GPU function expects a valid gains buffer. File contents must remain immutable while decoding.
 
@@ -50,3 +50,19 @@ Run `neural-light profile-decoder Examples/Sample.nlightproject` from the reposi
 On an Apple M5 with the two-layer demo, five interleaved runs gave a median of 15.854 ms for the original scalar decoder and 10.535 ms for the four-row implementation. Peak RGB distance from C was below 0.000001. The demo repeats 840 unique points. This test cannot establish viewport frame rate on a full scene.
 
 Light sampling uses bounded Metal submissions with a cancellation check between them. The original global row index seeds each direction. A regression test compares a single dispatch with seven unequal batches over the same 251 positions and all eight lights.
+
+## Layer budget study
+
+The [curve example](Curves.md) changes lamp gains with no retraining. The runtime and app use the same deterministic C99 evaluator. Keep a v1 project copy before moving above eight lamps. The [format guide](NLIGHT_FORMAT.md) describes the v2 limit and a return to eight lamps.
+
+Run `neural-light layer-study Examples/Sample.nlightproject` with a release build. The study traces 32 emitters once, sums the raw per-surface targets in adjacent groups of four, two or one, then fits each representation using the same positions and withheld subset. It returns per-layer relative mean squared errors, error with all gains at one, CPU time for a million field queries, and GPU timings. Per-layer entries are null when the reference is dark. The CPU timing includes the Swift call into the portable C decoder. The 1440p workload repeats held-out points.
+
+One Apple M5 run used the sample room, 840 held-out points, 32 rays per sample and six epochs. These measurements describe this fixture. They do not establish frame rates in a game.
+
+| Layers | Field bytes | Summed relative MSE | CPU seconds per million | Median GPU ms |
+| ---: | ---: | ---: | ---: | ---: |
+| 8 | 19,624 | 0.00454 | 1.285 | 16.53 |
+| 16 | 22,792 | 0.00442 | 1.612 | 16.42 |
+| 32 | 29,128 | 0.00453 | 2.080 | 23.63 |
+
+The 32-layer model offers independent gains with a larger field and higher decode time. Summed error did not consistently improve with layer count. The largest observed C versus Metal RGB distance in this study was 0.00000514.

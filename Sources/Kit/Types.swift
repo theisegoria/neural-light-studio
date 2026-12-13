@@ -25,9 +25,11 @@ public struct Control: Sendable, Identifiable {
 
 public struct Project: Codable, Sendable, Equatable {
     public let format: String
-    public let version: Int
+    public private(set) var version: Int
     public var name: String
-    public var values: [String: Double]
+    public var values: [String: Double] {
+        didSet { version = (values["layers"] ?? 2) > 8 ? 2 : 1 }
+    }
     public var input: Data?
     public var inputName: String?
     public init() {
@@ -39,12 +41,19 @@ public struct Project: Codable, Sendable, Equatable {
 
     public subscript(_ key: String) -> Double {
         get { values[key] ?? Engine.controls.first(where: { $0.key == key })?.initial ?? 0 }
-        set { values[key] = newValue }
+        set {
+            if key == "layers", (1...32).contains(newValue), newValue.rounded() == newValue {
+                for i in Int(newValue)..<32 { values.removeValue(forKey: "lamp"+String(i)) }
+            }
+            values[key] = newValue
+        }
     }
 
     public static func read(_ data: Data) throws -> Project {
         let project = try JSONDecoder().decode(Self.self, from: data)
-        guard project.format == Studio.identifier, project.version == 1 else {
+        let count = project["layers"]
+        guard project.format == Studio.identifier, project.version == (count > 8 ? 2 : 1),
+              count.rounded() == count else {
             throw StudioError("This file is for another tool or project version.")
         }
         for control in Engine.controls where !control.range.contains(project[control.key]) {

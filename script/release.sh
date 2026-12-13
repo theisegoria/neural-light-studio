@@ -130,7 +130,7 @@ copy_payload() {
 # Use explicit public file types. Never archive the working directory or hidden development files.
 for entry in LICENSE NOTICE THIRD_PARTY_NOTICES.md README.md; do copy_payload "$root/$entry"; done
 shopt -s nullglob
-for entry in "$root"/Examples/*."$ext" "$root"/Examples/*.{json,jsonl} \
+for entry in "$root"/Examples/*."$ext" "$root"/Examples/*.{json,jsonl,nlightcurves} \
     "$root"/Runtime/*.{h,hpp,c,cpp,m,mm,metal,swift,md,modulemap} "$root"/Tests/Runtime/*.{c,cpp,m,mm,swift} \
     "$root"/docs/*.{md,json} "$root"/CONTRIBUTING.md "$root"/Resources/IconArtwork/Previews/Default-128.png; do
     if [[ -f "$entry" ]]; then copy_payload "$entry"; fi

@@ -4,13 +4,11 @@
 
 ## Animate lights and preview geometry states
 
-The [current field](Engine.md) uses three quantised grids and a 39 → 32 → 32 → 3L decoder. `Scene.swift` supplies static geometry and up to eight emitters. `Runtime/nlight_decoder.h` rejects NLGT versions other than 1 and counts above eight. Per-layer gains already change the mix. Changes to visibility require an additional representation.
+The [current field](Engine.md) uses three quantised grids and a 39 → 32 → 32 → 3L decoder. `Scene.swift` supplies static geometry and up to 32 emitters. The [field reader](NLIGHT_FORMAT.md) supports v1 and v2. Per-layer gains already change the mix. Changes to visibility require an additional representation.
 
 ### 0.2-P0-1 · Independent layers and failure curves
 
-Extend the native sampler, trainer, held-out comparisons and both decoders together. In Scene, split an emitter group into one named layer per light, up to 32. Trace each layer independently and widen only the decoder output projection. Update buffer sizing, memory estimates, exports and validation for every supported count. Keep local training available in the app and `neural-light`.
-
-Define the next integer NLGT revision in `NLIGHT_FORMAT.md`. Reserve v2 for layer names, 32 outputs of three channels each and the optional state directory below. Preserve v1 layout and decoding for existing files. Specify sorted-key JSON `.nlightcurves` with `format` set to `neurallight.curves`, `schemaVersion` 1 and named layers. Support steady gain, seeded flicker with rate and depth, timed sputter followed by failure, restoration and scripted keys. Give Swift and the C header a common time base, pseudo-random sequence and interpolation rules. Reject an unknown layer by name.
+**Implemented subset.** The sampler, trainer, comparisons and both decoders accept 32 layers. The [layer study](Engine.md) uses the same traced samples at three layer counts. The [gain sidecar](Curves.md) supports all five curve types and an undoable preview. The current procedural layout assigns one light per indexed layer. Importing explicit scene lights, custom names and a group splitting command remain open. Future state directories require a revision beyond NLGT v2.
 
 - Require identical gain values in Swift and C for fixed time and seed, including key boundaries. At 32 layers require the mixed result to equal the ordered weighted sum of individual decodes using the same accumulation order.
 - Compare held-out errors with 32 individual and eight merged layers on the same scene. Record per-layer and summed errors without assuming an accuracy benefit. At 8, 16 and 32 layers measure CPU time per million points and GPU time per rendered frame independently.
@@ -47,7 +45,7 @@ Check every injected shift of at least four noise units on seeded histories. Tar
 
 ### 0.2-S3 · Project envelope and persistent undo
 
-The current `.nlightproject` is a flat JSON file. Keep its extension and embedded inputs. On first upgraded save, explain the change once and retain the original. Propose `version` 2 with an inline `suite` block and a project-specific companion directory for history and derived files. Define copy, rename and recovery behaviour before enabling migration. Keep export files independent of this directory.
+The current `.nlightproject` is a flat JSON file. Keep its extension and embedded inputs. On first upgraded save, explain the change once and retain the original. Reserve the next available version after 2 with an inline `suite` block and a project-specific companion directory for history and derived files. Define copy, rename and recovery behaviour before enabling migration. Keep export files independent of this directory.
 
 Specify `STUDIO_PROJECT.md` with `studio.project` schema 1, project UUID, tool, tool format version, creating version and references by kind, role, relative path and SHA-256 of the file or folder manifest. Use CryptoKit for hashes. Identify stale references and offer explicit relinking.
 
@@ -57,6 +55,6 @@ Run 1,000 sequences of 50 edits covering at least five real operation kinds. Req
 
 ## Migration and release evidence
 
-Write format specifications before changing writers. Generate small golden fixtures with the existing project and asset writers. Load them in new readers, check equivalent results with optional sections absent and reject malformed lengths and unsupported versions. `Project.read` in [Types.swift](../Sources/Kit/Types.swift) currently requires `version == 1`. Document the old reader’s rejection of a v2 project in a migration test. Provide and reopen a v1-compatible copy for representable content. Warn before omitting unsupported features.
+Write format specifications before changing writers. Generate small golden fixtures with the existing project and asset writers. Load them in new readers, check equivalent results with optional sections absent and reject malformed lengths and unsupported versions. `Project.read` in [Types.swift](../Sources/Kit/Types.swift) uses v1 through eight layers and v2 above eight. Document the old reader’s rejection of a v2 project in a migration test. Provide and reopen a v1-compatible copy for representable content. Warn before omitting unsupported features.
 
 Run the [release checks](Release.md), app and CLI fixtures, portable runtime tests and applicable hardware gates. Publish measured comparisons including failed targets, skipped gates and exact blockers. Keep the simpler reference as default when an approximation loses. List the pinned suite revision and observed feature status alongside the benchmark results. For comparisons needing an empirical limit, measure first and then allow 20% deterioration in the relevant direction. Keep hardware observations specific to the machine tested.

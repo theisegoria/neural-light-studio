@@ -54,7 +54,11 @@ struct Controls: View {
                         }
                     }
                     Text("Adjust intensities without rebaking.").font(.caption).italic().foregroundStyle(.secondary)
-                    if workspace == "Compare" { row("exposure") }
+                    if workspace == "Compare" {
+                        row("exposure")
+                        Divider()
+                        CurveControls(document: document)
+                    }
                     Divider()
                 }
                 heading("Grid")

@@ -156,7 +156,7 @@ copy_payload() {
 }
 for item in LICENSE NOTICE THIRD_PARTY_NOTICES.md README.md; do copy_payload "$root/$item"; done
 shopt -s nullglob
-for item in "$root"/Examples/*."$ext" "$root"/Examples/*.{json,jsonl} \
+for item in "$root"/Examples/*."$ext" "$root"/Examples/*.{json,jsonl,nlightcurves} \
     "$root"/Runtime/*.{h,hpp,c,cpp,m,mm,metal,swift,md,modulemap} "$root"/Tests/Runtime/*.{c,cpp,m,mm,swift} \
     "$root"/docs/*.{md,json} "$root"/CONTRIBUTING.md "$root"/Resources/IconArtwork/Previews/Default-128.png; do
     if [[ -f "$item" ]]; then copy_payload "$item"; fi

@@ -12,7 +12,7 @@ private final class Cache: @unchecked Sendable {
             key["exposure"] = 0
             key["warm"] = 1
             key["cool"] = 1
-            for i in 0..<8 { key.values.removeValue(forKey: "lamp"+String(i)) }
+            for i in 0..<32 { key.values.removeValue(forKey: "lamp"+String(i)) }
             if !retrain, let index = recent.firstIndex(where: { $0.0 == key }) {
                 let hit = recent.remove(at: index)
                 recent.append(hit)
@@ -38,11 +38,14 @@ struct Bake: Sendable {
     let probes: ProbeGrid
     let visible: ProbeGrid
 
-    init(_ p: Project, progress: @escaping @Sendable (Int,Float) -> Void = { _,_ in }) throws {
+    init(_ p: Project, fixedRows: [Float]? = nil, progress: @escaping @Sendable (Int,Float) -> Void = { _,_ in }) throws {
         let s = try BakeScene(p)
         let patches = try s.patches()
         let layers = Int(p["layers"])
-        let rows = try Sampler.run(s, patches, rays: Int(p["rays"]), layers: layers)
+        let rows = try fixedRows ?? Sampler.run(s, patches, rays: Int(p["rays"]), layers: layers)
+        guard (1...32).contains(layers), rows.count == patches.count * (6+3*layers) else {
+            throw StudioError("Irradiance data does not match this layer count.")
+        }
         var training: [Float] = []
         var validation: Set<Int> = []
         let step = 6 + layers*3
@@ -99,7 +102,7 @@ public enum Engine {
     public static let controls = [
         Control("height","Occluder height · m",0.3...1.85,1.2,0.05),
         Control("rays","Rays per sample",8...256,32,8),
-        Control("layers","Light layers",1...8,2,1),
+        Control("layers","Light layers",1...32,2,1),
         Control("level","Grid exponent",2...4,3,1),
         Control("epochs","Training epochs",1...50,6,1),
         Control("warm","Warm lights",0...3,1,0.05),
@@ -118,6 +121,8 @@ public enum Engine {
       train <project> --out <file.nlight>
       compare <project>
       profile-decoder <project>
+      layer-study <project>
+      curves <project> <file.nlightcurves> --time <seconds> --out <new-project>
       inspect <file.nlight>
       decode <file.nlight> x y z nx ny nz
     """
@@ -163,6 +168,19 @@ public enum Engine {
         }
         let data = try Data(contentsOf: URL(fileURLWithPath: args[1]))
         switch args[0] {
+        case "curves" where args.count == 7 && args[3] == "--time" && args[5] == "--out":
+            guard let t = Float(args[4]) else { throw StudioError(help) }
+            let curves = try Data(contentsOf: URL(fileURLWithPath: args[2]))
+            let result = try applyCurves(curves, to: Project.read(data), at: t)
+            let url = URL(fileURLWithPath: args[6])
+            guard url.pathExtension == Studio.projectExtension else { throw StudioError(help) }
+            try result.encoded().write(to: url, options: .withoutOverwriting)
+            return args[6]
+        case "layer-study" where args.count == 2:
+            let result = try LayerStudy.run(Project.read(data))
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            return String(decoding: try encoder.encode(result), as: UTF8.self)
         case "import" where args.count == 4 && args[2] == "--out":
             var p = Project()
             p.inputName = URL(fileURLWithPath: args[1]).lastPathComponent
@@ -208,7 +226,7 @@ public enum Engine {
             """
         case "inspect":
             let field = try Field(data)
-            return "NLGT v1 · \(field.layers) layers · \(data.count) bytes"
+            return "NLGT v\(field.layers > 8 ? 2 : 1) · \(field.layers) layers · \(data.count) bytes"
         case "decode" where args.count == 8:
             let numbers = args.dropFirst(2).compactMap(Float.init)
             guard numbers.count == 6, numbers.allSatisfy(\.isFinite) else { throw StudioError(help) }

@@ -19,6 +19,8 @@ void backward(const float *w, float *gw, int a, int b, const float *x,
 }
 extern "C" int nl_train(const float *rows, int count, int side, int layers,
                          int passes, uint32_t seed, unsigned char *result, NLEpoch progress, void *context) {
+    if (!rows || !result || count<1 || layers<1 || layers>32 || passes<1 ||
+        side<4 || side>128 || (side & (side-1))) return 0;
     const int cells=(int)nl_grid_bytes(side), nw=nl_weights(layers), total=nw+cells, outputs=layers*3;
     std::vector<float> params(total), grad(total), mean(total), var(total);
     float *g=params.data(), *w=g+cells, *dw=grad.data()+cells;
@@ -34,7 +36,7 @@ extern "C" int nl_train(const float *rows, int count, int side, int layers,
         std::shuffle(order.begin(),order.end(),rng);
         for(int sample=0;sample<count;++sample) {
             const float *row=rows+order[sample]*(6+outputs);
-            float x[39]={}, a[32], b[32], y[24], da[32]={}, db[32]={}, dx[39]={}, dy[24];
+            float x[39]={}, a[32], b[32], y[96], da[32]={}, db[32]={}, dx[39]={}, dy[96];
             unsigned ids[24],offset=0; float blend[24];
             for(int l=0;l<3;++l) {
                 int r=side>>l;

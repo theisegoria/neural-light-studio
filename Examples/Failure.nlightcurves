@@ -1,0 +1,21 @@
+{
+  "format": "neurallight.curves",
+  "layers": {
+    "lamp0": {
+      "depth": 0.95,
+      "duration": 2,
+      "gain": 1.5,
+      "kind": "fail",
+      "rate": 12,
+      "seed": 42,
+      "start": 0
+    },
+    "lamp1": {
+      "duration": 2,
+      "gain": 1.25,
+      "kind": "restore",
+      "start": 2
+    }
+  },
+  "schemaVersion": 1
+}

@@ -46,7 +46,7 @@ enum Sampler {
         Face f=queries[gid];
         float3 n=normalize(cross(f.b-f.a,f.c-f.a)), p=(f.a+f.b+f.c)/3.f;
         float3 u=normalize(cross(n,abs(n.y)<.9f ? float3(0,1,0):float3(1,0,0))), v=cross(n,u);
-        float3 accum[8]={};
+        float3 accum[32]={};
         uint samples=params.x, layers=params.y;
         const float pi=3.14159265f;
         for(uint i=0;i<samples;i++) {
@@ -77,7 +77,7 @@ enum Sampler {
 
     static func run(_ scene: BakeScene, _ queries: [Triangle], rays: Int, layers: Int,
                     batchLimit: Int = 4096) throws -> [Float] {
-        guard !queries.isEmpty, (1...256).contains(rays), (1...8).contains(layers), batchLimit > 0 else {
+        guard !queries.isEmpty, (1...256).contains(rays), (1...32).contains(layers), batchLimit > 0 else {
             throw StudioError("Invalid sample count, ray budget or number of lights.")
         }
         try Task.checkCancellation()

@@ -17,6 +17,37 @@ typedef struct {
 } NLHeader;
 typedef char NLHeaderHas64Bytes[sizeof(NLHeader) == 64 ? 1 : -1];
 
+/* Shared by the authoring kit and the host. The key count is a count of pairs.
+   Callers validate increasing key times and gains in [0, 3] when loading a file. */
+static inline float nl_gain(uint32_t kind, float time, float gain, float rate, float depth,
+                            float duration, uint32_t seed, const float *keys, uint32_t count) {
+    if (!isfinite(time) || !isfinite(gain) || time < 0 || gain < 0 || gain > 3) return 0;
+    if (kind == 0) return gain;
+    if (kind == 4) {
+        if (!keys || !count || count > 1048576) return 0;
+        if (time <= keys[0]) return keys[1];
+        if (time >= keys[2*count-2]) return keys[2*count-1];
+        uint32_t lo=0, hi=count-1;
+        while (hi-lo > 1) {
+            uint32_t mid=(hi+lo)/2;
+            if (keys[2*mid] <= time) lo=mid;
+            else hi=mid;
+        }
+        float span=keys[2*hi]-keys[2*lo];
+        if (!(span > 0)) return 0;
+        float t=(time-keys[2*lo])/span;
+        return keys[2*lo+1]+t*(keys[2*hi+1]-keys[2*lo+1]);
+    }
+    if ((kind == 2 || kind == 3) && (!isfinite(duration) || duration <= 0)) return 0;
+    if (kind == 3) return gain*fminf(1,time/duration);
+    if (kind == 2 && time >= duration) return 0;
+    if ((kind != 1 && kind != 2) || !(rate > 0) || !isfinite(rate) ||
+        !(depth >= 0 && depth <= 1)) return 0;
+    uint32_t x=seed+(uint32_t)fmod((double)time*rate,4294967296.0)+0x9e3779b9u;
+    x^=x>>16; x*=0x7feb352du; x^=x>>15; x*=0x846ca68bu; x^=x>>16;
+    return gain*(1-depth*((float)(x>>8)/16777216.f));
+}
+
 static inline size_t nl_grid_bytes(unsigned r) {
     size_t total=0;
     for(int l=0;l<3;l++,r>>=1) total+=8*(r+1)*(r+1)*(r+1);
@@ -27,8 +58,8 @@ static inline int nl_validate(const void *data, size_t size) {
     NLHeader h;
     if(!data || size<64 || ((uintptr_t)data & 3)) return 0;
     memcpy(&h,data,64);
-    if(h.magic!=0x54474c4eu || h.version!=1 || h.side<4 || h.side>128 || (h.side&(h.side-1)) ||
-       !h.layers || h.layers>8 || !(h.extent>0) || !isfinite(h.extent)) return 0;
+    if(h.magic!=0x54474c4eu || h.version!=(h.layers<=8?1u:2u) || h.side<4 || h.side>128 || (h.side&(h.side-1)) ||
+       !h.layers || h.layers>32 || !(h.extent>0) || !isfinite(h.extent)) return 0;
     for(int i=0;i<3;i++) if(!isfinite(h.origin[i])) return 0;
     return h.grid_bytes==nl_grid_bytes(h.side) && h.weight_count==nl_weights(h.layers) &&
            size==64+h.grid_bytes+4*h.weight_count;
@@ -64,7 +95,7 @@ static inline void nl_dense(const float *w,int a,int b,const float *x,float *y,i
 static inline void nl_decode(const void *data,const float *position,const float *normal,const float *gains,float *rgb) {
     NLHeader h; memcpy(&h,data,64);
     const unsigned char *g=(const unsigned char*)data+64;
-    float p[3],x[39]={0},a[32],b[32],out[24];
+    float p[3],x[39]={0},a[32],b[32],out[96];
     for(int i=0;i<3;i++) p[i]=(position[i]-h.origin[i])/h.extent;
     for(unsigned l=0;l<3;l++) {
         unsigned r=h.side>>l, id[8]; float wt[8];
@@ -77,7 +108,17 @@ static inline void nl_decode(const void *data,const float *position,const float 
     nl_dense(w,39,32,x,a,1);nl_dense(w+1280,32,32,a,b,1);nl_dense(w+2336,32,h.layers*3,b,out,0);
     for(int c=0;c<3;c++) {
         rgb[c]=0;
-        for(unsigned k=0;k<h.layers;k++) rgb[c]+=(gains?gains[k]:1)*fmaxf(0,expm1f(out[3*k+c]));
+        for(unsigned k=0;k<h.layers;k++) {
+            /* Round each channel before accumulation, as in an isolated layer decode.
+               Fusing this product with the sum changes the last bit of the mix. */
+#if defined(__clang__)
+            #pragma clang fp contract(off)
+            const float layer = (gains ? gains[k] : 1) * fmaxf(0, expm1f(out[3*k+c]));
+#else
+            volatile float layer = (gains ? gains[k] : 1) * fmaxf(0, expm1f(out[3*k+c]));
+#endif
+            rgb[c] += layer;
+        }
     }
 }
 #ifdef __cplusplus

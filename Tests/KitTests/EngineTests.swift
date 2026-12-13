@@ -10,7 +10,7 @@ import Metal
     let reference = try Sampler.run(scene, samples, rays: 8, layers: 8, batchLimit: 4096)
     let tiled = try Sampler.run(scene, samples, rays: 8, layers: 8, batchLimit: 37)
     #expect(tiled == reference)
-    #expect(throws: StudioError.self) { try Sampler.run(scene, samples, rays: 8, layers: 9) }
+    #expect(throws: StudioError.self) { try Sampler.run(scene, samples, rays: 8, layers: 33) }
 }
 
 @Test func invalidGeometry() {

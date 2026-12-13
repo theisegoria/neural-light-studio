@@ -26,7 +26,7 @@ struct Field: Sendable {
         guard samples > 0, rows.count == samples*width else { throw StudioError("No samples for training.") }
         var header = NLHeader()
         header.magic = 0x54474c4e
-        header.version = 1
+        header.version = layers > 8 ? 2 : 1
         header.side = UInt32(side)
         header.layers = UInt32(layers)
         header.origin = (scene.origin.x, scene.origin.y, scene.origin.z)
