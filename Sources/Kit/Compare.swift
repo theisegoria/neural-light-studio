@@ -24,12 +24,14 @@ extension Engine {
     }
 
     public static func exportDecoders(to folder: URL) throws {
-        let command = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
+        let command = (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])).resolvingSymlinksInPath()
         let folders = [Bundle.main.resourceURL?.appendingPathComponent("Runtime"),
                        command.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/Runtime"),
+                       command.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Runtime"),
                        URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("Runtime")]
         guard let source = folders.compactMap({$0}).first(where: {
-            FileManager.default.fileExists(atPath: $0.appendingPathComponent("nlight_decoder.h").path)
+            FileManager.default.fileExists(atPath: $0.appendingPathComponent("nlight_decoder.h").path) &&
+            FileManager.default.fileExists(atPath: $0.appendingPathComponent("nlight_decode.metal").path)
         }) else { throw StudioError("Run this command from the source checkout or use the app's Export workspace.") }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         for file in ["nlight_decoder.h","nlight_decode.metal"] {
