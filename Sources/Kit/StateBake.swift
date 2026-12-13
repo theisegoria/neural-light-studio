@@ -38,6 +38,8 @@ public struct GeometryBake: Sendable {
     let exposure: Float
     public var bytes: Data { field.file }
     public let correctionBytes: Data?
+    /// Sidecar bytes when the project has custom layer names or explicit lights.
+    public let layerNameBytes: Data?
     public var endpointNames: [String] { field.names }
     public var groups: [LightStateGroup] { geometry.groups }
     public var patchSizes: [Int] { report.endpoints.map(\.patchBytes) }
@@ -54,6 +56,7 @@ public struct GeometryBake: Sendable {
             throw StudioError("Check the grid size, lamp count, ray budget and training passes.")
         }
         let geometry = try StateGeometry(project)
+        layerNameBytes = project.layerNames != nil || project.lights != nil ? try LightNames(project).encoded() : nil
         let side = 1<<power, width = 6+3*layers
         let gains = Engine.gains(project), faces = geometry.queries
         let train = faces.indices.filter { $0%7 != 3 }, held = faces.indices.filter { $0%7 == 3 }
@@ -277,6 +280,7 @@ public struct GeometryBake: Sendable {
         encoder.outputFormatting = [.sortedKeys,.prettyPrinted,.withoutEscapingSlashes]
         try bytes.write(to:temp.appendingPathComponent("States.nlight"))
         try correctionBytes?.write(to:temp.appendingPathComponent("States.nlrc"))
+        try layerNameBytes?.write(to:temp.appendingPathComponent("States."+LightNames.fileExtension))
         try encoder.encode(report).write(to:temp.appendingPathComponent("Report.json"))
         try Engine.exportDecoders(to:temp)
         try Task.checkCancellation()

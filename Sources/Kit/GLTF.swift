@@ -12,20 +12,23 @@ struct GLTF: Decodable {
         let matrix, translation, rotation, scale: [Float]?
         let skin: Int?
         func transform() throws -> simd_float4x4 {
-            if let matrix {
-                guard matrix.count == 16 else { throw StudioError("Invalid glTF matrix.") }
-                func col(_ i: Int) -> SIMD4<Float> { SIMD4(matrix[i],matrix[i+1],matrix[i+2],matrix[i+3]) }
-                return simd_float4x4(columns: (col(0),col(4),col(8),col(12)))
-            }
-            let t = translation ?? [0,0,0], r = rotation ?? [0,0,0,1], s = scale ?? [1,1,1]
-            guard t.count == 3, r.count == 4, s.count == 3 else { throw StudioError("Invalid glTF node transform.") }
-            var m = simd_float4x4(simd_quatf(ix: r[0], iy: r[1], iz: r[2], r: r[3]))
-            m.columns.0 *= s[0]
-            m.columns.1 *= s[1]
-            m.columns.2 *= s[2]
-            m.columns.3 = SIMD4(t[0], t[1], t[2], 1)
-            return m
+            try GLTF.transform(matrix:matrix,translation:translation,rotation:rotation,scale:scale)
         }
+    }
+    static func transform(matrix: [Float]?, translation: [Float]?, rotation: [Float]?, scale: [Float]?) throws -> simd_float4x4 {
+        if let matrix {
+            guard matrix.count == 16 else { throw StudioError("Invalid glTF matrix.") }
+            func col(_ i: Int) -> SIMD4<Float> { SIMD4(matrix[i],matrix[i+1],matrix[i+2],matrix[i+3]) }
+            return simd_float4x4(columns: (col(0),col(4),col(8),col(12)))
+        }
+        let t = translation ?? [0,0,0], r = rotation ?? [0,0,0,1], s = scale ?? [1,1,1]
+        guard t.count == 3, r.count == 4, s.count == 3 else { throw StudioError("Invalid glTF node transform.") }
+        var m = simd_float4x4(simd_quatf(ix: r[0], iy: r[1], iz: r[2], r: r[3]))
+        m.columns.0 *= s[0]
+        m.columns.1 *= s[1]
+        m.columns.2 *= s[2]
+        m.columns.3 = SIMD4(t[0], t[1], t[2], 1)
+        return m
     }
     struct Primitive: Decodable {
         let attributes: [String:Int]

@@ -17,9 +17,9 @@ The runtime file is little endian. Inputs are positions in metres and unit norma
 
 For side R the grid sides are R, R/2 and R/4, each with (side + 1)³ vertices in X-fastest order. Expand each channel with byte / 127.5 − 1. The decoder has 39 inputs and two 32-unit hidden layers. Its output width is 3 times the light count. Weights are row-major Float32 with the bias last in each row. There are exactly 2,336 + 99 × layers floats. There is no padding at the end.
 
-Version 2 widens only the output projection and layer count range. The layer identifiers come from the stored order, `lamp0` through `lamp31`. They are not additional strings in the field. The companion curve file is separate. Only v3 adds the optional patch directory. Older readers reject version 2. A bake with eight or fewer layers continues to produce version 1.
+Version 2 widens only the output projection and layer count range. The layer identifiers come from the stored order, `lamp0` through `lamp31`. They are not additional strings in the field. Display names travel in an optional [`.nlightnames` sidecar](Lights.md#names-beside-an-exported-field). The companion curve file is separate. Only v3 adds the optional patch directory. Older readers reject version 2. A bake with eight or fewer layers continues to produce version 1.
 
-The editor uses the same version selection in its JSON project. When reducing the layer count, the editor discards gains beyond the new count. Saving a copy with eight or fewer layers restores v1 readability but changes the emitter layout. Keep a separate copy of the original for the higher layer count.
+The editor uses the same version selection in its JSON project. A project with [explicit lights](Lights.md) uses project version 4 whatever its layer count or geometry states. The field it exports keeps the NLGT version above. When reducing the layer count, the editor discards gains beyond the new count. Saving a copy with eight or fewer layers restores v1 readability but changes the emitter layout. Keep a separate copy of the original for the higher layer count.
 
 ## Curve ABI
 

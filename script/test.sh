@@ -16,6 +16,14 @@ cp Runtime/nlight_decoder.h Runtime/nlight_decode.metal "$work/Volume/Runtime/"
 cmp Runtime/nlight_decoder.h "$work/Decoders/nlight_decoder.h"
 cmp Runtime/nlight_decode.metal "$work/Decoders/nlight_decode.metal"
 "$cli" inspect "$example"
+# Explicit lights, a layer split and the names sidecar. The field itself stays NLGT v1.
+"$cli" lights "$example" --from Examples/Lights.gltf --out "$work/Rig.nlightproject" --layers 2 | grep -q 'Stage (spot)'
+"$cli" layer-split "$work/Rig.nlightproject" lamp0 --lights 1 --out "$work/Split.nlightproject" > /dev/null
+"$cli" names "$work/Split.nlightproject" --out "$work/Split.nlightnames"
+"$cli" inspect "$work/Split.nlightnames" | grep -q 'Layer names v1 · 3 layers'
+"$cli" export "$work/Split.nlightproject" --out "$work/Lit.nlight"
+cmp "$work/Split.nlightnames" "$work/Lit.nlightnames"
+"$cli" inspect "$work/Lit.nlight" | grep -q 'NLGT v1 · 3 layers'
 ./script/test_history.sh "$cli"
 "$cli" preview "$example"
 "$cli" export "$example" --out "$work/Baked.nlight"

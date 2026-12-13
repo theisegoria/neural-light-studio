@@ -32,6 +32,9 @@ struct LayerStudy: Codable {
     }
 
     static func run(_ project: Project) throws -> Self {
+        guard project.lights == nil else {
+            throw StudioError("The layer study merges the built-in ring of 32 lamps. Remove the explicit lights first.")
+        }
         var study = project
         study["layers"] = 32
         let scene = try BakeScene(study)

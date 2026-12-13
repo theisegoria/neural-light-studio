@@ -73,8 +73,8 @@ struct DoorStudy: Codable, Sendable {
     }
 
     static func run(_ project: Project) throws -> Self {
-        guard project.input == nil else {
-            throw StudioError("Door study uses the built-in room. Choose the sample project.")
+        guard project.input == nil, project.lights == nil else {
+            throw StudioError("Door study uses the built-in room and lamps. Choose the sample project.")
         }
         let room = try room(), queries = try room.patches()
         let held = queries.indices.filter { $0 % 7 == 3 }

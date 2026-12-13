@@ -13,6 +13,7 @@ private final class Cache: @unchecked Sendable {
             key["warm"] = 1
             key["cool"] = 1
             for i in 0..<32 { key.values.removeValue(forKey: "lamp"+String(i)) }
+            key.layerNames = nil // Display names never reach the sampler or trainer.
             if !retrain, let index = recent.firstIndex(where: { $0.0 == key }) {
                 let hit = recent.remove(at: index)
                 recent.append(hit)
@@ -132,7 +133,11 @@ public enum Engine {
       profile-decoder <project>
       layer-study <project>
       curves <project> <file.nlightcurves> --time <seconds> --out <new-project>
-      inspect <file.nlight>
+      lights <project> [--from <scene.gltf> --out <new-project> [--layers <1...32>] | --clear --out <new-project>]
+      layer-name <project> <lampN> <name> --out <new-project>
+      layer-split <project> <lampN> --lights <i,j,...> --out <new-project> [--name <name>]
+      names <project> --out <file.nlightnames>
+      inspect <file.nlight | file.nlightnames>
       decode <file.nlight> x y z nx ny nz
     """
     fileprivate static let cache = Cache()
@@ -176,15 +181,23 @@ public enum Engine {
     public static func export(_ project: Project, to url: URL) throws {
         if project.stateGroups != nil {
             try GeometryBake(project,study:false).bytes.write(to:url,options:.atomic)
-            return
+        } else {
+            try cache.get(project).field.bytes.write(to: url, options: .atomic)
         }
-        try cache.get(project).field.bytes.write(to: url, options: .atomic)
+        try LightNames.writeSidecar(for:project,beside:url)
     }
 
     public static func run(_ args: [String]) throws -> String {
         guard args.count >= 2 else { throw StudioError(help) }
         if ["state-nodes","states","state-bake","state-decode"].contains(args[0]) {
             return try StateCommand.run(args)
+        }
+        if LightCommand.names.contains(args[0]) { return try LightCommand.run(args) }
+        if args[0] == "inspect", args.count == 2, args[1].hasSuffix("."+LightNames.fileExtension) {
+            let names = try LightNames(Data(contentsOf: URL(fileURLWithPath: args[1])))
+            return "Layer names v1 · \(names.layers.count) layers\n" + names.layers.enumerated().map {
+                Project.layerID($0.offset)+"\t"+$0.element.name+($0.element.lights.map { "\t"+$0.joined(separator:", ") } ?? "")
+            }.joined(separator:"\n")
         }
         if args[0] == "export-decoder", args.count == 3, args[1] == "--out" {
             try exportDecoders(to: URL(fileURLWithPath: args[2]))

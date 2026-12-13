@@ -45,7 +45,9 @@ enum CPUReference {
         }
         let ids = order.map(UInt32.init)
         var rows = [Float](repeating: 0, count: order.count * (6+3*layers))
-        let status = nl_trace_reference(geometry,faceCount,input,ids,rowCount,Int32(rays),Int32(layers),&rows) {
+        let rig = try scene.lights.map { try RigLight.packed($0,layers:layers) }
+        let status = nl_trace_reference_lights(geometry,faceCount,input,ids,rowCount,Int32(rays),Int32(layers),
+                                               rig,Int32((rig?.count ?? 0)/7),&rows) {
             Task.isCancelled ? 1 : 0
         }
         try Task.checkCancellation()

@@ -22,6 +22,13 @@ int nl_visibility_stencil(const float *faces, int face_count, const float *queri
 int nl_trace_reference(const float *faces, int face_count, const float *queries,
                        const uint32_t *ids, int query_count, int rays, int layers,
                        float *rows, NLCancelled cancelled);
+/* The same tracer with an explicit rig. Each light has seven floats: XYZ in
+   bake-cube units, linear RGB and a layer index below `layers`. Lights that
+   share a layer are summed. A null `lights` selects the built-in ring. */
+int nl_trace_reference_lights(const float *faces, int face_count, const float *queries,
+                              const uint32_t *ids, int query_count, int rays, int layers,
+                              const float *lights, int light_count,
+                              float *rows, NLCancelled cancelled);
 #ifdef __cplusplus
 }
 #endif

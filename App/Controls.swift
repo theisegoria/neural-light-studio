@@ -53,6 +53,9 @@ struct Controls: View {
                         Text("Scene shows the base pose. Open Geometry states to blend or export variants.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                     }
+                    Divider()
+                    LightRigControls(document:document)
+                    Divider()
                 }
                 if workspace == "Door" {
                     heading("Door")
@@ -70,14 +73,15 @@ struct Controls: View {
                 }
                 if workspace != "Sample" && workspace != "Export" {
                     heading("Light layers")
-                    if workspace != "Compare" { row("layers") }
-                    ForEach(0..<Int(project["layers"]),id:\.self) { index in
-                        let key = "lamp"+String(index)
-                        let warm = index.isMultiple(of:2)
-                        HStack {
-                            Circle().fill(warm ? Theme.accent : Color.cyan).frame(width:9,height:9)
-                            ParameterRow(control:Control(key,"Lamp \(index+1)",0...3,project[warm ? "warm":"cool"],0.05),document:document)
+                    if workspace != "Compare" {
+                        if project.lights == nil { row("layers") }
+                        else {
+                            Text("Explicit lights set the layer count. Split a layer in Scene.")
+                                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                         }
+                    }
+                    ForEach(0..<Int(project["layers"]),id:\.self) { index in
+                        LayerRow(document:document,index:index)
                     }
                     if workspace != "Door" { Text("Adjust intensities without rebaking.").font(.caption).italic().foregroundStyle(.secondary) }
                     if workspace == "Compare" {
@@ -114,9 +118,7 @@ struct Controls: View {
                 }
                 Divider()
                 Button("Reset Controls") {
-                    var updated = project
-                    updated.values = Project().values
-                    document.change(updated,undo:undo,name:"Reset Controls")
+                    document.change(project.resettingControls(),undo:undo,name:"Reset Controls")
                 }
                 if project.input != nil {
                     Button("Use Sample") { document.change(Project(),undo:undo,name:"Use Sample") }
@@ -126,9 +128,11 @@ struct Controls: View {
     }
 }
 
-private struct ParameterRow: View {
+struct ParameterRow: View {
     let control: Control
     let document: StudioDocument
+    /// Author-supplied titles are shown as typed, without localization or Markdown.
+    var verbatim = false
     @Environment(\.undoManager) private var undo
     @State private var draft: Double?
     private var value: Double { draft ?? document.project.values[control.key] ?? control.initial }
@@ -143,7 +147,8 @@ private struct ParameterRow: View {
         } else {
             VStack(spacing: 5) {
                 HStack {
-                    Text(LocalizedStringKey(control.title)).font(.callout)
+                    (verbatim ? Text(verbatim:control.title) : Text(LocalizedStringKey(control.title)))
+                        .font(.callout).lineLimit(1).truncationMode(.middle)
                     Spacer()
                     Text(value, format: .number.precision(.fractionLength(0...3))).monospacedDigit().foregroundStyle(.secondary)
                 }

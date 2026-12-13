@@ -24,7 +24,7 @@ In Compare, choose **Show leak set** to mark held-out receivers with blocked int
 
 ## Independent lighting layers
 
-The [curve example](docs/Curves.md) previews a failing light and a gradual restoration. Use **Compare → Load Curves** and choose [Failure.nlightcurves](Examples/Failure.nlightcurves). The app and command line can bake up to 32 independently weighted layers. Projects and exports with more than eight layers require the [v2 reader](docs/NLIGHT_FORMAT.md).
+The [curve example](docs/Curves.md) previews a failing light and a gradual restoration. Use **Compare → Load Curves** and choose [Failure.nlightcurves](Examples/Failure.nlightcurves). The app and command line can bake up to 32 independently weighted layers. Projects and exports with more than eight layers require the [v2 reader](docs/NLIGHT_FORMAT.md). To bake your own rig, [import point lights](docs/Lights.md) from glTF, name the layers and split a layer that holds several lights.
 
 ## Doors and shutters
 

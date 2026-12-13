@@ -33,7 +33,13 @@ public struct Project: Codable, Sendable, Equatable {
     public var input: Data?
     public var inputName: String?
     public var stateGroups: [LightStateGroup]? { didSet { version = requiredVersion } }
-    private var requiredVersion: Int { stateGroups != nil ? 3 : (values["layers"] ?? 2) > 8 ? 2 : 1 }
+    /// Explicit point lights. Nil keeps the built-in ring with one lamp per layer.
+    public var lights: [SceneLight]? { didSet { version = requiredVersion } }
+    /// Optional display names keyed by layer ID (`lamp0`…). Older readers ignore them.
+    public var layerNames: [String: String]?
+    private var requiredVersion: Int {
+        lights != nil ? 4 : stateGroups != nil ? 3 : (values["layers"] ?? 2) > 8 ? 2 : 1
+    }
     public init() {
         format = Studio.identifier
         version = 1
@@ -45,7 +51,11 @@ public struct Project: Codable, Sendable, Equatable {
         get { values[key] ?? Engine.controls.first(where: { $0.key == key })?.initial ?? 0 }
         set {
             if key == "layers", (1...32).contains(newValue), newValue.rounded() == newValue {
-                for i in Int(newValue)..<32 { values.removeValue(forKey: "lamp"+String(i)) }
+                for i in Int(newValue)..<32 {
+                    values.removeValue(forKey: "lamp"+String(i))
+                    layerNames?.removeValue(forKey: "lamp"+String(i))
+                }
+                if layerNames?.isEmpty == true { layerNames = nil }
             }
             values[key] = newValue
         }
@@ -61,6 +71,7 @@ public struct Project: Codable, Sendable, Equatable {
         for control in Engine.controls where !control.range.contains(project[control.key]) {
             throw StudioError("Out of range: \(control.title)")
         }
+        try SceneLight.validate(project)
         if let groups = project.stateGroups {
             try LightStateGroup.validate(groups,project:project,scene:BakeScene(project))
         }
@@ -68,6 +79,7 @@ public struct Project: Codable, Sendable, Equatable {
     }
 
     public func encoded() throws -> Data {
+        try SceneLight.validate(self)
         if let groups = stateGroups { try LightStateGroup.validate(groups,project:self,scene:BakeScene(self)) }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes]

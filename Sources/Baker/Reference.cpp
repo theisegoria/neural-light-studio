@@ -183,18 +183,39 @@ extern "C" int nl_visibility_stencil(const float *faces, int count, const float 
 extern "C" int nl_trace_reference(const float *faces, int count, const float *queries,
                                    const uint32_t *ids, int queryCount, int rays, int layers,
                                    float *rows, NLCancelled cancelled) {
+    return nl_trace_reference_lights(faces,count,queries,ids,queryCount,rays,layers,nullptr,0,rows,cancelled);
+}
+
+extern "C" int nl_trace_reference_lights(const float *faces, int count, const float *queries,
+                                          const uint32_t *ids, int queryCount, int rays, int layers,
+                                          const float *rig, int rigCount,
+                                          float *rows, NLCancelled cancelled) {
+    constexpr int maxLights = 256;
     if (!faces || !queries || !ids || !rows || count<1 || queryCount<1 ||
         rays<1 || rays>256 || layers<1 || layers>32) return 0;
+    if (rig ? (rigCount<1 || rigCount>maxLights) : rigCount!=0) return 0;
     try {
         Scene scene;
         const int root=populate(scene,faces,count,cancelled);
         if (root<0) return 0;
         constexpr double tau = 6.283185307179586;
-        Vec lights[32], colors[32];
-        for (int k=0;k<layers;++k) {
+        const int lightCount = rig ? rigCount : layers;
+        std::vector<Vec> lights(lightCount), colors(lightCount);
+        std::vector<int> slot(lightCount);
+        for (int k=0;k<lightCount;++k) {
+            if (rig) {
+                const float *item=rig+7ull*k;
+                for (int a=0;a<7;++a) if (!std::isfinite(item[a])) return 0;
+                if (item[6]<0 || item[6]>=layers || item[6]!=std::floor(item[6])) return 0;
+                lights[k]=read3(item);
+                colors[k]=read3(item+3);
+                slot[k]=int(item[6]);
+                continue;
+            }
             const double theta=tau*k/layers;
             lights[k]={.5+.29*std::cos(theta),.91,.48+.27*std::sin(theta)};
             colors[k]=(k%2) ? Vec{.57,.81,1} : Vec{1,.78,.51};
+            slot[k]=k;
         }
         for (int id=0; id<queryCount; ++id) {
             if (cancelled && cancelled()) return 0;
@@ -215,7 +236,7 @@ extern "C" int nl_trace_reference(const float *faces, int count, const float *qu
                 const Vec q=origin+ray*t;
                 Vec normal=other.normal;
                 if (normal.dot(ray)>0) normal=normal*(-1);
-                for (int k=0; k<layers; ++k) {
+                for (int k=0; k<lightCount; ++k) {
                     Vec light=lights[k]-q;
                     const double d=std::max(.001,std::sqrt(light.dot(light)));
                     light=light*(1./d);
@@ -223,7 +244,7 @@ extern "C" int nl_trace_reference(const float *faces, int count, const float *qu
                     if (cosTheta<=0) continue;
                     double maxT=d-.0002;
                     if (scene.trace(root,q+normal*.0001,light,maxT,true)>=0) continue;
-                    total[k]=total[k]+other.color*colors[k]*(.34*cosTheta/(.08+d*d));
+                    total[slot[k]]=total[slot[k]]+other.color*colors[k]*(.34*cosTheta/(.08+d*d));
                 }
             }
             float *row=rows+size_t(id)*(6+3*layers);

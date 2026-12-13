@@ -118,7 +118,9 @@ public struct DoorBake: Sendable {
 
     public init(_ project: Project, openDegrees: Double = 90) throws {
         guard (0...90).contains(openDegrees) else { throw StudioError("Use a door angle from 0 to 90 degrees.") }
-        guard project.input == nil else { throw StudioError("Door relighting uses the built-in room.") }
+        guard project.input == nil, project.lights == nil else {
+            throw StudioError("Door relighting uses the built-in room and lamps.")
+        }
         guard let level = Int(exactly:project["level"]), (2...4).contains(level),
               let layers = Int(exactly:project["layers"]), (1...32).contains(layers),
               let rays = Int(exactly:project["rays"]), (1...256).contains(rays),

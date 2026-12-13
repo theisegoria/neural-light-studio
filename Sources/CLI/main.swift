@@ -35,7 +35,9 @@ func execute() throws -> String {
         return args[2]
     case "inspect" where args.count == 2 && args[1].hasSuffix("." + Studio.projectExtension):
         let p = try read(args[1])
-        let summary: [String:Any] = ["format":p.format, "version":p.version, "name":p.name, "values":p.values, "inputBytes":p.input?.count ?? 0]
+        var summary: [String:Any] = ["format":p.format, "version":p.version, "name":p.name, "values":p.values, "inputBytes":p.input?.count ?? 0]
+        if let lights = p.lights { summary["lights"] = lights.map(\.name) }
+        if let names = p.layerNames { summary["layerNames"] = names }
         let data = try JSONSerialization.data(withJSONObject: summary, options: [.sortedKeys, .prettyPrinted])
         return String(decoding: data, as: UTF8.self)
     case "preview" where args.count == 2:

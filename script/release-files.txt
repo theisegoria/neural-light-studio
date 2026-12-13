@@ -1,6 +1,7 @@
 CONTRIBUTING.md
 Examples/Failure.nlightcurves
 Examples/History.nlightproject
+Examples/Lights.gltf
 Examples/Sample.nlightproject
 Examples/Shutters.gltf
 Examples/Shutters.json
@@ -22,6 +23,7 @@ docs/CPUReference.md
 docs/Curves.md
 docs/Engine.md
 docs/GeometryStates.md
+docs/Lights.md
 docs/NLIGHT_FORMAT.md
 docs/Release.md
 docs/Roadmap.md

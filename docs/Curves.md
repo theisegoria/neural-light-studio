@@ -22,7 +22,7 @@ mkdir -p build/curves
 
 ## Schema 1
 
-Use UTF-8 JSON. The writer sorts object keys. Each layer ID matches the project control, from `lamp0` for the first lamp to `lamp31` for the thirty-second. A two-layer project accepts only `lamp0` and `lamp1`. Unknown IDs cause the entire operation to fail and the error names the missing layer. Unlisted layers keep their previous gains.
+Use UTF-8 JSON. The writer sorts object keys. Each layer ID matches the project control, from `lamp0` for the first lamp to `lamp31` for the thirty-second. A two-layer project accepts only `lamp0` and `lamp1`. [Custom layer names](Lights.md#name-a-layer) are labels only. Curves always use the IDs. Unknown IDs cause the entire operation to fail and the error names the missing layer. Unlisted layers keep their previous gains.
 
 ```json
 {

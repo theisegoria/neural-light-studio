@@ -18,6 +18,8 @@ struct BakeScene: Sendable {
     var surfaces: [Triangle]
     let origin: V3
     let extent: Float
+    /// Explicit lights in bake-cube units. Nil selects the built-in ring.
+    let lights: [RigLight]?
 
     init(_ project: Project) throws {
         var faces = try project.input.map(GLTF.read) ?? Self.room(Float(project["height"]))
@@ -32,6 +34,7 @@ struct BakeScene: Sendable {
         guard s.isFinite, s>0 else { throw StudioError("Empty scene bounds.") }
         let o = (hi+lo)/2 - V3(repeating: s/2)
         origin = o; extent = s
+        lights = try RigLight.normalized(project,origin:o,extent:s)
         surfaces = try faces.map { try Triangle(($0.a-o)/s,($0.b-o)/s,($0.c-o)/s,$0.color,node:$0.node) }
     }
 

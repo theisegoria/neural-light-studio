@@ -3,7 +3,8 @@ import Metal
 import simd
 
 /// One cosine-weighted path segment followed by next-event estimation.
-/// Each light has its own radiance channel triplet so it can be reweighted after training.
+/// Each layer has its own radiance channel triplet so it can be reweighted after training.
+/// An explicit rig supplies two float4 values per light: position with its layer index, then colour.
 enum Sampler {
     static let source = """
     #include <metal_stdlib>
@@ -41,13 +42,15 @@ enum Sampler {
     }
     kernel void sampleField(device const Node *nodes [[buffer(0)]], device const Face *scene [[buffer(1)]],
         device const Face *queries [[buffer(2)]], device float *output [[buffer(3)]],
-        constant uint4 &params [[buffer(4)]], uint localID [[thread_position_in_grid]]) {
+        constant uint4 &params [[buffer(4)]], device const float4 *rig [[buffer(5)]],
+        uint localID [[thread_position_in_grid]]) {
         uint gid = params.z + localID;
         Face f=queries[gid];
         float3 n=normalize(cross(f.b-f.a,f.c-f.a)), p=(f.a+f.b+f.c)/3.f;
         float3 u=normalize(cross(n,abs(n.y)<.9f ? float3(0,1,0):float3(1,0,0))), v=cross(n,u);
         float3 accum[32]={};
-        uint samples=params.x, layers=params.y;
+        uint samples=params.x, layers=params.y, rigCount=params.w;
+        uint lightCount=rigCount>0 ? rigCount : layers;
         const float pi=3.14159265f;
         for(uint i=0;i<samples;i++) {
             float r2=(i+0.5f)/samples, angle=2*pi*fract(0.61803398875f*i+0.75487766f*(gid%101));
@@ -58,15 +61,24 @@ enum Sampler {
             float3 q=p+0.0001f*n+d*hit.distance;
             float3 normal=normalize(cross(other.b-other.a,other.c-other.a));
             if(dot(normal,d)>0)normal=-normal;
-            for(uint k=0;k<layers;k++) {
-                float a=2*pi*float(k)/layers;
-                float3 lamp=float3(.5f+.29f*cos(a),.91f,.48f+.27f*sin(a));
+            for(uint k=0;k<lightCount;k++) {
+                float3 lamp, tint;
+                uint slot=k;
+                if(rigCount>0) {
+                    float4 head=rig[2*k];
+                    lamp=head.xyz;
+                    slot=min(uint(head.w),layers-1);
+                    tint=rig[2*k+1].xyz;
+                } else {
+                    float a=2*pi*float(k)/layers;
+                    lamp=float3(.5f+.29f*cos(a),.91f,.48f+.27f*sin(a));
+                    tint=(k%2==0)?float3(1,.78,.51):float3(.57,.81,1);
+                }
                 float3 l=lamp-q;
                 float distance=max(.001f,length(l)); l/=distance;
                 float cosine=saturate(dot(normal,l));
                 if(cosine<=0 || trace(q+normal*.0001f,l,distance-.0002f,nodes,scene).face>=0)continue;
-                float3 tint=(k%2==0)?float3(1,.78,.51):float3(.57,.81,1);
-                accum[k]+=tint*other.color*(cosine*.34f/(.08f+distance*distance));
+                accum[slot]+=tint*other.color*(cosine*.34f/(.08f+distance*distance));
             }
         }
         device float *row=output+gid*(6+3*layers);
@@ -115,9 +127,16 @@ enum Sampler {
             return result
         }
         let nodes = try buffer(tree.nodes), faces = try geometry(tree.faces), samples = try geometry(queries)
+        // The kernel always receives a rig buffer. A zero count selects the built-in ring.
+        var rig = [SIMD4<Float>](repeating:.zero,count:2)
+        if let lights = scene.lights {
+            _ = try RigLight.packed(lights,layers:layers)
+            rig = lights.flatMap { [SIMD4($0.position,Float($0.layer)),SIMD4($0.color,0)] }
+        }
+        let rigBuffer = try buffer(rig), rigCount = scene.lights?.count ?? 0
         // Keep individual submissions short even at the highest ray and layer counts.
         // The global row index also seeds the sample direction, independent of tile boundaries.
-        let chunk = min(batchLimit, max(64, 524_288 / (rays * (layers + 1))))
+        let chunk = min(batchLimit, max(64, 524_288 / (rays * (max(layers,rigCount) + 1))))
         for start in stride(from: 0, to: queries.count, by: chunk) {
             try Task.checkCancellation()
             guard let command = queue.makeCommandBuffer(), let compute = command.makeComputeCommandEncoder()
@@ -127,8 +146,9 @@ enum Sampler {
             compute.setBuffer(faces, offset: 0, index: 1)
             compute.setBuffer(samples, offset: 0, index: 2)
             compute.setBuffer(output, offset: 0, index: 3)
-            var params = SIMD4<UInt32>(UInt32(rays), UInt32(layers), UInt32(start), 0)
+            var params = SIMD4<UInt32>(UInt32(rays), UInt32(layers), UInt32(start), UInt32(rigCount))
             compute.setBytes(&params, length: MemoryLayout.size(ofValue: params), index: 4)
+            compute.setBuffer(rigBuffer, offset: 0, index: 5)
             compute.dispatchThreads(MTLSize(width: min(chunk, queries.count-start),height: 1,depth: 1),
                                     threadsPerThreadgroup: MTLSize(width: pipeline.threadExecutionWidth,height: 1,depth: 1))
             compute.endEncoding()
