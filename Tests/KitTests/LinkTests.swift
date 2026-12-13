@@ -129,3 +129,82 @@ private func linkFixture(_ dir: URL) throws -> URL {
         #expect(StudioLink.checksum(data) == ticket.crc32)
     }
 }
+
+/// Structural transport fixture. Terrain Studio separately checks physical
+/// consistency by regenerating the mesh from the ground and authored layers.
+func linkVolumeFixture(_ root: URL) throws -> URL {
+    let folder = root.appendingPathComponent("Sample.terrain")
+    let fm = FileManager.default
+    try fm.createDirectory(at:folder.appendingPathComponent("volume"),withIntermediateDirectories:true)
+    for name in ["rivers.json","lakes.json","soil.u16","sediment.u16","bedrock.u16","wetness.u8",
+                 "protected.u8","filled.u16","flow_direction.u8","flow_accumulation.u32","volume/unused.txt"] {
+        try Data([1]).write(to:folder.appendingPathComponent(name))
+    }
+    var buffer = Data()
+    for n:Float in [0,0,0,1,0,0,0,1,0] {
+        withUnsafeBytes(of:n.bitPattern.littleEndian) { buffer.append(contentsOf:$0) }
+    }
+    let gltf: [String:Any] = [
+        "asset":["version":"2.0"],"scenes":[["nodes":[0]]],"nodes":[["mesh":0]],
+        "buffers":[["byteLength":buffer.count,"uri":"data:application/octet-stream;base64,"+buffer.base64EncodedString()]],
+        "bufferViews":[["buffer":0,"byteLength":buffer.count]],
+        "accessors":[["bufferView":0,"count":3,"componentType":5126,"type":"VEC3"]],
+        "meshes":[["primitives":[["attributes":["POSITION":0]]]]]
+    ]
+    let mesh = try JSONSerialization.data(withJSONObject:gltf)
+    let height = Data(repeating:0,count:65*65*2)
+    try mesh.write(to:folder.appendingPathComponent("scene.gltf"))
+    try height.write(to:folder.appendingPathComponent("height.u16"))
+    let index = #"{"schemaVersion":1,"brickSide":8,"bandCells":3,"unitsPerCell":8192,"cellM":0.5,"bricks":[{"firstSample":0,"index":[0,0,0]}]}"#
+    let fields = [Data(index.utf8),Data(repeating:0,count:1024),Data(repeating:1,count:512)]
+    var members = [[String:Any]]()
+    for (path,data) in zip(StudioLink.VolumeAssets.paths,fields) {
+        try data.write(to:folder.appendingPathComponent(path))
+        members.append(["path":path,"bytes":data.count,"crc32":StudioLink.checksum(data)])
+    }
+    let volume:[String:Any] = [
+        "schemaVersion":1,"brickSide":8,"cellM":0.5,"brickCount":1,"denseBrickCount":1,
+        "vertices":3,"triangles":1,"heightCRC32":StudioLink.checksum(height),"meshBytes":mesh.count,
+        "meshCRC32":StudioLink.checksum(mesh),"members":members
+    ]
+    let header:[String:Any] = [
+        "format":"terrain","version":1,"versionMinor":3,"width":65,"height":65,"byteOrder":"little",
+        "spacingMeters":1,"verticalMetersPerUnit":0.01,"mesh":"scene.gltf","meshStep":0.5,
+        "layout":"row-major-zx","volume":volume
+    ]
+    try JSONSerialization.data(withJSONObject:header).write(to:folder.appendingPathComponent("manifest.json"))
+    return folder
+}
+
+@Test func linkVolumeTransferPinsGroundAndCaveFiles() throws {
+    let root = try linkSandbox()
+    defer { try? FileManager.default.removeItem(at:root) }
+    let folder = try linkVolumeFixture(root)
+    let id = try StudioLink.send(folder,channel:"test",id:"caves",tool:"terrain-studio",root:root)
+    #expect(id.authority == "simulation")
+    let bytes = try Data(contentsOf:root.appendingPathComponent("test/"+id.path))
+    #expect(StudioLink.checksum(bytes) == id.crc32)
+    #expect(bytes.range(of:Data("volume/unused.txt".utf8)) == nil)
+    for name in StudioLink.VolumeAssets.paths + ["scene.gltf","height.u16"] {
+        #expect(bytes.range(of:Data(name.utf8)) != nil)
+        let file = folder.appendingPathComponent(name)
+        let original = try Data(contentsOf:file)
+        var edited = original
+        edited[0] ^= 1
+        try edited.write(to:file)
+        #expect(throws:LinkError.self) { try StudioLink.bundle(folder,scatter:false) }
+        try original.write(to:file)
+    }
+    let manifest = folder.appendingPathComponent("manifest.json")
+    var object = try #require(try JSONSerialization.jsonObject(with:Data(contentsOf:manifest)) as? [String:Any])
+    object["versionMinor"] = 2
+    try JSONSerialization.data(withJSONObject:object).write(to:manifest)
+    #expect(throws:LinkError.self) { try StudioLink.bundle(folder,scatter:false) }
+    object["versionMinor"] = 3
+    try JSONSerialization.data(withJSONObject:object).write(to:manifest)
+    let dir = folder.appendingPathComponent("volume")
+    let original = root.appendingPathComponent("real")
+    try FileManager.default.moveItem(at:dir,to:original)
+    try FileManager.default.createSymbolicLink(at:dir,withDestinationURL:original)
+    #expect(throws:LinkError.self) { try StudioLink.bundle(folder,scatter:false) }
+}

@@ -199,6 +199,102 @@ public enum StudioLink {
         "bedrock.u16","wetness.u8","protected.u8","filled.u16","flow_direction.u8","flow_accumulation.u32"
     ]
 
+    /// Validate the exact files named by Terrain 1.3. Both the sender and
+    /// mesh-based importers operate on these same bytes after validation.
+    struct VolumeAssets {
+        struct Member: Decodable {
+            let path: String
+            let bytes: Int
+            let crc32: UInt32
+        }
+        struct Summary: Decodable {
+            let schemaVersion, brickSide, brickCount, denseBrickCount, vertices, triangles, meshBytes: Int
+            let cellM: Double
+            let meshCRC32, heightCRC32: UInt32
+            let members: [Member]
+        }
+        struct Manifest: Decodable {
+            let format, layout, byteOrder, mesh: String
+            let version, versionMinor, width, height: Int
+            let spacingMeters, verticalMetersPerUnit, meshStep: Double
+            let volume: Summary
+        }
+        struct Index: Decodable {
+            struct Brick: Decodable {
+                let index: SIMD3<Int>
+                let firstSample: Int?
+                let constant: Int16?
+                let material: UInt8?
+            }
+            let schemaVersion, brickSide, unitsPerCell, bandCells: Int
+            let cellM: Double
+            let bricks: [Brick]
+        }
+
+        let summary: Summary
+        let files: [String:Data]
+        static let paths = ["volume/bricks.json","volume/sdf.i16","volume/material.u8"]
+
+        init(folder: URL, manifest: Data) throws {
+            let invalid = LinkError("Incomplete or inconsistent Terrain 1.3 volume.")
+            let decoder = JSONDecoder()
+            let m = try decoder.decode(Manifest.self,from:manifest)
+            let v = m.volume, n = m.width
+            guard m.format == "terrain", m.version == 1, m.versionMinor == 3,
+                  [65,129,257,513,1025,2049].contains(n), n == m.height,
+                  m.layout == "row-major-zx", m.byteOrder == "little",
+                  m.spacingMeters == 1, m.verticalMetersPerUnit == 0.01,
+                  m.mesh == "scene.gltf", m.meshStep == v.cellM,
+                  v.schemaVersion == 1, [0.25,0.5,1,2].contains(v.cellM), v.brickSide == 8,
+                  (1...4096).contains(v.brickCount), (1...v.brickCount).contains(v.denseBrickCount),
+                  (1...900_000).contains(v.vertices), (1...900_000).contains(v.triangles),
+                  v.members.map(\.path) == Self.paths,
+                  v.members[1].bytes == v.denseBrickCount * 1024,
+                  v.members[2].bytes == v.denseBrickCount * 512 else { throw invalid }
+            var info = stat()
+            let volume = folder.appendingPathComponent("volume")
+            guard lstat(volume.path,&info) == 0, info.st_mode & S_IFMT == S_IFDIR else { throw invalid }
+            func checked(_ path: String, count: Int, crc: UInt32, max: Int) throws -> Data {
+                guard (1...max).contains(count),
+                      let data = try StudioLink.read(folder.appendingPathComponent(path),limit:count),
+                      data.count == count, StudioLink.checksum(data) == crc else {
+                    throw LinkError("Unexpected byte count or checksum in "+path+".")
+                }
+                return data
+            }
+            var checkedFiles = [String:Data]()
+            checkedFiles["height.u16"] = try checked("height.u16",count:n*n*2,crc:v.heightCRC32,max:10<<20)
+            checkedFiles["scene.gltf"] = try checked("scene.gltf",count:v.meshBytes,crc:v.meshCRC32,max:48<<20)
+            for member in v.members {
+                checkedFiles[member.path] = try checked(member.path,count:member.bytes,crc:member.crc32,max:4<<20)
+            }
+            guard let indexData = checkedFiles[Self.paths[0]] else { throw invalid }
+            let index = try decoder.decode(Index.self,from:indexData)
+            guard index.schemaVersion == 1, index.brickSide == 8, index.bandCells == 3,
+                  index.unitsPerCell == 8192, index.cellM == v.cellM,
+                  index.bricks.count == v.brickCount else { throw invalid }
+            var dense = 0
+            var prior: SIMD3<Int>?
+            for item in index.bricks {
+                let key = item.index
+                if let p = prior {
+                    guard (p.z,p.y,p.x) < (key.z,key.y,key.x) else { throw invalid }
+                }
+                if let offset = item.firstSample {
+                    guard offset == dense*512, item.constant == nil, item.material == nil else { throw invalid }
+                    dense += 1
+                } else {
+                    guard let code = item.constant, code == 24576 || code == -24576,
+                          item.material != nil else { throw invalid }
+                }
+                prior = key
+            }
+            guard dense == v.denseBrickCount else { throw invalid }
+            files = checkedFiles
+            summary = v
+        }
+    }
+
     static func bundle(_ folder: URL, scatter: Bool) throws -> Data {
         let fm = FileManager.default
         func children(_ path: URL) throws -> [String] {
@@ -217,12 +313,19 @@ public enum StudioLink {
             let format: String
             let version: Int
             let versionMinor: Int?
+            let volume: VolumeAssets.Summary?
             let scatter: [Layer]?
         }
         let header = try JSONDecoder().decode(TerrainHeader.self,from:json)
-        guard header.format == "terrain", header.version == 1, (0...2).contains(header.versionMinor ?? 0)
+        guard header.format == "terrain", header.version == 1, (0...3).contains(header.versionMinor ?? 0),
+              (header.versionMinor == 3) == (header.volume != nil)
         else { throw LinkError("Unsupported terrain version.") }
         var paths = scatter ? Set(["manifest.json"]) : terrainFiles
+        var verified = [String:Data]()
+        if !scatter, header.volume != nil {
+            verified = try VolumeAssets(folder:folder,manifest:json).files
+            paths.formUnion(VolumeAssets.paths)
+        }
         if !scatter && names.contains("water_depth.u16") { paths.insert("water_depth.u16") }
         if let layers = header.scatter, !layers.isEmpty {
             guard layers.count <= 8 else { throw LinkError("Too many scatter layers.") }
@@ -248,6 +351,10 @@ public enum StudioLink {
             guard room > 0 else { throw LinkError("Terrain exceeds the 1 GiB link limit.") }
             let entry: Data
             if relative == "manifest.json" { entry = json }
+            else if let checked = verified[relative] {
+                guard checked.count <= room else { throw LinkError("Terrain exceeds the 1 GiB link limit.") }
+                entry = checked
+            }
             else {
                 guard let file = try read(folder.appendingPathComponent(relative),limit:room) else {
                     throw LinkError("Missing terrain member.")

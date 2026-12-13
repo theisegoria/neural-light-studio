@@ -340,6 +340,11 @@ static inline int sl_bundle_next(sl_bundle *b,sl_member *m) {
     if (!name || name>=sizeof(m->path) || name>b->remaining-10 || size>b->remaining-10-name) return SL_INVALID;
     memcpy(m->path,b->next+10,name); m->path[name]=0;
     size_t start=!strncmp(m->path,"scatter/",8) ? 8 : 0;
+    if (!strncmp(m->path,"volume/",7)) {
+        if (strcmp(m->path,"volume/bricks.json") && strcmp(m->path,"volume/sdf.i16") &&
+            strcmp(m->path,"volume/material.u8")) return SL_INVALID;
+        start=7;
+    }
     if (start>=name || m->path[start]=='.' || strcmp(m->path,b->previous)<=0) return SL_INVALID;
     for (size_t i=start;i<name;++i) if (!(sl_word(m->path[i]) || m->path[i]=='.')) return SL_INVALID;
     memcpy(b->previous,m->path,name+1);
@@ -358,10 +363,16 @@ static inline int sl_bundle_open(sl_bundle *b,const void *bytes,size_t length) {
     if (tmp.count<1 || tmp.count>64) return 0;
     sl_member entry;
     sl_bundle cursor=tmp;
-    int result,found=0;
-    while ((result=sl_bundle_next(&cursor,&entry))==SL_READY)
+    int result,found=0,volumes=0,geometry=0;
+    while ((result=sl_bundle_next(&cursor,&entry))==SL_READY) {
         if (!strcmp(entry.path,"manifest.json") && entry.bytes) found=1;
-    if (result!=SL_IDLE || !found) return 0;
+        if ((!strcmp(entry.path,"height.u16") || !strcmp(entry.path,"scene.gltf")) && entry.bytes) ++geometry;
+        if (!strncmp(entry.path,"volume/",7)) {
+            if (!entry.bytes) return 0;
+            ++volumes;
+        }
+    }
+    if (result!=SL_IDLE || !found || (volumes && (volumes!=3 || geometry!=2))) return 0;
     *b=tmp;
     return 1;
 }

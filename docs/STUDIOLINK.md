@@ -40,7 +40,9 @@ A final acknowledgement in `ack-N.json` contains `format` equal to `studiolink.a
 
 ## Terrain
 
-The whole .terrain folder is one binary payload. Scatter-only sends use the same container with its manifest and scatter files, and omit the simulation rasters. The receiver checks the envelope and paths. The host checks the terrain layout and all expected layers. Integers are unsigned and little-endian. The header is ASCII `SLB1` and a 32-bit member count. Each member is a 16-bit UTF-8 name length, a 64-bit data length, the name bytes and the unmodified file bytes. Names are sorted by ASCII bytes, unique and relative, with only the optional `scatter/` directory. Symbolic links, special files, dot components and hidden names are forbidden. No compression is used. The caller owns the input bytes for the duration of iteration.
+The whole .terrain folder is one binary payload. Scatter-only sends use the same container with its manifest and scatter files, and omit the simulation rasters. The receiver checks the envelope and paths. The host checks the terrain layout and all expected layers. Integers are unsigned and little-endian. The header is ASCII `SLB1` and a 32-bit member count. Each member is a 16-bit UTF-8 name length, a 64-bit data length, the name bytes and the unmodified file bytes. Names are sorted by ASCII bytes, unique and relative, with optional `scatter/` and `volume/` directories. Symbolic links, special files, dot components and hidden names are forbidden. No compression is used. The caller owns the input bytes for the duration of iteration.
+
+Terrain 1.3 full sends include the combined scene, height raster and three named volume files. The sender validates dimensions, brick offsets, member lengths and CRCs before publishing. A scatter-only update excludes the mesh, height field and volume data. The C99 reader accepts exactly `volume/bricks.json`, `volume/sdf.i16` and `volume/material.u8` together with a nonempty height raster and scene. Earlier readers reject this extension. The host remains responsible for validating physical consistency, interpreting the manifest and deciding whether to apply the update.
 
 ## Native editor
 
