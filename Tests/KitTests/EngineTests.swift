@@ -4,6 +4,15 @@ import simd
 import Metal
 @testable import StudioKit
 
+@Test func sampleTilesKeepGlobalIndicesAndSeed() throws {
+    let scene = try BakeScene(Project())
+    let samples = try Array(scene.patches().prefix(251))
+    let reference = try Sampler.run(scene, samples, rays: 8, layers: 8, batchLimit: 4096)
+    let tiled = try Sampler.run(scene, samples, rays: 8, layers: 8, batchLimit: 37)
+    #expect(tiled == reference)
+    #expect(throws: StudioError.self) { try Sampler.run(scene, samples, rays: 8, layers: 9) }
+}
+
 @Test func invalidGeometry() {
     var p = Project()
     p.input = Data("{}".utf8)
@@ -34,6 +43,12 @@ import Metal
     let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Runtime/nlight_decode.metal")
     let library = try gpu.makeLibrary(source: String(contentsOf: source, encoding: .utf8), options: nil)
+    let profile = try DecodeProfile.measure(b, gains: gains, shader: String(contentsOf: source, encoding: .utf8),
+                                            width: 97, height: 55, repetitions: 2)
+    #expect(profile.uniqueSamples == b.validation.count)
+    #expect(profile.gpuMilliseconds.count == 2)
+    #expect(profile.nanosecondsPerPoint > 0)
+    #expect(profile.maxReferenceDistance < 0.0001)
     let fn = try #require(library.makeFunction(name:"decodeSamples"))
     let kernel = try gpu.makeComputePipelineState(function:fn)
     let queue = try #require(gpu.makeCommandQueue())

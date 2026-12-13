@@ -67,8 +67,7 @@ targets:
         OTHER_SWIFT_FLAGS: "$(inherited) -module-alias StudioKit=NeuralLightStudioKit"
     scheme:
       testTargets: [NeuralLightStudioTests]
-      gatherCoverageData: true
-      coverageTargets: [NeuralLightStudioKit]
+      gatherCoverageData: false
   NeuralLightStudioKit:
     type: library.static
     platform: macOS
@@ -80,6 +79,7 @@ targets:
         SKIP_INSTALL: YES
         PRODUCT_MODULE_NAME: NeuralLightStudioKit
         DEFINES_MODULE: YES
+        SWIFT_INSTALL_OBJC_HEADER: NO
   NeuralLightStudioCLI:
     type: tool
     productName: "neural-light"
@@ -99,8 +99,7 @@ targets:
       commandLineArguments:
         '--help': true
       testTargets: [NeuralLightStudioTests]
-      gatherCoverageData: true
-      coverageTargets: [NeuralLightStudioKit]
+      gatherCoverageData: false
   NeuralLightStudioTests:
     type: bundle.unit-test
     platform: macOS

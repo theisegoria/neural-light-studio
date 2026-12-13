@@ -42,3 +42,11 @@ Use **Scene** to change the room or import glTF. The inspector estimates the exa
 **Compare** splits the same camera between two selectable methods. Drag the divider or use the Wipe slider. Toggle the boundary markers to inspect positions included in the leak diagnostic. The table reports CPU milliseconds for one evaluation of every sampled patch, including Swift call overhead. This is independent of display refresh rate. **Export** writes either the field alone or a folder containing the field, C and Metal decoders and a machine-readable measurement report.
 
 Additional CLI operations include `scan <project>`, `sample <project> --out samples.f32`, `probes <project> --out probes.f32` and `export-decoder --out <directory>`. Raw sample rows contain a normalised XYZ position, a unit XYZ normal, then one RGB triplet per light. Probe rows contain nine coefficients per colour per light, X fastest. Both raw arrays are little-endian Float32 and require their project metadata.
+
+## Decoder timing and cancellation
+
+Run `neural-light profile-decoder Examples/Sample.nlightproject` from the repository root or run the shipped executable alongside its Runtime directory. This compiles the portable shader, warms up once and times seven GPU submissions using Metal command-buffer timestamps. It repeats the held-out positions and normals to fill 2,560 × 1,440 points. The JSON report includes every timing, median milliseconds, nanoseconds per point, the device and the maximum Euclidean RGB distance from the C99 decoder. Sampling, training, rendering and display synchronisation are outside this measurement.
+
+On an Apple M5 with the two-layer demo, five interleaved runs gave a median of 15.854 ms for the original scalar decoder and 10.535 ms for the four-row implementation. Peak RGB distance from C was below 0.000001. The demo repeats 840 unique points. This test cannot establish viewport frame rate on a full scene.
+
+Light sampling uses bounded Metal submissions with a cancellation check between them. The original global row index seeds each direction. A regression test compares a single dispatch with seven unequal batches over the same 251 positions and all eight lights.

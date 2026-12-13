@@ -180,8 +180,14 @@ GUIDE
 if [[ "$mode" = --local ]]; then
     printf '\nLocal ad hoc build. Unsuitable for public distribution.\n' >> "$stage/Read Me.txt"
 fi
-"$tool" inspect "$stage/$sample" >/dev/null
-"$tool" preview "$stage/$sample" >/dev/null
+# Release commands must leave the calling directory untouched.
+mkdir "$work/cli-check"
+(
+    cd "$work/cli-check"
+    "$tool" inspect "$stage/$sample" >/dev/null
+    "$tool" preview "$stage/$sample" >/dev/null
+)
+[[ -z "$(ls -A "$work/cli-check")" ]] || fail "Unexpected files created by the installed CLI."
 diskutil image create from --format UDZO --volumeName "$name $version" "$stage" "$work/$stem.dmg"
 hdiutil verify -quiet "$work/$stem.dmg"
 (cd "$work" && shasum -a 256 "$stem.dmg" > "$stem.dmg.sha256")

@@ -13,6 +13,7 @@
 		0E070399F4BA51CC47777A1A /* ThemeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCDF51EFE06549E517880BE0 /* ThemeTests.swift */; };
 		1121B150C15FC90D9CD6BA45 /* ProjectTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A377AC2A2189EFE0710A1BCC /* ProjectTests.swift */; };
 		40300B8B938BEA62CAFC8B1E /* Editor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E795211F2344F119213F019 /* Editor.swift */; };
+		438118D89CA649959852A8F7 /* DecodeProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D91F6461A9049AFCADB9866 /* DecodeProfile.swift */; };
 		460AFEAE9567E93234E8F77A /* Engine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D3A142602DA6BB55EBA2FED /* Engine.swift */; };
 		4BE6D8A0EE0BD59649F29054 /* Scene.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E846237693961CD5AC029BF /* Scene.swift */; };
 		56C9974B0DF3918E96CD2E4E /* StudioPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFA53C64351BC799A0C6D8E2 /* StudioPalette.swift */; };
@@ -120,6 +121,7 @@
 		7011214EB3267417EB9C773B /* Studio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Studio.swift; sourceTree = "<group>"; };
 		742C0A65349C8959105C964D /* Sample.nlightproject */ = {isa = PBXFileReference; path = Sample.nlightproject; sourceTree = "<group>"; };
 		7A30A60FF0A917B5E390B587 /* neural-light */ = {isa = PBXFileReference; includeInIndex = 0; path = "neural-light"; sourceTree = BUILT_PRODUCTS_DIR; };
+		7D91F6461A9049AFCADB9866 /* DecodeProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DecodeProfile.swift; sourceTree = "<group>"; };
 		7E846237693961CD5AC029BF /* Scene.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scene.swift; sourceTree = "<group>"; };
 		81680F83AA98BB533580DD2E /* project.yml */ = {isa = PBXFileReference; lastKnownFileType = text.yaml; path = project.yml; sourceTree = "<group>"; };
 		8D60DCCF2782745583A20F7A /* EngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineTests.swift; sourceTree = "<group>"; };
@@ -272,6 +274,7 @@
 			isa = PBXGroup;
 			children = (
 				A9D187C01FCA73F25B99293A /* Compare.swift */,
+				7D91F6461A9049AFCADB9866 /* DecodeProfile.swift */,
 				5D3A142602DA6BB55EBA2FED /* Engine.swift */,
 				AC300957C420CE110C4D49B0 /* Field.swift */,
 				49D14F2F5F5B96163AC2D882 /* GLTF.swift */,
@@ -398,7 +401,6 @@
 			buildPhases = (
 				35F490A5BB884D6984ACBA94 /* CopyFiles */,
 				F292D06DD77A50EDDA2B5978 /* Sources */,
-				F6481E342B65725B7FE509A0 /* Copy Swift Objective-C Interface Header */,
 			);
 			buildRules = (
 			);
@@ -493,25 +495,6 @@
 		};
 /* End PBXResourcesBuildPhase section */
 
-/* Begin PBXShellScriptBuildPhase section */
-		F6481E342B65725B7FE509A0 /* Copy Swift Objective-C Interface Header */ = {
-			isa = PBXShellScriptBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputPaths = (
-				"$(DERIVED_SOURCES_DIR)/$(SWIFT_OBJC_INTERFACE_HEADER_NAME)",
-			);
-			name = "Copy Swift Objective-C Interface Header";
-			outputPaths = (
-				"$(BUILT_PRODUCTS_DIR)/include/$(PRODUCT_MODULE_NAME)/$(SWIFT_OBJC_INTERFACE_HEADER_NAME)",
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "ditto \"${SCRIPT_INPUT_FILE_0}\" \"${SCRIPT_OUTPUT_FILE_0}\"\n";
-		};
-/* End PBXShellScriptBuildPhase section */
-
 /* Begin PBXSourcesBuildPhase section */
 		0280DE138EE5D1E63D9D805D /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
@@ -550,6 +533,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				9C28F826973B0925756561D9 /* Compare.swift in Sources */,
+				438118D89CA649959852A8F7 /* DecodeProfile.swift in Sources */,
 				460AFEAE9567E93234E8F77A /* Engine.swift in Sources */,
 				66163CF0D5AAF9C1D71F0A86 /* Field.swift in Sources */,
 				05158AE0FDDC946A80966ECD /* GLTF.swift in Sources */,
@@ -785,6 +769,7 @@
 				PRODUCT_MODULE_NAME = NeuralLightStudioKit;
 				SDKROOT = macosx;
 				SKIP_INSTALL = YES;
+				SWIFT_INSTALL_OBJC_HEADER = NO;
 			};
 			name = Release;
 		};
@@ -888,6 +873,7 @@
 				PRODUCT_MODULE_NAME = NeuralLightStudioKit;
 				SDKROOT = macosx;
 				SKIP_INSTALL = YES;
+				SWIFT_INSTALL_OBJC_HEADER = NO;
 			};
 			name = Debug;
 		};

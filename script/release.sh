@@ -167,8 +167,14 @@ for target in "$app" "$tool" "$embedded"; do
         [[ "$signature" == *"Authority=Developer ID Application:"* && "$signature" == *"Timestamp="* ]] || fail "Expected a timestamped Developer ID Application signature."
     fi
 done
-"$tool" inspect "$stage/$sample" >/dev/null
-"$tool" preview "$stage/$sample" >/dev/null
+# Release commands must leave the calling directory untouched.
+mkdir "$work/cli-check"
+(
+    cd "$work/cli-check"
+    "$tool" inspect "$stage/$sample" >/dev/null
+    "$tool" preview "$stage/$sample" >/dev/null
+)
+[[ -z "$(ls -A "$work/cli-check")" ]] || fail "Unexpected files created by the installed CLI."
 
 notarize() {
     local artifact="$1" target="$2" result="$work/notarization.json" status

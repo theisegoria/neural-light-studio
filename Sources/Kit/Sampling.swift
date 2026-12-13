@@ -41,7 +41,8 @@ enum Sampler {
     }
     kernel void sampleField(device const Node *nodes [[buffer(0)]], device const Face *scene [[buffer(1)]],
         device const Face *queries [[buffer(2)]], device float *output [[buffer(3)]],
-        constant uint2 &params [[buffer(4)]], uint gid [[thread_position_in_grid]]) {
+        constant uint4 &params [[buffer(4)]], uint localID [[thread_position_in_grid]]) {
+        uint gid = params.z + localID;
         Face f=queries[gid];
         float3 n=normalize(cross(f.b-f.a,f.c-f.a)), p=(f.a+f.b+f.c)/3.f;
         float3 u=normalize(cross(n,abs(n.y)<.9f ? float3(0,1,0):float3(1,0,0))), v=cross(n,u);
@@ -74,9 +75,13 @@ enum Sampler {
     }
     """
 
-    static func run(_ scene: BakeScene, _ queries: [Triangle], rays: Int, layers: Int) throws -> [Float] {
-        guard let gpu = MTLCreateSystemDefaultDevice(), let queue = gpu.makeCommandQueue(),
-              let command = queue.makeCommandBuffer(), let compute = command.makeComputeCommandEncoder()
+    static func run(_ scene: BakeScene, _ queries: [Triangle], rays: Int, layers: Int,
+                    batchLimit: Int = 4096) throws -> [Float] {
+        guard !queries.isEmpty, (1...256).contains(rays), (1...8).contains(layers), batchLimit > 0 else {
+            throw StudioError("Invalid sample count, ray budget or number of lights.")
+        }
+        try Task.checkCancellation()
+        guard let gpu = MTLCreateSystemDefaultDevice(), let queue = gpu.makeCommandQueue()
         else { throw StudioError("A Metal device is required for light baking.") }
         let library = try gpu.makeLibrary(source: source, options: nil)
         guard let kernel = library.makeFunction(name: "sampleField") else { throw StudioError("Sampler kernel unavailable.") }
@@ -93,19 +98,30 @@ enum Sampler {
             }
         }
         guard let output = gpu.makeBuffer(length: size * 4, options: .storageModeShared) else { throw StudioError("Could not allocate irradiance buffer.") }
-        compute.setComputePipelineState(pipeline)
-        compute.setBuffer(try buffer(tree.nodes), offset: 0, index: 0)
-        compute.setBuffer(try buffer(tree.faces), offset: 0, index: 1)
-        compute.setBuffer(try buffer(queries), offset: 0, index: 2)
-        compute.setBuffer(output, offset: 0, index: 3)
-        var params = SIMD2<UInt32>(UInt32(rays), UInt32(layers))
-        compute.setBytes(&params, length: 8, index: 4)
-        compute.dispatchThreads(MTLSize(width: queries.count,height: 1,depth: 1),
-                                threadsPerThreadgroup: MTLSize(width: pipeline.threadExecutionWidth,height: 1,depth: 1))
-        compute.endEncoding()
-        command.commit()
-        command.waitUntilCompleted()
-        if let error = command.error { throw error }
+        let nodes = try buffer(tree.nodes), faces = try buffer(tree.faces), samples = try buffer(queries)
+        // Keep individual submissions short even at the highest ray and layer counts.
+        // The global row index also seeds the sample direction, independent of tile boundaries.
+        let chunk = min(batchLimit, max(64, 524_288 / (rays * (layers + 1))))
+        for start in stride(from: 0, to: queries.count, by: chunk) {
+            try Task.checkCancellation()
+            guard let command = queue.makeCommandBuffer(), let compute = command.makeComputeCommandEncoder()
+            else { throw StudioError("Could not submit a Metal sampling batch.") }
+            compute.setComputePipelineState(pipeline)
+            compute.setBuffer(nodes, offset: 0, index: 0)
+            compute.setBuffer(faces, offset: 0, index: 1)
+            compute.setBuffer(samples, offset: 0, index: 2)
+            compute.setBuffer(output, offset: 0, index: 3)
+            var params = SIMD4<UInt32>(UInt32(rays), UInt32(layers), UInt32(start), 0)
+            compute.setBytes(&params, length: MemoryLayout.size(ofValue: params), index: 4)
+            compute.dispatchThreads(MTLSize(width: min(chunk, queries.count-start),height: 1,depth: 1),
+                                    threadsPerThreadgroup: MTLSize(width: pipeline.threadExecutionWidth,height: 1,depth: 1))
+            compute.endEncoding()
+            command.commit()
+            command.waitUntilCompleted()
+            if let error = command.error { throw error }
+            guard command.status == .completed else { throw StudioError("Incomplete irradiance batch.") }
+        }
+        try Task.checkCancellation()
         let rows = Array(UnsafeBufferPointer(start: output.contents().assumingMemoryBound(to: Float.self), count: size))
         guard rows.allSatisfy(\.isFinite) else { throw StudioError("Nonfinite result in irradiance sample.") }
         return rows

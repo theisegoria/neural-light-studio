@@ -23,7 +23,7 @@ extension Engine {
         64 + Int(nl_grid_bytes(1 << Int(p["level"]))) + 4 * Int(nl_weights(UInt32(p["layers"])))
     }
 
-    public static func exportDecoders(to folder: URL) throws {
+    static func decoderDirectory() throws -> URL {
         let command = (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])).resolvingSymlinksInPath()
         let folders = [Bundle.main.resourceURL?.appendingPathComponent("Runtime"),
                        command.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/Runtime"),
@@ -33,6 +33,11 @@ extension Engine {
             FileManager.default.fileExists(atPath: $0.appendingPathComponent("nlight_decoder.h").path) &&
             FileManager.default.fileExists(atPath: $0.appendingPathComponent("nlight_decode.metal").path)
         }) else { throw StudioError("Run this command from the source checkout or use the app's Export workspace.") }
+        return source
+    }
+
+    public static func exportDecoders(to folder: URL) throws {
+        let source = try decoderDirectory()
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         for file in ["nlight_decoder.h","nlight_decode.metal"] {
             try FileManager.default.copyItem(at: source.appendingPathComponent(file), to: folder.appendingPathComponent(file))

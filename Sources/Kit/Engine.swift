@@ -117,6 +117,7 @@ public enum Engine {
       export-decoder --out <folder>
       train <project> --out <file.nlight>
       compare <project>
+      profile-decoder <project>
       inspect <file.nlight>
       decode <file.nlight> x y z nx ny nz
     """
@@ -187,6 +188,13 @@ public enum Engine {
         case "train" where args.count == 4 && args[2] == "--out":
             try export(Project.read(data),to: URL(fileURLWithPath: args[3]))
             return args[3]
+        case "profile-decoder" where args.count == 2:
+            let p = try Project.read(data)
+            let shader = try String(contentsOf: decoderDirectory().appendingPathComponent("nlight_decode.metal"), encoding: .utf8)
+            let result = try DecodeProfile.measure(cache.get(p), gains: gains(p), shader: shader)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            return String(decoding: try encoder.encode(result), as: UTF8.self)
         case "compare":
             let p = try Project.read(data)
             let b = try cache.get(p)
