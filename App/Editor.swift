@@ -22,6 +22,7 @@ struct Editor: View {
     @State private var wipe = 0.5
     @State private var markers = false
     @State private var cpuReference = false
+    @State private var profileGPU = false
     @State private var door: DoorBake?
     @State private var doorWeight = 0.5
     @State private var latent = false
@@ -89,6 +90,7 @@ struct Editor: View {
         }
         .onChange(of: desk) { run() }
         .onChange(of: markers) { run() }
+        .onChange(of: profileGPU) { run() }
         .onChange(of: cpuReference) { run() }
         .onDisappear { cancel() }
         .onReceive(NotificationCenter.default.publisher(for:.studioWorkspace)) { event in
@@ -106,6 +108,11 @@ struct Editor: View {
                         Text(LocalizedStringKey(title)).tag(displayModes.firstIndex(of:title) ?? 0)
                     }
                 }.pickerStyle(.segmented).labelsHidden()
+                Toggle(isOn:$profileGPU) {
+                    Label("Profile GPU",systemImage:"speedometer")
+                }.help("Time each decoder on the GPU at 1440p")
+                Button("Export comparison…",systemImage:"square.and.arrow.up") { save(package:true) }
+                    .disabled(job != nil || report?.results.count != 4 || failure != nil)
             }
             if desk == .scene {
                 Button("Import…", systemImage:"square.and.arrow.down") { importing = true }
@@ -199,10 +206,29 @@ struct Editor: View {
                     }
                 } else if job != nil { ProgressView().controlSize(.large) }
                 if hints {
-                    VStack { Spacer(); HStack { StudioHUD(text: "\(report?.count ?? 0) " + String(localized:"samples")); Spacer() } }.padding(10).allowsHitTesting(false)
+                    VStack {
+                        Spacer()
+                        HStack {
+                            StudioHUD(text: "\(report?.count ?? 0) " + String(localized:"samples"))
+                            Spacer()
+                            if desk == .compare, let report, profileGPU,
+                               let cost = gpuLabel(report) { StudioHUD(text:cost) }
+                        }
+                    }.padding(10).allowsHitTesting(false)
                 }
             }.coordinateSpace(name:"field")
         }
+    }
+
+    private func gpuLabel(_ report: Comparison) -> String? {
+        func cost(_ method: Int) -> String? {
+            guard report.results.indices.contains(method-1),
+                  let gpu = report.results[method-1].gpu else { return nil }
+            return String(format:"%.2f",gpu.nanosecondsPerPoint)
+        }
+        let ids = mode == 0 ? [left,right] : [[1,1,right,0,5][mode]]
+        guard ids.contains(where:{ cost($0) != nil }) else { return nil }
+        return "GPU · "+ids.map { cost($0) ?? "—" }.joined(separator:" / ")+" "+String(localized:"ns/query")
     }
 
     private var results: some View {
@@ -210,8 +236,16 @@ struct Editor: View {
             TableColumn("Method") { Text(LocalizedStringKey($0.id)) }.width(min:100,ideal:128)
             TableColumn("Bytes") { Text("\($0.bytes)") }.width(min:50,ideal:68)
             TableColumn("Held-out") { Text(number($0.heldOut)) }.width(min:59,ideal:68)
-            TableColumn("Leak set") { Text(number($0.boundary)) }.width(min:55,ideal:68)
+            TableColumn("Leak set") { Text(number($0.leakSet)) }.width(min:55,ideal:68)
+            TableColumn("Excess Y") { row in
+                Text(number(row.meanExcessLuminance)).help("Mean excess luminance on blocked samples")
+            }.width(min:60,ideal:72)
             TableColumn("CPU · ms") { Text(number($0.microseconds/1000)) }.width(min:65,ideal:78)
+            if profileGPU {
+                TableColumn("GPU · ms") { row in
+                    Text(number(row.gpu?.medianGPUTimeMS)).help("Median GPU time for 2560 × 1440 queries")
+                }.width(min:65,ideal:78)
+            }
         }.font(.callout.monospacedDigit()).frame(height:133)
         .accessibilityLabel("Relative mean squared error and CPU time per sampled frame")
     }
@@ -309,12 +343,13 @@ struct Editor: View {
         let target = desk, project = document.project, show = markers
         door = nil
         if target == .door || report?.surfaces.count == 1 { report = nil }
+        let measure = profileGPU && target == .compare
         let useCPU = cpuReference && (target == .sample || target == .compare)
         failure = nil
         output = nil
         progress = 0
         if force || target == .sample || target == .scene { loss = [] }
-        status = String(localized:"Preparing scene…")
+        status = measure ? String(localized:"Profiling decoders…") : String(localized:"Preparing scene…")
         job = Task {
             do {
                 try await Task.sleep(for:.milliseconds(120))
@@ -338,7 +373,7 @@ struct Editor: View {
                     if target == .scene || target == .sample {
                         return try Engine.scenePreview(project,coverage:target == .sample,cpuReference:useCPU)
                     }
-                    return try Engine.comparison(project,retrain:force,mark:show,cpuReference:useCPU) { epoch, value in
+                    return try Engine.comparison(project,retrain:force,mark:show && target == .compare,cpuReference:useCPU,profileGPU:measure) { epoch, value in
                         Task { @MainActor in
                             guard id == runID else { return }
                             if epoch == 1 { loss = [] }
@@ -352,7 +387,10 @@ struct Editor: View {
                 guard id == runID else { return }
                 revision += 1
                 report = result
-                status = "\(result.sceneTriangles) " + String(localized:"triangles") + " · \(result.boundaryCount) " + String(localized:"boundary samples")
+                status = "\(result.sceneTriangles) " + String(localized:"triangles")
+                if target == .compare {
+                    status += " · \(result.wallSamples.count)/\(result.heldOutCount) " + String(localized:"held-out samples with blocked paths")
+                }
                 if useCPU { status += " · " + String(localized:"CPU reference") }
             } catch {
                 guard id == runID else { return }
@@ -385,7 +423,7 @@ struct Editor: View {
         let state = desk == .door ? door : nil
         panel.nameFieldStringValue = document.project.name+(state != nil ? " Door" : (package ? " Bake":".nlight"))
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        let source = document.project, metrics = report?.results ?? []
+        let source = document.project, snapshot = report, compare = desk == .compare
         let id = UUID()
         runID = id
         status = String(localized:"Exporting…")
@@ -394,20 +432,11 @@ struct Editor: View {
                 let work = Task.detached {
                     if let state {
                         try state.export(to:url)
-                    } else if package, source.stateGroups != nil {
+                    } else if package, !compare, source.stateGroups != nil {
                         try GeometryBake(source).export(to:url)
                     } else if package {
-                        let fm = FileManager.default
-                        let scratch = url.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
-                        try fm.createDirectory(at:scratch,withIntermediateDirectories:false)
-                        defer { try? fm.removeItem(at:scratch) }
-                        try Engine.export(source,to:scratch.appendingPathComponent("Field.nlight"))
-                        try Engine.exportDecoders(to:scratch)
-                        let encoder = JSONEncoder()
-                        encoder.outputFormatting = [.prettyPrinted,.sortedKeys]
-                        try encoder.encode(metrics).write(to:scratch.appendingPathComponent("Comparison.json"))
-                        try Task.checkCancellation()
-                        try fm.moveItem(at:scratch,to:url)
+                        guard let snapshot else { throw StudioError("Run Compare before exporting.") }
+                        try snapshot.exportComparison(to:url)
                     } else {
                         try Task.checkCancellation()
                         try Engine.export(source,to:url)

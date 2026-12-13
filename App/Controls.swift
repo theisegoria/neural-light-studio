@@ -102,7 +102,10 @@ struct Controls: View {
                         if ![2,3,4].contains(baseline) {Text("Other").tag(baseline)}
                     }.pickerStyle(.segmented).labelsHidden()
                     Toggle("Show leak set",isOn:$markers).toggleStyle(.switch).controlSize(.small)
-                    Text("The leak set covers held-out samples near the scene boundary.").font(.caption).foregroundStyle(.secondary)
+                    Text("Orange marks held-out samples where a wall blocks part of the probe interpolation.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                    Text("All methods use the same file size. GPU timings repeat the held-out points at 1440p without drawing the scene.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                 }
                 if workspace == "Export" {
                     Divider()

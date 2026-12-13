@@ -1,6 +1,18 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Profile GPU": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Profile GPU"}},"ja":{"stringUnit":{"state":"needs_review","value":"GPUを計測"}}}},
+    "Time each decoder on the GPU at 1440p": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Time each decoder on the GPU at 1440p"}},"ja":{"stringUnit":{"state":"needs_review","value":"各デコーダーのGPU時間を1440pで計測します"}}}},
+    "Export comparison…": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Export comparison…"}},"ja":{"stringUnit":{"state":"needs_review","value":"比較結果を書き出す…"}}}},
+    "ns/query": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"ns/query"}},"ja":{"stringUnit":{"state":"needs_review","value":"ns/照会"}}}},
+    "Excess Y": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Excess Y"}},"ja":{"stringUnit":{"state":"needs_review","value":"過剰輝度"}}}},
+    "Mean excess luminance on blocked samples": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Mean excess luminance on blocked samples"}},"ja":{"stringUnit":{"state":"needs_review","value":"遮蔽のあるサンプルでの輝度の平均超過量"}}}},
+    "GPU · ms": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"GPU · ms"}},"ja":{"stringUnit":{"state":"needs_review","value":"GPU・ミリ秒"}}}},
+    "Median GPU time for 2560 × 1440 queries": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Median GPU time for 2560 × 1440 queries"}},"ja":{"stringUnit":{"state":"needs_review","value":"2,560 × 1,440点のGPU実行時間の中央値"}}}},
+    "Profiling decoders…": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Profiling decoders…"}},"ja":{"stringUnit":{"state":"needs_review","value":"デコーダーを計測中…"}}}},
+    "held-out samples with blocked paths": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"held-out samples with blocked paths"}},"ja":{"stringUnit":{"state":"needs_review","value":"経路に遮蔽のある検証用サンプル"}}}},
+    "Orange marks held-out samples where a wall blocks part of the probe interpolation.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Orange marks held-out samples where a wall blocks part of the probe interpolation."}},"ja":{"stringUnit":{"state":"needs_review","value":"壁がプローブ補間の一部を遮る検証用サンプルをオレンジで示します。"}}}},
+    "All methods use the same file size. GPU timings repeat the held-out points at 1440p without drawing the scene.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"All methods use the same file size. GPU timings repeat the held-out points at 1440p without drawing the scene."}},"ja":{"stringUnit":{"state":"needs_review","value":"全方式のファイルサイズは同じです。GPU時間はシーンを描画せず、検証用の点を1440p相当まで繰り返して計測します。"}}}},
     "Geometry states…": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Geometry states…"}},"ja":{"stringUnit":{"state":"needs_review","value":"ジオメトリの状態…"}}}},
     "Geometry states": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Geometry states"}},"ja":{"stringUnit":{"state":"needs_review","value":"ジオメトリの状態"}}}},
     "Try door and shutter": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Try door and shutter"}},"ja":{"stringUnit":{"state":"needs_review","value":"ドアとシャッターの例を試す"}}}},

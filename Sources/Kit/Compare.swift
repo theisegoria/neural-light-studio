@@ -8,6 +8,12 @@ public struct Measurement: Sendable, Identifiable, Codable {
     public var heldOut: Double?
     public var boundary: Double?
     public var microseconds: Double
+    public var leakSet: Double?
+    public var meanExcessLuminance: Double?
+    public var probeDimensions: [Int]?
+    public var binary32: Int?
+    public var binary16: Int?
+    public var gpu: DecodeProfile?
 }
 public struct Comparison: Sendable {
     public let surfaces: [Mesh]
@@ -16,6 +22,10 @@ public struct Comparison: Sendable {
     public let count: Int
     public let boundaryCount: Int
     public let sceneTriangles: Int
+    var package: ProbePackage? = nil
+    public internal(set) var wallSamples: [WallSample] = []
+    public internal(set) var heldOutCount = 0
+    public internal(set) var referenceTracer = "Metal"
 }
 
 extension Engine {
@@ -63,6 +73,7 @@ extension Engine {
     }
 
     public static func comparison(_ p: Project, retrain: Bool, mark: Bool, cpuReference: Bool = false,
+                                  profileGPU: Bool = false, render: Bool = true,
                                   progress: @escaping @Sendable (Int,Float)->Void) throws -> Comparison {
         let b = try bake(p,retrain:retrain,progress:progress)
         let gains = gains(p)
@@ -74,13 +85,12 @@ extension Engine {
         var grids = [[V3]]()
         var results = [Measurement]()
         let methods = ["Reference","Neural field","SH order 2","SH 2 + visibility","SH order 1"]
-        let sizes = [0,b.field.bytes.count,64+b.probes.usedBytes,64+b.visible.usedBytes,64+b.firstOrder.usedBytes]
-        let held = b.validation.sorted()
-        let boundary = held.filter { i in
-            let c = b.patches[i].center
-            return min(simd_reduce_min(c),1-simd_reduce_max(c)) < 0.04
-        }
+        let study = try b.comparisons.get(b)
+        let held = study.held, boundary = study.boundary
+        let walls = study.walls.map(\.index)
+        let shader = try profileGPU ? String(contentsOf: decoderDirectory().appendingPathComponent("nlight_decode.metal"),encoding:.utf8) : nil
         for method in methods.indices {
+            let probe = method>1 ? study.packed[method-2] : nil
             var rgb = [V3]()
             rgb.reserveCapacity(count)
             let start = DispatchTime.now().uptimeNanoseconds
@@ -96,9 +106,9 @@ extension Engine {
                     }
                     value = sum
                 case 1: value = b.field.decode(b.scene.origin+f.center*b.scene.extent,f.normal,gains)
-                case 2: value = b.probes.decode(f.center,f.normal,gains)
-                case 3: value = b.visible.decode(f.center,f.normal,gains)
-                default: value = b.firstOrder.decode(f.center,f.normal,gains)
+                default:
+                    guard let probe else { throw StudioError("Missing comparison grid.") }
+                    value = probe.decode(b.scene.origin+f.center*b.scene.extent,f.normal,gains)
                 }
                 rgb.append(value)
             }
@@ -112,12 +122,18 @@ extension Engine {
                 return den > 1e-12 ? num/den : nil
             }
             if method != 0 {
-                results.append(Measurement(id: methods[method],bytes:sizes[method],heldOut:metric(held),
-                    boundary:metric(boundary),microseconds:elapsed))
+                let excess = walls.reduce(0.0) { sum,i in
+                    sum + Double(max(0,simd_dot(rgb[i]-grids[0][i],V3(0.2126,0.7152,0.0722))))
+                }
+                let gpu = try shader.map { try DecodeProfile.measure(b,gains:gains,shader:$0,probe:probe) }
+                results.append(Measurement(id:methods[method],bytes:probe?.bytes.count ?? b.field.bytes.count,
+                    heldOut:metric(held),boundary:metric(boundary),microseconds:elapsed,leakSet:metric(walls),
+                    meanExcessLuminance:walls.isEmpty ? nil:excess/Double(walls.count),
+                    probeDimensions:probe?.dimensions,binary32:probe?.floatCount,binary16:probe?.halfCount,gpu:gpu))
             }
             grids.append(rgb)
         }
-        var meshes = Array(repeating: Mesh(), count: 6)
+        var meshes = Array(repeating: Mesh(), count: render ? 6:0)
         for (i,f) in b.patches.enumerated() {
             for j in meshes.indices {
                 let color: V3
@@ -131,15 +147,22 @@ extension Engine {
                 meshes[j].triangle((f.a-0.5)*1.86,(f.b-0.5)*1.86,(f.c-0.5)*1.86,color)
             }
         }
-        if mark {
-            for i in boundary.prefix(1024) {
+        if mark && render {
+            for i in walls {
                 let f = b.patches[i], center = (f.center-0.5)*1.86 + f.normal*0.003
+                let tangent = simd_normalize(simd_cross(f.normal,abs(f.normal.y)<0.9 ? V3(0,1,0):V3(1,0,0)))*0.008
                 for j in meshes.indices {
-                    meshes[j].line(center-V3(0.008,0,0),center+V3(0.008,0,0),V3(1,0.38,0.05),width:0.009)
+                    meshes[j].line(center-tangent,center+tangent,V3(1,0.38,0.05),width:0.009)
                 }
             }
         }
+        let report = ProbeReport(referenceTracer:cpuReference ? "CPU":"Metal",sampleCount:count,heldOutCount:held.count,
+            boundaryCount:boundary.count,leakSetCount:walls.count,finestCells:1 << Int(p["level"]),gains:gains,
+            fileNames:["Field.nlight","Order2.nprobe","Visibility.nprobe","Order1.nprobe"],
+            methods:results,wallSamples:study.walls)
+        let artifact = ProbePackage(study:report,files:[b.field.bytes]+study.packed.map(\.bytes))
         return Comparison(surfaces:meshes,results:results,extent:b.scene.extent,count:count,
-                          boundaryCount:boundary.count,sceneTriangles:b.scene.surfaces.count)
+                          boundaryCount:boundary.count,sceneTriangles:b.scene.surfaces.count,package:artifact,
+                          wallSamples:study.walls,heldOutCount:held.count,referenceTracer:cpuReference ? "CPU":"Metal")
     }
 }

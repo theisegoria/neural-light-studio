@@ -119,6 +119,67 @@ struct Scene {
 };
 }
 
+// Both studies use the full-resolution scene, including thin occluders that
+// have no receiver in a subsampled display mesh.
+static int populate(Scene &scene, const float *faces, int count, NLCancelled cancelled) {
+    scene.faces.reserve(count);
+    for (int i=0; i<count; ++i) {
+        if ((i&1023)==0 && cancelled && cancelled()) return -1;
+        const float *p = faces + 12ull*i;
+        for (int j=0; j<12; ++j) if (!std::isfinite(p[j])) return -1;
+        Vec a=read3(p), b=read3(p+3), c=read3(p+6), u=b-a, v=c-a, n=u.cross(v);
+        double square = n.dot(n);
+        if (square < 1e-30) continue;
+        Surface face;
+        face.id=i; face.a=a; face.color=read3(p+9); face.center=(a+b+c)*(1./3.);
+        face.cross=n; face.normal=n.unit();
+        face.dualU=v.cross(n)*(1./square);
+        face.dualV=n.cross(u)*(1./square);
+        face.bounds.include(a); face.bounds.include(b); face.bounds.include(c);
+        scene.faces.push_back(face);
+    }
+    if (scene.faces.empty()) return -1;
+    return scene.build(0,int(scene.faces.size()));
+}
+
+extern "C" int nl_visibility_stencil(const float *faces, int count, const float *queries,
+                                     int samples, int side, float *blocked, NLCancelled cancelled) {
+    if (!faces || !queries || !blocked || count<1 || samples<1 || side<2 || side>128) return 0;
+    try {
+        Scene scene;
+        const int root=populate(scene,faces,count,cancelled);
+        if (root<0) return 0;
+        // Centre-sampled virtual probes give every method the same cohort.
+        // Trace real distances to avoid classifying the originating triangle.
+        for (int i=0;i<samples;++i) {
+            if (cancelled && cancelled()) return 0;
+            const Vec p=read3(queries+3ull*i);
+            int cell[3]; double fraction[3];
+            for (int a=0;a<3;++a) {
+                if (!std::isfinite(p.axis(a))) return 0;
+                const double q=std::min(double(side-1),std::max(0.,p.axis(a)*side-.5));
+                cell[a]=int(q); fraction[a]=q-cell[a];
+            }
+            double mass=0;
+            for (int k=0;k<8;++k) {
+                double weight=1, v[3];
+                for (int a=0;a<3;++a) {
+                    int bit=(k>>a)&1;
+                    weight*=bit ? fraction[a] : 1.-fraction[a];
+                    v[a]=(cell[a]+bit+.5)/side;
+                }
+                if (weight<=0) continue;
+                Vec delta=Vec{v[0],v[1],v[2]}-p;
+                double distance=std::sqrt(delta.dot(delta)), limit=distance-0.00005;
+                if (limit>0.00005 && scene.trace(root,p,delta*(1./distance),limit,true)>=0)
+                    mass+=weight;
+            }
+            blocked[i]=float(std::min(1.,mass));
+        }
+        return 1;
+    } catch (...) { return 0; }
+}
+
 extern "C" int nl_trace_reference(const float *faces, int count, const float *queries,
                                    const uint32_t *ids, int queryCount, int rays, int layers,
                                    float *rows, NLCancelled cancelled) {
@@ -126,24 +187,8 @@ extern "C" int nl_trace_reference(const float *faces, int count, const float *qu
         rays<1 || rays>256 || layers<1 || layers>32) return 0;
     try {
         Scene scene;
-        scene.faces.reserve(count);
-        for (int i=0; i<count; ++i) {
-            if ((i&1023)==0 && cancelled && cancelled()) return 0;
-            const float *p = faces + 12ull*i;
-            for (int j=0; j<12; ++j) if (!std::isfinite(p[j])) return 0;
-            Vec a=read3(p), b=read3(p+3), c=read3(p+6), u=b-a, v=c-a, n=u.cross(v);
-            double square = n.dot(n);
-            if (square < 1e-30) continue;
-            Surface face;
-            face.id=i; face.a=a; face.color=read3(p+9); face.center=(a+b+c)*(1./3.);
-            face.cross=n; face.normal=n.unit();
-            face.dualU=v.cross(n)*(1./square);
-            face.dualV=n.cross(u)*(1./square);
-            face.bounds.include(a); face.bounds.include(b); face.bounds.include(c);
-            scene.faces.push_back(face);
-        }
-        if (scene.faces.empty()) return 0;
-        const int root=scene.build(0,int(scene.faces.size()));
+        const int root=populate(scene,faces,count,cancelled);
+        if (root<0) return 0;
         constexpr double tau = 6.283185307179586;
         Vec lights[32], colors[32];
         for (int k=0;k<layers;++k) {

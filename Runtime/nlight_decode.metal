@@ -152,3 +152,55 @@ kernel void decodeStateSamples(device const uchar* data [[buffer(0)]],device con
     for(uint j=0;j<h.layers;j++) sum+=layers[j]*gains[j];
     results[i]=sum;
 }
+
+// NLPG v1. Validate on the CPU with nl_probe_validate. Use the same bindings
+// and world-space inputs as decodeSamples. Both precisions are read in place.
+struct NLProbeHeader {
+    uint magic,version,nx,ny,nz,layers,bands,visibility,scalars,wide;
+    packed_float3 origin;
+    float extent;
+    uint bytes,checksum;
+};
+inline float nlight_plane(device const uchar *payload,uint wide,uint index) {
+    if(index<wide) return reinterpret_cast<device const float*>(payload)[index];
+    return float(reinterpret_cast<device const half*>(payload)[wide+index]);
+}
+kernel void decodeProbeSamples(device const uchar* data [[buffer(0)]],
+                               device const float3* points [[buffer(1)]],
+                               constant float* gains [[buffer(2)]],
+                               device float3* results [[buffer(3)]],
+                               uint i [[thread_position_in_grid]]) {
+    device const NLProbeHeader& h=*reinterpret_cast<device const NLProbeHeader*>(data);
+    device const uchar* payload=data+64;
+    uint3 shape=uint3(h.nx,h.ny,h.nz);
+    float3 p=saturate((points[2*i]-float3(h.origin))/h.extent),n=points[2*i+1];
+    float3 q=clamp(p*float3(shape)-.5f,0.f,float3(shape-1));
+    uint3 base=uint3(q);
+    float3 f=q-float3(base);
+    uint cells=h.nx*h.ny*h.nz;
+    float basis[9]={1,n.x,n.y,n.z,n.x*n.y,n.y*n.z,3*n.z*n.z-1,n.x*n.z,n.x*n.x-n.y*n.y};
+    float3 rgb=0;
+    float total=0;
+    for (uint v=0;v<8;v++) {
+        uint3 delta=uint3(v&1,(v>>1)&1,(v>>2)&1),c=base+delta;
+        float3 w=select(1-f,f,delta!=0);
+        float weight=w.x*w.y*w.z;
+        if (weight<=0 || any(c>=shape)) continue;
+        uint index=c.x+h.nx*(c.y+h.ny*c.z);
+        if (h.visibility) {
+            float3 mean;
+            for(uint a=0;a<3;a++) mean[a]=nlight_plane(payload,h.wide,index+a*cells);
+            weight*=exp(-8.f*h.ny*abs(dot(p-mean,n)));
+        }
+        for (uint k=0;k<h.layers;k++) {
+            float3 value=0;
+            uint id=(h.visibility+k)*3*cells+index;
+            for(uint b=0;b<h.bands;b++,id+=h.layers*3*cells) {
+                for(uint a=0;a<3;a++) value[a]+=basis[b]*nlight_plane(payload,h.wide,id+a*cells);
+            }
+            rgb+=max(0.f,value)*weight*gains[k];
+        }
+        total+=weight;
+    }
+    results[i]=rgb/max(1e-8f,total);
+}

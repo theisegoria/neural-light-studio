@@ -15,6 +15,10 @@ int nl_fit_grids(const float *rows, int count, int side, int layers, int passes,
    query has six (center, normal). Global IDs keep subsampled rays identical.
    Output uses the same 6 + 3*layers row layout as the Metal sampler. */
 typedef int (*NLCancelled)(void);
+/* For each normalized XYZ point, sum trilinear weights of virtual probe
+   centres occluded by an intervening triangle. One output float per point. */
+int nl_visibility_stencil(const float *faces, int face_count, const float *queries,
+                          int samples, int side, float *blocked, NLCancelled cancelled);
 int nl_trace_reference(const float *faces, int face_count, const float *queries,
                        const uint32_t *ids, int query_count, int rays, int layers,
                        float *rows, NLCancelled cancelled);

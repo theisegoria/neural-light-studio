@@ -133,6 +133,97 @@ static inline uint32_t nl_fingerprint(const void *bytes, size_t size) {
     for(size_t i=0;i<size;i++) h=(h^p[i])*16777619u;
     return h;
 }
+/* NLPG v1. A byte-matched baseline, independent of the NLGT field.
+   Coefficient planes use X-fastest probe order. Binary32 planes and a
+   possible partial plane precede the remaining binary16 coefficients. */
+typedef struct {
+    uint32_t magic, version, nx, ny, nz, layers, bands, visibility, scalars, wide;
+    float origin[3], extent;
+    uint32_t bytes, checksum;
+} NLProbeHeader;
+typedef char NLProbeHeaderHas64Bytes[sizeof(NLProbeHeader)==64 ? 1 : -1];
+
+static inline float nl_probe_read(const uint8_t *payload, unsigned wide, unsigned index) {
+    if (index<wide) {
+        float f; memcpy(&f,payload+4*index,4);
+        return f;
+    }
+    uint16_t v; memcpy(&v,payload+2*(wide+index),2);
+    unsigned e=(v>>10)&31, mantissa=v&1023;
+    if (!e) return (v&32768 ? -1.f : 1.f)*(float)mantissa*0x1p-24f;
+    if (e==31) return NAN;
+    uint32_t bits=((uint32_t)(v&32768)<<16)|((e+112)<<23)|(mantissa<<13);
+    float f; memcpy(&f,&bits,4);
+    return f;
+}
+
+static inline uint32_t nl_probe_checksum(const void *data, size_t bytes) {
+    if (!data || bytes<64) return 0;
+    uint32_t hash=nl_fingerprint(data,60);
+    const uint8_t *p=(const uint8_t*)data;
+    for(size_t i=64;i<bytes;++i) hash=(hash^p[i])*16777619u;
+    return hash;
+}
+
+static inline int nl_probe_validate(const void *data, size_t bytes) {
+    if (!data || bytes<64) return 0;
+    NLProbeHeader h; memcpy(&h,data,64);
+    if (h.magic!=0x47504c4eu || h.version!=1 || h.bytes!=bytes ||
+        h.nx<2 || h.ny<2 || h.nz<2 || h.nx>32 || h.ny>32 || h.nz>32 ||
+        !h.layers || h.layers>32 || (h.bands!=4 && h.bands!=9) || h.visibility>1 ||
+        !isfinite(h.extent) || h.extent<=0 || h.wide>h.scalars) return 0;
+    for (unsigned a=0;a<3;a++) if (!isfinite(h.origin[a])) return 0;
+    if (h.scalars!=h.nx*h.ny*h.nz*3*(h.layers*h.bands+h.visibility) ||
+        bytes!=64+2*(h.scalars+h.wide) || h.checksum!=nl_probe_checksum(data,bytes)) return 0;
+    const uint8_t *p=(const uint8_t*)data+64;
+    for (uint32_t i=0;i<h.scalars;i++) {
+        float f=nl_probe_read(p,h.wide,i);
+        if (!isfinite(f) || fabsf(f)>65504.f) return 0;
+    }
+    return 1;
+}
+
+/* Validate once before sampling. World-space point, unit normal, one gain
+   per lamp or NULL for unit gains. Keep the file immutable during playback. */
+static inline void nl_probe_decode(const void *data,const float *position,
+                                   const float *normal,const float *gains,float *rgb) {
+    NLProbeHeader h; memcpy(&h,data,64);
+    const uint8_t *p=(const uint8_t*)data+64;
+    unsigned dim[3]={h.nx,h.ny,h.nz}, base[3], cells=h.nx*h.ny*h.nz;
+    float point[3], fraction[3];
+    float x=normal[0], y=normal[1], z=normal[2];
+    float basis[9]={1,x,y,z,x*y,y*z,3*z*z-1,x*z,x*x-y*y};
+    for (unsigned a=0;a<3;a++) {
+        rgb[a]=0;
+        point[a]=fminf(1.f,fmaxf(0.f,(position[a]-h.origin[a])/h.extent));
+        float q=fminf((float)(dim[a]-1),fmaxf(0.f,point[a]*dim[a]-.5f));
+        base[a]=(unsigned)q; fraction[a]=q-base[a];
+    }
+    float total=0;
+    for (unsigned i=0;i<8;i++) {
+        unsigned dx=i&1,dy=(i>>1)&1,dz=i>>2;
+        float weight=(dx?fraction[0]:1-fraction[0])*(dy?fraction[1]:1-fraction[1])*
+                     (dz?fraction[2]:1-fraction[2]);
+        if (weight<=0) continue;
+        unsigned cell=base[0]+dx+h.nx*(base[1]+dy+h.ny*(base[2]+dz));
+        if (h.visibility) {
+            float depth=0;
+            for (unsigned a=0;a<3;a++)
+                depth+=(point[a]-nl_probe_read(p,h.wide,a*cells+cell))*normal[a];
+            weight*=expf(-8.f*h.ny*fabsf(depth));
+        }
+        for (unsigned k=0;k<h.layers;k++) for (unsigned c=0;c<3;c++) {
+            float value=0;
+            unsigned id=(3*(h.visibility+k)+c)*cells+cell;
+            for (unsigned b=0;b<h.bands;b++,id+=3*h.layers*cells)
+                value+=basis[b]*nl_probe_read(p,h.wide,id);
+            rgb[c]+=fmaxf(0,value)*weight*(gains?gains[k]:1.f);
+        }
+        total+=weight;
+    }
+    for (unsigned c=0;c<3;c++) rgb[c]/=fmaxf(1.e-8f,total);
+}
+
 static inline int nl_enabled(const uint8_t *bits, unsigned i) {
     return (bits[i>>3]>>(i&7))&1;
 }

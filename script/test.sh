@@ -26,6 +26,14 @@ app="$PWD/build/Build/Products/Debug/Neural Light Studio.app"
 "$cli" inspect "$example" > "$work/swiftpm.json"
 "$app/Contents/MacOS/neural-light" inspect "$example" > "$work/xcode.json"
 cmp "$work/swiftpm.json" "$work/xcode.json"
+"$app/Contents/MacOS/neural-light" compare "$example" --cpu --json --out "$work/Compare" > "$work/measurement.json"
+test "$(plutil -extract leakSetCount raw "$work/measurement.json")" -gt 0
+for model in Order1 Order2 Visibility; do
+    file="$work/Compare/$model.nprobe"
+    test "$(wc -c < "$file")" -eq "$(wc -c < "$work/Compare/Field.nlight")"
+    "$cli" inspect "$file" | grep -q 'NLPG v1'
+    "$cli" decode "$file" 1 0 1 0 1 0 > "$work/$model.rgb"
+done
 cmp Examples/Shutters.nlightproject "$app/Contents/Resources/Shutters.nlightproject"
 model="$work/States/States.nlight"
 "$cli" state-bake Examples/Shutters.nlightproject --out "$work/States"

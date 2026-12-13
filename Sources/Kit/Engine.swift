@@ -37,6 +37,7 @@ struct Bake: Sendable {
     let firstOrder: ProbeGrid
     let probes: ProbeGrid
     let visible: ProbeGrid
+    let comparisons = ProbeCache()
 
     init(_ p: Project, fixedRows: [Float]? = nil, progress: @escaping @Sendable (Int,Float) -> Void = { _,_ in }) throws {
         let s = try BakeScene(p)
@@ -127,7 +128,7 @@ public enum Engine {
       probes <project> --out probes.f32
       export-decoder --out <folder>
       train <project> --out <file.nlight>
-      compare <project>
+      compare <project> [--cpu] [--gpu] [--json] [--out <new-folder>]
       profile-decoder <project>
       layer-study <project>
       curves <project> <file.nlightcurves> --time <seconds> --out <new-project>
@@ -144,20 +145,28 @@ public enum Engine {
         guard modes.indices.contains(mode) else { throw StudioError("Unknown display mode.") }
         let bake = try cache.get(project)
         let weights = gains(project)
+        let matches = try bake.comparisons.get(bake)
         let exposure = exp2(Float(project["exposure"]))
         var mesh = Mesh()
         var errors = [Float]()
+        var sums = [Double](repeating:0,count:4)
         for i in bake.patches.indices {
             let f = bake.patches[i]
-            let rgb = bake.values(i,gains: weights)
+            let world = bake.scene.origin+f.center*bake.scene.extent
+            let rgb = [CPUReference.mixed(bake.rows,row:i,gains:weights),bake.field.decode(world,f.normal,weights)]
+                + matches.packed.prefix(2).map { $0.decode(world,f.normal,weights) }
             let difference = simd_length(rgb[1]-rgb[0])
-            if bake.validation.contains(i) { errors.append(difference) }
+            if bake.validation.contains(i) {
+                errors.append(difference)
+                sums[0] += Double(simd_length_squared(rgb[0]))
+                for m in 1...3 { sums[m] += Double(simd_length_squared(rgb[0]-rgb[m])) }
+            }
             let lit = (rgb[min(3,mode)]*exposure+0.032)*f.color
             let color = mode == 4 ? V3(min(1,difference*4),0.025,max(0,0.45-difference)) : lit/(1+lit)
             func display(_ v: V3) -> V3 { (v - 0.5) * 1.86 }
             mesh.triangle(display(f.a),display(f.b),display(f.c),color)
         }
-        let loss = bake.compare(weights)[0]
+        let loss = sums.map { $0/max(1e-12,sums[0]) }
         let metrics = [("Samples","\(bake.patches.count)"),("Field","\(bake.field.bytes.count) B"),
                        ("Neural rMSE",String(format: "%.4f",loss[1])),("SH rMSE",String(format: "%.4f",loss[2])),
                        ("SH + visibility",String(format: "%.4f",loss[3]))]
@@ -253,17 +262,12 @@ public enum Engine {
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             return String(decoding: try encoder.encode(result), as: UTF8.self)
         case "compare":
-            let p = try Project.read(data)
-            let b = try cache.get(p)
-            let losses = b.compare(gains(p))
-            return """
-            Method             Payload (B)   Held-out relative MSE   Boundary relative MSE
-            Neural             \(b.field.bytes.count)    \(losses[0][1])    \(losses[1][1])
-            SH order 2         \(64+b.probes.usedBytes)    \(losses[0][2])    \(losses[1][2])
-            SH + visibility    \(64+b.visible.usedBytes)    \(losses[0][3])    \(losses[1][3])
-            Budget: \(b.field.bytes.count) B. Held out: \(Int(losses[0][4])). Boundary subset: \(Int(losses[1][4])).
-            """
+            return try compareCommand(Project.read(data),options:Array(args.dropFirst(2)))
         case "inspect":
+            if data.starts(with:[0x4e,0x4c,0x50,0x47]) {
+                let probe = try PackedProbe(data)
+                return "NLPG v1 · \(probe.layers) layers · \(probe.dimensions) · \(data.count) bytes · \(probe.floatCount) float · \(probe.halfCount) half"
+            }
             let field = try Field(data)
             if data[4] == 3 {
                 let groups = try StateField(data)
@@ -274,10 +278,17 @@ public enum Engine {
         case "decode" where args.count == 8:
             let numbers = args.dropFirst(2).compactMap(Float.init)
             guard numbers.count == 6, numbers.allSatisfy(\.isFinite) else { throw StudioError(help) }
-            let field = try Field(data)
             let n = V3(numbers[3],numbers[4],numbers[5])
             guard simd_length_squared(n) > 0 else { throw StudioError("Expected a nonzero normal.") }
-            let result = field.decode(V3(numbers[0],numbers[1],numbers[2]),simd_normalize(n),Array(repeating:1,count:field.layers))
+            let point = V3(numbers[0],numbers[1],numbers[2]), axis = simd_normalize(n)
+            let result: V3
+            if data.starts(with:[0x4e,0x4c,0x50,0x47]) {
+                let probe = try PackedProbe(data)
+                result = probe.decode(point,axis,Array(repeating:1,count:probe.layers))
+            } else {
+                let field = try Field(data)
+                result = field.decode(point,axis,Array(repeating:1,count:field.layers))
+            }
             return "\(result.x) \(result.y) \(result.z)"
         default: throw StudioError(help)
         }

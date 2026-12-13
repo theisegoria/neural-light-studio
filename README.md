@@ -18,6 +18,10 @@ Choose **Door** (⌘6) to train the procedural room, scrub the opening angle and
 
 Drag to orbit, use the zoom slider to inspect details, and double-click to reset the camera. Save the project to preserve the inputs. Export creates a separate runtime artifact.
 
+## Compare at equal file size
+
+In Compare, choose **Show leak set** to mark held-out receivers with blocked interpolation paths. **Profile GPU** measures the field and three SH decoders, and **Export comparison** saves the actual four equal-size files, decoder sources and per-sample visibility data. See the [comparison guide](docs/Engine.md#equal-size-comparison) for the CLI and room measurements.
+
 ## Independent lighting layers
 
 The [curve example](docs/Curves.md) previews a failing light and a gradual restoration. Use **Compare → Load Curves** and choose [Failure.nlightcurves](Examples/Failure.nlightcurves). The app and command line can bake up to 32 independently weighted layers. Projects and exports with more than eight layers require the [v2 reader](docs/NLIGHT_FORMAT.md).

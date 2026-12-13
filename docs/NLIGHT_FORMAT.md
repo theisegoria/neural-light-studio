@@ -17,7 +17,7 @@ The runtime file is little endian. Inputs are positions in metres and unit norma
 
 For side R the grid sides are R, R/2 and R/4, each with (side + 1)³ vertices in X-fastest order. Expand each channel with byte / 127.5 − 1. The decoder has 39 inputs and two 32-unit hidden layers. Its output width is 3 times the light count. Weights are row-major Float32 with the bias last in each row. There are exactly 2,336 + 99 × layers floats. There is no padding at the end.
 
-Version 2 widens only the output projection and layer count range. The layer identifiers come from the stored order, `lamp0` through `lamp31`. They are not additional strings in the field. The companion curve file is separate. The current field has no state patches and a future patch directory needs a separate revision. Older readers reject version 2. A bake with eight or fewer layers continues to produce version 1.
+Version 2 widens only the output projection and layer count range. The layer identifiers come from the stored order, `lamp0` through `lamp31`. They are not additional strings in the field. The companion curve file is separate. Only v3 adds the optional patch directory. Older readers reject version 2. A bake with eight or fewer layers continues to produce version 1.
 
 The editor uses the same version selection in its JSON project. When reducing the layer count, the editor discards gains beyond the new count. Saving a copy with eight or fewer layers restores v1 readability but changes the emitter layout. Keep a separate copy of the original for the higher layer count.
 
@@ -85,3 +85,21 @@ Validate once with `nl_validate`. Allocate `nl_state_bytes` bytes aligned to fou
 Use `nl_decode_states` for ordered output blending. For each active cell, interpolate each affected lamp from its current value toward the variant’s predicted irradiance, iterating groups in table order. Later groups therefore control the shared lamps at weight one. Other lamps retain their previous values. Accumulate the lamp contributions in light order. Positions outside the field or outside all selected cells retain the original field result. The experimental latent path prepares fractional replacements using `nl_state_prepare` with a weight vector, then samples those rows with weights of one. Rebuild this experimental buffer when weights change.
 
 The Metal entry point `decodeStateSamples` binds the original validated file, interleaved float3 positions and normals, lamp gains, output RGB, the prepared field buffer and the row-weight vector at indices 0–5. Dispatch exactly one thread per query. Files without state groups use the original fast path. The older single-door sidecar remains independent.
+
+## NLPG v1 · Equal-size probe baselines
+
+An `.nprobe` file stores one baseline, independent of the NLGT model. Validate the entire immutable little-endian file once with `nl_probe_validate`. Supply a position in metres, unit normal and gain array to `nl_probe_decode`. A null gain pointer selects unit gains. For Metal use `decodeProbeSamples` with the same bindings as `decodeSamples`. The two paths read coefficients directly from the file, without a decompression buffer.
+
+| Offset | Contents |
+| --- | --- |
+| 0, 4 | Magic NLPG, UInt32 version 1 |
+| 8, 12, 16 | UInt32 probe dimensions X, Y and Z, each 2…32 |
+| 20, 24, 28 | UInt32 lamp count 1…32, basis size 4 or 9, visibility flag 0 or 1 |
+| 32, 36 | UInt32 scalar count N and binary32 prefix length W |
+| 40, 52 | World-space origin XYZ and cube extent, all Float32 |
+| 56, 60 | UInt32 total bytes and FNV-1a 32 checksum covering the first 60 bytes followed by the payload |
+| 64 | W binary32 scalars followed by N − W binary16 scalars |
+
+With C probes, L lamps, B basis terms and V visibility, N = 3 C (L B + V). Start with 2 × 2 × 2 probes. Grow X, Z, Y in order while the half-precision layout fits. Spend the remaining two-byte units on the first W scalars in order. The resulting 64 + 2 (N + W) bytes match the NLGT field exactly. Every scalar belongs to the fit. All planes use X-fastest order, then Y, then Z.
+
+Visibility adds three leading planes for the normalized mean surface position. Next come the coefficient planes in basis, lamp, RGB order. The basis is 1, x, y, z, xy, yz, 3z² − 1, xz, x² − y² for the unit normal, truncated to four terms for first order. Each cell-centred trilinear weight may be attenuated by exp(−8 Y |dot(position − mean, normal)|) where Y is the vertical grid dimension. Clamp negative irradiance per probe and lamp to zero. Divide the weighted sum by the weight sum with a floor of 1e−8. The [engine guide](Engine.md#equal-size-comparison) describes the shared evaluation set.

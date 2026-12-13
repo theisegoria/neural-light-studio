@@ -71,19 +71,21 @@ struct Field: Sendable {
 /// 9 RGB coefficients per light, plus the optional mean surface position.
 struct ProbeGrid {
     let side: Int
+    let shape: SIMD3<Int>
     let width: Int
     let bands: Int
     let visibility: Bool
     var table: [Float]
     let budget: Int
     var usedBytes: Int { table.count * 4 }
-    init(samples: [Float], layers: Int, budget: Int, visibility: Bool, order: Int = 2) {
+    init(samples: [Float], layers: Int, budget: Int, visibility: Bool, order: Int = 2, dimensions: SIMD3<Int>? = nil) {
         self.budget = budget
         self.visibility = visibility
         bands = order == 1 ? 4:9
         width = layers * 3 * bands + (visibility ? 3:0)
         side = max(1,Int(pow(Double(budget - 64) / Double(width * 4),1.0/3.0)))
-        let count = side*side*side
+        shape = dimensions ?? SIMD3<Int>(repeating:side)
+        let count = shape.x*shape.y*shape.z
         table = [Float](repeating: 0, count: count*width)
         var positions = [V3](repeating: .zero,count: count)
         var weights = [Float](repeating: 0,count: count)
@@ -124,14 +126,14 @@ struct ProbeGrid {
         return [1,n.x,n.y,n.z,n.x*n.y,n.y*n.z,3*n.z*n.z-1,n.x*n.z,n.x*n.x-n.y*n.y]
     }
     func neighbours(_ p: V3) -> [(Int,Float)] {
-        let q = simd_clamp(p*Float(side)-0.5,.zero,V3(repeating: Float(side-1)))
+        let q = simd_clamp(p*V3(shape)-0.5,.zero,V3(shape)-1)
         let base = SIMD3<Int>(q)
         let f = q-V3(base)
         var result: [(Int,Float)] = []
         for i in 0..<8 {
             let dx = i&1, dy = (i>>1)&1, dz = i>>2
             let w = (dx == 1 ? f.x:1-f.x)*(dy == 1 ? f.y:1-f.y)*(dz == 1 ? f.z:1-f.z)
-            if w>0 { result.append((base.x+dx+side*((base.y+dy)+side*(base.z+dz)),w)) }
+            if w>0 { result.append((base.x+dx+shape.x*((base.y+dy)+shape.y*(base.z+dz)),w)) }
         }
         return result
     }
@@ -143,7 +145,7 @@ struct ProbeGrid {
             if visibility {
                 let k = (cell+1)*width-3
                 let mean = V3(table[k],table[k+1],table[k+2])
-                weight *= exp(-8 * Float(side) * abs(simd_dot(p-mean,normal)))
+                weight *= exp(-8 * Float(shape.y) * abs(simd_dot(p-mean,normal)))
             }
             for layer in gains.indices {
                 for c in 0..<3 {

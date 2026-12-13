@@ -8,10 +8,10 @@ The room is two metres across. At grid exponent 3, its finest cells measure 25 c
 
 1. Construct a median-split bounding volume hierarchy with subtree escape indices. A Metal kernel traces cosine-weighted rays at surface samples. It estimates a single diffuse bounce by sampling light at the hit point, testing a shadow ray per light. A missed ray contributes zero. Direct light belongs in the host renderer.
 2. Withhold every seventh sample for evaluation. Train three trilinearly interpolated eight-channel grids together with a 39 → 32 → 32 → 3L decoder, where L is the number of lights. The remaining inputs are a nine-term real spherical harmonic basis of the normal and six position sine/cosine terms. The local C++ trainer uses a seeded shuffle, leaky ReLU, quantization-aware forward passes and Adam updates on a relative log-space residual.
-3. Fit independent order-two spherical harmonic (SH) coefficients per light at probe locations using normalized least mean squares. The visibility variant also stores a mean surface position per probe and attenuates weights by normal-plane separation. This is a visibility approximation. Both grids use the largest complete cubic resolution fitting the same byte ceiling, including the header. The command prints the actual sizes, since whole grid levels leave unused bytes.
-4. Compare held-out predictions after summing layers, using total squared RGB residual divided by total reference squared RGB energy. The boundary subset lies within 4% of an outer face of the scene cube. This is a leakage diagnostic, not a test of every interior wall. The error view shows absolute RGB distance. The viewport adds a small display floor and tone maps values, separate from the measured linear data.
+3. Fit independent order-two spherical harmonic (SH) coefficients per light at probe locations using normalized least mean squares. The visibility variant also stores a mean surface position per probe and attenuates weights by normal-plane separation. This is a visibility approximation. The comparison packs complete probe planes in binary16 and uses the remaining budget for binary32 precision. [NLPG files](NLIGHT_FORMAT.md#nlpg-v1--equal-size-probe-baselines) occupy exactly the same number of bytes as the neural field.
+4. Compare held-out predictions after summing layers, using total squared RGB residual divided by total reference squared RGB energy. The leak set uses the blocked interpolation paths described below. A separate boundary subset retains the original measurement within 4% of an outer face of the scene cube. The error view shows absolute RGB distance. The viewport adds a small display floor and tone maps values, separate from the measured linear data.
 
-The example subdivides each input triangle into 196 samples. Larger meshes use a reduced sampling rate and cap the displayed surface set near 65,000 patches. The full geometry participates in ray tests. Large outdoor scenes may need smaller independent bakes. Spatially independent scenes, glossy indirect light and animated geometry are outside this preview.
+The example subdivides each input triangle into 196 samples. Larger meshes use a reduced sampling rate and cap the displayed surface set near 65,000 patches. The full geometry participates in ray tests. Large outdoor scenes may need smaller independent bakes. Separate bakes do not exchange light. Glossy transport remains outside scope. [Geometry states](GeometryStates.md) handle discrete moving occluders.
 
 ## Command line
 
@@ -37,13 +37,42 @@ The tests compare independently compiled Metal and C99 decoders on 840 withheld 
 
 ## Interactive comparison
 
-In Sample and Compare, the [reference tracer](CPUReference.md) can use Metal or an independent CPU implementation. Training retains the Metal samples. Select CPU to change the reference image, held-out error, leak set and error heat map in Compare. Export uses the original Metal-based measurement report.
+In Sample and Compare, the [reference tracer](CPUReference.md) can use Metal or an independent CPU implementation. Training retains the Metal samples. Select CPU to change the reference image, held-out error, leak set and error heat map in Compare. Choose **Export comparison** to retain the actual reference selection, current gains, measured models and geometry samples. This command always compares the base pose.
 
 Use **Scene** to change the room or import glTF. The inspector estimates the exact field byte count from the grid exponent and light count before a bake. **Sample** colours patches by the warm channel of the first layer. **Train** fits the field and plots the epoch loss. Use **Start Run** to explicitly retrain. The app caches the two most recently used fields in memory and reuses them while the camera, exposure and individual lamp gains change. A cancelled epoch discards the unfinished model.
 
-**Compare** splits the same camera between two selectable methods. Drag the divider or use the Wipe slider. Toggle the boundary markers to inspect positions included in the leak diagnostic. The table reports CPU milliseconds for one evaluation of every sampled patch, including Swift call overhead. This is independent of display refresh rate. **Export** writes either the field alone or a folder containing the field, C and Metal decoders and a machine-readable measurement report.
+**Compare** splits the same camera between two selectable methods. Drag the divider or use the Wipe slider. Toggle **Show leak set** to inspect the actual receiver positions in orange. The table reports CPU milliseconds for one evaluation of every sampled patch, including Swift call overhead. This is independent of display refresh rate. **Profile GPU** measures each decoder separately. The viewport reports nanoseconds per query in left-to-right order. **Export** writes the field alone or a folder with the runtime sources and reports. For a project with geometry groups, the Export workspace writes the independently fitted states.
 
 Additional CLI operations include `scan <project>`, `sample <project> --out samples.f32`, `probes <project> --out probes.f32` and `export-decoder --out <directory>`. Raw sample rows contain a normalised XYZ position, a unit XYZ normal, then one RGB triplet per light. Probe rows contain nine coefficients per colour per light, X fastest. Both raw arrays are little-endian Float32 and require their project metadata.
+
+## Equal-size comparison
+
+In a checkout, run the following from the root. The packaged CLI also works from another directory when its Runtime folder is present.
+
+```sh
+mkdir -p build
+cli=.build/release/neural-light
+"$cli" compare Examples/Sample.nlightproject --cpu --gpu --out build/Compare
+"$cli" inspect build/Compare/Order2.nprobe
+"$cli" decode build/Compare/Order2.nprobe 1 0 1 0 1 0
+```
+
+Use a new folder. `--cpu` selects independently traced targets for evaluation. The same training rows from Metal are used in all four fits. `--gpu` runs seven measured 2560 × 1440 compute passes per method after one warm-up and checks each unique sample against C99. It can be omitted for interactive work. `--json` prints the same record as Visibility.json. Comparison.json retains the array of methods. The package includes the four files that were sampled, with C and Metal decoders. The separate raw `probes` command and existing benchmark identifiers keep their original cubic Float32 grids for historical comparisons.
+
+For every held-out receiver, find the eight interpolation neighbours of a shared grid of cell centres with the same resolution as the finest neural level. Clamp the stencil to the cube. Trace from the receiver to each centre with positive weight against the full scene. Ignore intersections within 0.00005 scene extents of either endpoint. Sum the weights of the occluded segments. A sum above 0.000001 puts the receiver in the leak set, regardless of its brightness or which predictor is being tested. This marks risk of cross-wall interpolation. Actual overestimation is reported separately as **Excess Y**, the mean positive difference in linear luminance on that set, with RGB weights 0.2126, 0.7152 and 0.0722. An empty set or zero reference energy gives no relative error measurement. Visibility.json records the positions, normals and blocked weights.
+
+### Apple M5 measurements
+
+On the example room with two lamps, all models occupied 17,248 bytes. The shared stencil identified 396 of 840 held-out positions. The old outer boundary contained 322. This Release run used independently traced CPU references. Timings cover the shader only and depend on other load.
+
+| Method | Held-out relative MSE | Leak-set relative MSE | Excess Y | GPU ns/query |
+| --- | ---: | ---: | ---: | ---: |
+| Neural field | 0.00604 | 0.00390 | 0.00711 | 2.41 |
+| SH order 2 | 0.03076 | 0.02291 | 0.02169 | 2.91 |
+| SH 2 + visibility | 0.03646 | 0.02763 | 0.02402 | 3.05 |
+| SH order 1 | 0.01822 | 0.01399 | 0.01653 | 1.42 |
+
+Order 1 was faster here. The simple mean-position visibility heuristic made order 2 less accurate in this room. On the [shutter scene](../Examples/Shutters.nlightproject) only 24 of 560 validation receivers were flagged. Their relative errors were 0.01487, 0.08537, 0.08600 and 0.06605 in the same method order. The independent CPU and Metal probe decoders agreed within 0.000002 RGB distance on 10,080 queries spanning three grids and 1, 2, 8 and 32 layers. These are generated fixtures.
 
 ## Decoder timing and cancellation
 
