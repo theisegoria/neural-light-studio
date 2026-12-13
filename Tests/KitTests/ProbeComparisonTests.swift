@@ -125,6 +125,10 @@ private let probeRoot = URL(fileURLWithPath:#filePath).deletingLastPathComponent
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at:folder) }
     try marked.exportComparison(to:folder)
+    for name in ["nlight_decoder.h", "nlight_decode.metal"] {
+        let expected = try Data(contentsOf: probeRoot.appendingPathComponent("Runtime").appendingPathComponent(name))
+        #expect(try Data(contentsOf: folder.appendingPathComponent(name)) == expected)
+    }
     #expect(throws:StudioError.self) { try plain.exportComparison(to:folder) }
     let payload = try #require(marked.package)
     for (name,expected) in zip(payload.study.fileNames,payload.files) {

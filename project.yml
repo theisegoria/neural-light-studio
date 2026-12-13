@@ -105,7 +105,11 @@ targets:
   NeuralLightStudioTests:
     type: bundle.unit-test
     platform: macOS
-    sources: [Tests/KitTests]
+    sources:
+      - path: Tests/KitTests
+      - path: Runtime
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: NeuralLightStudioKit
     settings:

@@ -2,6 +2,10 @@ import Foundation
 import LightRuntime
 import simd
 
+// StudioKit is statically linked into the app, CLI or XCTest bundle. Resolve
+// resources from that image even when the process itself is Xcode's test host.
+private final class DecoderResources: NSObject {}
+
 public struct Measurement: Sendable, Identifiable, Codable {
     public var id: String
     public var bytes: Int
@@ -35,7 +39,8 @@ extension Engine {
 
     static func decoderDirectory() throws -> URL {
         let command = (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])).resolvingSymlinksInPath()
-        let folders = [Bundle.main.resourceURL?.appendingPathComponent("Runtime"),
+        let folders = [Bundle(for: DecoderResources.self).resourceURL?.appendingPathComponent("Runtime"),
+                       Bundle.main.resourceURL?.appendingPathComponent("Runtime"),
                        command.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/Runtime"),
                        command.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Runtime"),
                        URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("Runtime")]

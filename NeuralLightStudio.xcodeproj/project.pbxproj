@@ -28,6 +28,7 @@
 		460AFEAE9567E93234E8F77A /* Engine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D3A142602DA6BB55EBA2FED /* Engine.swift */; };
 		4BE6D8A0EE0BD59649F29054 /* Scene.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E846237693961CD5AC029BF /* Scene.swift */; };
 		4ECA0578B76C46765D70E3A9 /* GeometryStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF2B6E594C7FD8C740212971 /* GeometryStateTests.swift */; };
+		54217214AB21392AF109ED43 /* Runtime in Resources */ = {isa = PBXBuildFile; fileRef = B51DD6360EC48F9EF8156F38 /* Runtime */; };
 		56C9974B0DF3918E96CD2E4E /* StudioPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFA53C64351BC799A0C6D8E2 /* StudioPalette.swift */; };
 		5CD94DEB4AAE81D975FE6241 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF3E472C64F6F32A79ACE9BD /* Theme.swift */; };
 		66163CF0D5AAF9C1D71F0A86 /* Field.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC300957C420CE110C4D49B0 /* Field.swift */; };
@@ -523,6 +524,7 @@
 			buildConfigurationList = 760281216B572E0F61166B5D /* Build configuration list for PBXNativeTarget "NeuralLightStudioTests" */;
 			buildPhases = (
 				6F2EA4DB0F5763041E0870D3 /* Sources */,
+				FF737EAC29F66E4AFB0AD205 /* Resources */,
 				E471804DF903CF6BD1DEC3E7 /* Frameworks */,
 			);
 			buildRules = (
@@ -633,6 +635,14 @@
 				E541DEC08D3E4C9D799E9955 /* NeuralLightStudio.icon in Resources */,
 				92BE4A3814C28FE1C1777652 /* Runtime in Resources */,
 				9AD58B0CD95535DA1F1FB745 /* Shutters.nlightproject in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FF737EAC29F66E4AFB0AD205 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				54217214AB21392AF109ED43 /* Runtime in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
