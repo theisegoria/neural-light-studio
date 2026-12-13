@@ -1,0 +1,56 @@
+import Foundation
+import Testing
+@testable import StudioKit
+
+private func observation(_ value: Double, day: Int = 1, machine: String = "one", gate: String = "cpu",
+                         dirty: Bool = false, hash: String? = nil, threshold: Double? = nil,
+                         better: String = "lower") -> StudioBench.Record {
+    .init(runID:UUID(),format:"studio.bench", schemaVersion:1, tool:Studio.cli, toolVersion:"0.1.0",
+          gitCommit:"1234567", dirty:dirty, date:"2026-01-0\(day)T00:00:00.000Z",
+          machine:.init(id:UUID(uuidString:"C440DBBC-93CE-4ADF-B972-938276C5DD27")!,model:machine, chip:"Test", memory:1024, os:"macOS", configuration:"Release"),
+          gate:gate, metric:"test.latency", value:value, unit:"ms", better:hash == nil ? better : "exact",
+          item:"0.2-S2", threshold:threshold, seed:1, hash:hash)
+}
+
+@Test func benchmarkBoardSeparatesMachinesAndDirtyRuns() throws {
+    let clean = (1...5).map { observation(100,day:$0) }
+    let mixed = clean + [observation(500,day:6,dirty:true), observation(200,day:7,machine:"two"), observation(11,day:8,gate:"gpu")]
+    #expect(StudioBench.status(observation(104),history:mixed) == "regression")
+    #expect(StudioBench.status(observation(103),history:mixed) == "stable")
+    #expect(StudioBench.status(observation(104,machine:"other"),history:mixed) == "baseline needed")
+    #expect(StudioBench.status(observation(6,threshold:5),history:[]) == "regression")
+    #expect(StudioBench.status(observation(2,threshold:3,better:"higher"),history:[]) == "regression")
+    #expect(StudioBench.status(observation(1,hash:"b"),history:[observation(1,hash:"a")]) == "regression")
+    let board = try StudioBench.board(mixed)
+    #expect(board.html == (try StudioBench.board(mixed.reversed())).html)
+    let duplicate = try StudioBench.board(mixed+mixed)
+    #expect(duplicate.markdown == board.markdown)
+    #expect(board.regressions == 1)
+    let simultaneous = [observation(110),observation(99)]
+    #expect(try StudioBench.board(simultaneous).html == StudioBench.board(simultaneous.reversed()).html)
+    #expect(!board.html.contains("<script"))
+}
+
+@Test func benchmarkReportEscapesTextAndRejectsInvalidHistory() throws {
+    let data = try JSONEncoder().encode(observation(1,machine:"a|<script>"))
+    let board = try StudioBench.board(StudioBench.read(data))
+    #expect(board.html.contains("&lt;script&gt;"))
+    #expect(board.markdown.contains("&#124;"))
+    #expect(throws: StudioError.self) { try StudioBench.board([observation(1,hash:"")]) }
+    #expect(throws: (any Error).self) { try StudioBench.read(Data("bad data\n".utf8)) }
+    #expect(throws: StudioError.self) { try StudioBench.run(["--gate","guess"]) }
+    #expect(throws: StudioError.self) { try StudioBench.run(["--out","a","--out","b"]) }
+}
+
+@Test func benchmarkDetectsRemovedAndRenamedMetrics() throws {
+    let before = observation(100,day:1)
+    var after = observation(99,day:2)
+    after.metric = "test.renamed"
+    let report = try StudioBench.board([after,before,after])
+    #expect(report.count == 2)
+    #expect(report.markdown.contains("missing"))
+    let renamed = try StudioBench.board([before,after],aliases:["test.latency":"test.renamed"])
+    #expect(!renamed.markdown.contains("missing"))
+    #expect(renamed.markdown.contains("collecting"))
+    #expect(throws: StudioError.self) { try StudioBench.board([before],aliases:["x":"y","y":"x"]) }
+}

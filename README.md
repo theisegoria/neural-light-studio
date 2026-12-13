@@ -46,6 +46,12 @@ mkdir -p build
 
 [Engine guide](docs/Engine.md) · [Runtime](Runtime) · [Architecture and roadmap](docs/Roadmap.md) · [Contributing](CONTRIBUTING.md) · [Packaging](docs/Release.md)
 
+## Local benchmarks
+
+Run `neural-light bench` to record a local measurement. The [benchmark guide](docs/Benchmarks.md) explains how to compare measurements, combine histories and interpret alerts.
+
+The CPU gate measures the independent held-out tracer and counts dark locations. The GPU gate records relative MSE and boundary error for the trained field and two probe baselines, model bytes, the median 1440p compute time and the peak RGB distance from the portable decoder. The GPU timing excludes display work and repeats the same held-out points.
+
 ## Verification
 
 Run `swift test` for package checks. Run `./script/verify_xcode.sh` to test all three shared schemes and compare the standalone and embedded commands. On a Mac with a graphical login, `./script/test.sh` also builds the application, checks sample reproducibility and export, opens the sample in a dedicated instance and waits for a completed offscreen Metal frame and verified test process exit. Use a new output path for each export.

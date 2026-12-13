@@ -37,6 +37,8 @@ Test 1,000 tickets across two senders in per-sender order and 1,000 interrupted 
 
 ### 0.2-S2 · Benchmark history
 
+**Shared benchmark preview.** The [local benchmark guide](Benchmarks.md) lists the implemented metrics and the remaining noise limitations. Each CLI can generate a combined offline board. Additional metrics and long-duration gates remain proposed.
+
 Add `neural-light bench [--gate cpu|gpu|long] [--out file]`. Record held-out RGB error, leakage and byte-matched probe comparisons from `Compare.swift`, layer accuracy, patch size and overlap error, CPU throughput and GPU frame cost. Document stable metric IDs in the README. Append one `studio.bench` schema 1 JSON record per metric to ignored `.bench/history.jsonl` with tool version, commit or `unknown`, dirty flag, UTC date, machine model, chip, memory, OS, gate, metric, value, unit, better direction, item, threshold and seed.
 
 The proposed `studio-bench` command emits deterministic Markdown and standalone HTML with inline SVG trends, latest values, bounds and status. Separate machines and gates. Use the previous five clean runs per metric, median baseline and noise equal to 1.4826 times median absolute deviation with a floor of 1% of the baseline magnitude. Flag a worsening beyond three noise units, any threshold breach or any exact hash change. Show insufficient history explicitly. Let `--fail-on-regression` return a failing status.

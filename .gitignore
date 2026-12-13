@@ -20,3 +20,4 @@ xcuserdata/
 captures/
 training-cache/
 checkpoints/
+.bench/
