@@ -1,0 +1,85 @@
+import CompanionFormat
+import SwiftUI
+
+struct LibraryScreen: View {
+    @Environment(AppModel.self) private var model
+    var showReview: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if model.store.captures.isEmpty {
+                    Text("No captures on this iPhone yet.").foregroundStyle(.secondary)
+                }
+                ForEach(model.store.captures) { capture in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(capture.url.deletingPathExtension().lastPathComponent).font(.headline)
+                        Text("\(capture.created.formatted(date: .abbreviated, time: .shortened)) · \(capture.shots) shot\(capture.shots == 1 ? "" : "s") · \(ByteCountFormatter.string(fromByteCount: Int64(capture.bytes), countStyle: .file))")
+                            .font(.footnote).foregroundStyle(.secondary)
+                        HStack {
+                            Button("Review") { model.open(capture); showReview() }
+                                .accessibilityIdentifier("review-" + capture.id)
+                            Spacer()
+                            // The bundle is a folder with a declared package type, so the
+                            // share sheet sends it whole through AirDrop or Files.
+                            ShareLink("Send", item: capture.url)
+                                .accessibilityIdentifier("send-" + capture.id)
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    .accessibilityIdentifier("capture-row")
+                    .swipeActions { Button("Delete", role: .destructive) { model.store.delete(capture) } }
+                }
+            }
+            .navigationTitle("Library")
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    NavigationLink("Macs") { MacsScreen() }.accessibilityIdentifier("macs")
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink("Settings") { SettingsScreen() }.accessibilityIdentifier("settings")
+                }
+            }
+            .onAppear { model.store.reload() }
+        }
+    }
+}
+
+struct SettingsScreen: View {
+    @Environment(AppModel.self) private var model
+    @State private var confirming = false
+
+    var body: some View {
+        @Bindable var model = model
+        Form {
+            Section("Capture") {
+                Stepper("Brackets per shot: \(min(model.settings.bracketCount, model.maxBrackets))",
+                        value: $model.settings.bracketCount, in: 1...model.maxBrackets)
+                Picker("Exposure step", selection: $model.settings.stepEV) {
+                    ForEach([1.0, 1.5, 2.0, 3.0], id: \.self) { Text("\($0, specifier: "%g") EV").tag($0) }
+                }
+                Picker("Merged image width", selection: $model.settings.mergedWidth) {
+                    Text("1,024 pixels").tag(1024)
+                    Text("2,016 pixels").tag(2016)
+                }
+                Text("The RAW brackets are always kept at full size beside the merged image.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            Section("Storage") {
+                LabeledContent("Captures", value: "\(model.store.captures.count)")
+                LabeledContent("Storage used", value: ByteCountFormatter.string(fromByteCount: Int64(model.store.storageBytes), countStyle: .file))
+                    .accessibilityIdentifier("storage-used")
+                Button("Delete All Captures", role: .destructive) { confirming = true }
+                    .disabled(model.store.captures.isEmpty)
+                    .accessibilityIdentifier("delete-all")
+            }
+            Section("This iPhone") {
+                CapabilityList(capabilities: model.source.capabilities, isReplay: model.source.isReplay)
+            }
+        }
+        .navigationTitle("Settings")
+        .confirmationDialog("Delete every capture on this iPhone? This cannot be undone.", isPresented: $confirming, titleVisibility: .visible) {
+            Button("Delete All", role: .destructive) { model.store.deleteAll() }
+        }
+    }
+}

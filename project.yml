@@ -52,6 +52,7 @@ targets:
         buildPhase: resources
     dependencies:
       - target: NeuralLightStudioKit
+      - target: CompanionFormat
       - target: NeuralLightStudioCLI
         embed: true
         codeSign: true
@@ -76,10 +77,38 @@ targets:
     sources:
       - path: Sources/Kit
       - path: Sources/Baker
+    dependencies:
+      - target: CompanionFormat
+        link: false
     settings:
       base:
         SKIP_INSTALL: YES
         PRODUCT_MODULE_NAME: NeuralLightStudioKit
+        DEFINES_MODULE: YES
+        SWIFT_INSTALL_OBJC_HEADER: NO
+  CompanionFormat:
+    type: library.static
+    platform: macOS
+    sources:
+      - path: Sources/CompanionFormat
+    settings:
+      base:
+        SKIP_INSTALL: YES
+        PRODUCT_MODULE_NAME: CompanionFormat
+        DEFINES_MODULE: YES
+        SWIFT_INSTALL_OBJC_HEADER: NO
+  CompanionFixtures:
+    type: library.static
+    platform: macOS
+    sources:
+      - path: Sources/CompanionFixtures
+    dependencies:
+      - target: CompanionFormat
+        link: false
+    settings:
+      base:
+        SKIP_INSTALL: YES
+        PRODUCT_MODULE_NAME: CompanionFixtures
         DEFINES_MODULE: YES
         SWIFT_INSTALL_OBJC_HEADER: NO
   NeuralLightStudioCLI:
@@ -89,6 +118,7 @@ targets:
     sources: [Sources/CLI]
     dependencies:
       - target: NeuralLightStudioKit
+      - target: CompanionFormat
     settings:
       base:
         PRODUCT_NAME: "neural-light"
@@ -112,6 +142,8 @@ targets:
         buildPhase: resources
     dependencies:
       - target: NeuralLightStudioKit
+      - target: CompanionFormat
+      - target: CompanionFixtures
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.theisegoria.neurallightstudio.tests

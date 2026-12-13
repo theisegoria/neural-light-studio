@@ -1,0 +1,120 @@
+import CompanionFixtures
+import CompanionFormat
+import Foundation
+import Testing
+
+func scratch(_ name: String = "bundle") throws -> URL {
+    let url = FileManager.default.temporaryDirectory
+        .appendingPathComponent("light-reference-tests-" + UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    return url.appendingPathComponent(name + "." + CaptureBundle.fileExtension, isDirectory: true)
+}
+
+private func rewriteManifest(_ bundle: URL, _ change: (inout [String: Any]) -> Void) throws {
+    let url = bundle.appendingPathComponent(CaptureBundle.manifestName)
+    var object = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+    change(&object)
+    try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]).write(to: url)
+}
+
+@Test func syntheticBundleRoundTrips() throws {
+    let url = try scratch()
+    let written = try SyntheticLightReference.write(to: url)
+    let read = try CaptureBundle(url: url)
+    #expect(read.manifest == written.manifest)
+    #expect(read.manifest.format == "io.github.theisegoria.lightreference")
+    #expect(read.manifest.formatVersion == 1)
+    #expect(LightReferenceInfo.shots(read.manifest) == ["01"])
+    #expect(read.manifest.files.map(\.role) == ["raw", "raw", "raw", "hdr", "camera", "geometry", "lights"])
+    #expect(read.totalBytes < 2 << 20)
+    let camera = try ShotCamera(read.data(LightReferenceInfo.cameraPath("01")))
+    #expect(camera == SyntheticLightReference.camera())
+    let radiance = try RadianceImage(read.data(LightReferenceInfo.radiancePath("01")))
+    #expect(radiance == (try SyntheticLightReference.knownRadiance()))
+}
+
+@Test func fixtureBytesAreDeterministic() throws {
+    let first = try SyntheticLightReference.files(), second = try SyntheticLightReference.files()
+    #expect(first.map(\.data) == second.map(\.data))
+    #expect(try SyntheticLightReference.manifest().encoded() == SyntheticLightReference.manifest().encoded())
+}
+
+@Test func hashMismatchRejectsTheWholeBundle() throws {
+    let url = try scratch()
+    try SyntheticLightReference.write(to: url)
+    let camera = url.appendingPathComponent(LightReferenceInfo.cameraPath("01"))
+    var bytes = try Data(contentsOf: camera)
+    bytes[bytes.count / 2] ^= 1
+    try bytes.write(to: camera)
+    #expect(throws: CaptureError.self) { try CaptureBundle(url: url) }
+}
+
+@Test func missingFileAndWrongSizeAreRejected() throws {
+    let url = try scratch()
+    try SyntheticLightReference.write(to: url)
+    try FileManager.default.removeItem(at: url.appendingPathComponent(LightReferenceInfo.lightsPath))
+    #expect(throws: CaptureError.self) { try CaptureBundle(url: url) }
+}
+
+@Test func newerFormatVersionNamesBothVersions() throws {
+    let url = try scratch()
+    try SyntheticLightReference.write(to: url)
+    try rewriteManifest(url) { $0["formatVersion"] = 7 }
+    do {
+        _ = try CaptureBundle(url: url)
+        Issue.record("A newer format version was accepted.")
+    } catch let error as CaptureError {
+        #expect(error.message.contains("7") && error.message.contains("version 1"))
+    }
+}
+
+@Test func otherFormatsAndUnsafePathsAreRejected() throws {
+    let url = try scratch()
+    try SyntheticLightReference.write(to: url)
+    try rewriteManifest(url) { $0["format"] = "io.github.theisegoria.facecapture" }
+    #expect(throws: CaptureError.self) { try CaptureBundle(url: url) }
+    for path in ["../escape.json", "/absolute", "shots//camera.json", ".hidden", "manifest.json", "a\\b"] {
+        #expect(!CaptureBundle.isSafe(path: path))
+    }
+    #expect(CaptureBundle.isSafe(path: "shots/01/camera.json"))
+}
+
+@Test func unknownManifestFieldsAreIgnoredAndKeptByACopy() throws {
+    let url = try scratch()
+    try SyntheticLightReference.write(to: url)
+    try rewriteManifest(url) { $0["futureField"] = ["kept": true] }
+    let bundle = try CaptureBundle(url: url)
+    let copy = try bundle.copy(to: url.deletingLastPathComponent().appendingPathComponent("copy.lightreference"))
+    let original = try Data(contentsOf: url.appendingPathComponent(CaptureBundle.manifestName))
+    #expect(try Data(contentsOf: copy.url.appendingPathComponent(CaptureBundle.manifestName)) == original)
+    #expect(String(decoding: original, as: UTF8.self).contains("futureField"))
+    #expect(throws: CaptureError.self) { try bundle.copy(to: copy.url) }
+}
+
+@Test func radianceFileRoundTripsAndRejectsDamage() throws {
+    var image = try RadianceImage(width: 3, height: 2)
+    image.set(1, 1, SIMD3(0.25, 4, 1e-3))
+    image.set(2, 0, .zero, flag: RadianceImage.Flag.clipped)
+    let data = try image.encoded()
+    #expect(try RadianceImage(data) == image)
+    #expect(throws: CaptureError.self) { try RadianceImage(data.dropLast(4)) }
+    #expect(throws: CaptureError.self) { try RadianceImage(Data("nope".utf8)) }
+}
+
+@Test func downsamplingAveragesValidPixelsAndKeepsFlags() throws {
+    var image = try RadianceImage(width: 4, height: 2)
+    for y in 0..<2 { for x in 0..<2 { image.set(x, y, SIMD3(repeating: Float(x + 2 * y))) } }
+    for y in 0..<2 { for x in 2..<4 { image.set(x, y, .zero, flag: RadianceImage.Flag.clipped) } }
+    let small = try image.downsampled(maxWidth: 2)
+    #expect(small.width == 2 && small.height == 1)
+    #expect(small.rgb(0, 0) == SIMD3(repeating: 1.5) && small.flag(0, 0) == RadianceImage.Flag.valid)
+    #expect(small.flag(1, 0) == RadianceImage.Flag.clipped)
+}
+
+@Test func cameraScalingKeepsTheFieldOfView() throws {
+    let camera = SyntheticLightReference.camera().scaled(width: 32, height: 24)
+    #expect(camera.imageSize == [32, 24] && camera.intrinsics == [32, 32, 16, 12])
+    var broken = SyntheticLightReference.camera()
+    broken.pose.removeLast()
+    #expect(throws: CaptureError.self) { try broken.encoded() }
+}

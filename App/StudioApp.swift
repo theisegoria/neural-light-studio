@@ -7,10 +7,11 @@ import StudioKit
         DocumentGroup { (document: StudioDocument) in
             Editor(document: document)
                 .studioHistory(document)
+                .captureImport(document)
                 .frame(minWidth: 940, minHeight: 600)
         } makeDocument: { configuration, _ in StudioDocument(configuration: configuration) }
         .defaultSize(width: 1000, height: 640)
-        .commands { InspectorCommands(); StudioCommands() }
+        .commands { InspectorCommands(); StudioCommands(); CaptureCommands() }
         Settings {
             Form {
                 Toggle("Show viewport metrics", isOn: $showMetrics)

@@ -1,0 +1,75 @@
+name: LightReferenceCapture
+options:
+  deploymentTarget:
+    iOS: "27.0"
+  xcodeVersion: "27.2"
+  createIntermediateGroups: true
+  developmentLanguage: en
+packages:
+  NeuralLightStudio:
+    path: ..
+fileGroups:
+  - project.yml
+  - docs
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "27.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    DEVELOPMENT_TEAM: ''
+    CODE_SIGNING_ALLOWED: NO
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+targets:
+  LightReference:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+        excludes: ["Info.plist"]
+      - path: Fixtures/Sample.lightreference
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: NeuralLightStudio
+        product: CompanionFormat
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.theisegoria.neurallightstudio.capture
+        PRODUCT_NAME: "Light Reference"
+        PRODUCT_MODULE_NAME: LightReference
+        INFOPLIST_FILE: Sources/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+    scheme:
+      testTargets: [LightReferenceTests, LightReferenceUITests]
+      gatherCoverageData: false
+  LightReferenceTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests/Unit
+      - path: ../Tests/CompanionFormatTests
+    dependencies:
+      - target: LightReference
+      - package: NeuralLightStudio
+        product: CompanionFormat
+      - package: NeuralLightStudio
+        product: CompanionFixtures
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.theisegoria.neurallightstudio.capture.tests
+        GENERATE_INFOPLIST_FILE: YES
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Light Reference.app/Light Reference"
+  LightReferenceUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests/UI]
+    dependencies:
+      - target: LightReference
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.theisegoria.neurallightstudio.capture.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: LightReference

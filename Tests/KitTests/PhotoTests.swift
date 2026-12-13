@@ -1,0 +1,342 @@
+import CompanionFixtures
+import CompanionFormat
+import Foundation
+import simd
+import Testing
+@testable import StudioKit
+
+private func workFolder(_ name: String) throws -> URL {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent("photo-\(name)-\(UUID().uuidString)",isDirectory:true)
+    try FileManager.default.createDirectory(at:url,withIntermediateDirectories:true)
+    return url
+}
+
+/// Fewer rays than the default keep the CPU trace short. The view is still exact for the test's purpose.
+private func quickProject() -> Project {
+    var project = Project()
+    project["rays"] = 8
+    return project
+}
+
+/// Repeatable noise in −1…1.
+private struct Noise {
+    var state: UInt64 = 0x9E3779B97F4A7C15
+    mutating func next() -> Float {
+        state = state &* 6364136223846793005 &+ 1442695040888963407
+        return Float(state >> 40)/Float(1 << 23)-1
+    }
+}
+
+private func syntheticPhoto(_ view: ViewRender, scales: [Float], noise amount: Float) throws -> RadianceImage {
+    var photo = try view.image(gains:scales)
+    var noise = Noise()
+    for i in 0..<(view.width*view.height) where view.hit[i] {
+        for c in 0..<3 { photo.pixels[i*4+c] *= 1+amount*noise.next() }
+    }
+    return photo
+}
+
+@Test func theFixtureRoomIsTheStudioExampleRoom() throws {
+    let imported = try GLTF.read(RoomGLTF.room(SyntheticLightReference.room()))
+    let room = try BakeScene.room(1.2)
+    #expect(imported.count == room.count)
+    for face in room {
+        let corners = [face.a,face.b,face.c]
+        let match = imported.contains { other in
+            [other.a,other.b,other.c].allSatisfy { p in corners.contains { simd_distance($0,p) < 1e-5 } }
+                && simd_reduce_max(simd_abs(other.color-face.color)) < 1e-3
+                && simd_dot(other.normal,face.normal) > 0.999
+        }
+        #expect(match,"no imported triangle for \(corners)")
+    }
+}
+
+@Test func aRenderedViewSeesTheRoomFromTheFixtureCamera() throws {
+    let project = quickProject()
+    let camera = SyntheticLightReference.camera()
+    let view = try Engine.renderView(project,camera:camera,direct:true)
+    #expect(view.width == 64 && view.height == 48 && view.layers == 2)
+    // The camera stands outside the open side and looks in: the centre of the image is the back wall.
+    let centre = 24*64+32
+    #expect(view.hit[centre])
+    #expect(view.hit.filter { $0 }.count > 1500)
+    for k in 0..<2 { #expect(simd_reduce_min(view.radiance[k][centre]) > 0) }
+    // Indirect only is darker everywhere, and never negative.
+    let indirect = try Engine.renderView(project,camera:camera,direct:false)
+    #expect(indirect.hit == view.hit)
+    for i in view.hit.indices where view.hit[i] {
+        for k in 0..<2 {
+            #expect(simd_reduce_min(indirect.radiance[k][i]) >= 0)
+            #expect(simd_reduce_min(view.radiance[k][i]-indirect.radiance[k][i]) >= -1e-6)
+        }
+    }
+    // The left wall is the red one, so a pixel on it is redder than it is green.
+    let left = 24*64+8
+    #expect(view.hit[left] && view.radiance[0][left].x > 2*view.radiance[0][left].y)
+    // A ray that leaves the scene is flagged empty in the image.
+    let image = try view.image(gains:Engine.gains(project))
+    let miss = try #require(view.hit.firstIndex(of:false))
+    #expect(image.pixels[miss*4+3] == RadianceImage.Flag.empty)
+    #expect(throws: StudioError.self) { try view.image(gains:[1]) }
+}
+
+@Test func comparePhotoRecoversUnknownLayerScalesFromANoisyPhoto() throws {
+    let project = quickProject()
+    let view = try Engine.renderView(project,camera:SyntheticLightReference.camera(),direct:true)
+    let truth: [Float] = [2.5,0.4]
+    var photo = try syntheticPhoto(view,scales:truth,noise:0.02)
+    // Two clipped pixels and one black pixel must not enter the fit.
+    let lit = view.hit.indices.filter { view.hit[$0] }
+    for i in lit.prefix(2) { photo.pixels[i*4+3] = RadianceImage.Flag.clipped }
+    photo.pixels[lit[2]*4+3] = RadianceImage.Flag.black
+    let result = try PhotoCompare.compare(project:project,photo:photo,render:view,lampsOn:nil,captureId:"test",shot:"01",
+                                          direct:true,indirectSource:"cpu-reference")
+    let report = result.report
+    #expect(report.status == "exploratory" && report.notice == PhotoComparison.noticeText)
+    // Surfaces no light reaches are zero in the synthetic photo and count as black too.
+    #expect(report.maskedClipped == 2 && report.maskedBlack >= 1 && report.maskedGlossy == 0)
+    #expect(report.maskedOutsideScene == view.hit.filter { !$0 }.count)
+    #expect(report.pixels == lit.count-2-report.maskedBlack && report.pixels > 1500)
+    for k in 0..<2 {
+        let scale = try #require(report.layers[k].scale)
+        #expect(abs(scale/Double(truth[k])-1) < 0.01,"layer \(k) scale \(scale)")
+        #expect(report.layers[k].lit && report.layers[k].id == "lamp\(k)")
+    }
+    #expect(report.medianAbsLog2Error < 0.05)
+    #expect(report.shareWithinOneStop == 1)
+    #expect(result.error.pixels[lit[0]*4+3] == RadianceImage.Flag.empty)
+    #expect(result.error.pixels[lit[10]*4+3] == RadianceImage.Flag.valid)
+}
+
+@Test func theMatteMaskKeepsGlossyPixelsOutOfTheFit() throws {
+    let project = quickProject()
+    let view = try Engine.renderView(project,camera:SyntheticLightReference.camera(),direct:true)
+    let truth: [Float] = [1.6,0.9]
+    var photo = try syntheticPhoto(view,scales:truth,noise:0.02)
+    // A highlight: a block of pixels eight times brighter than a matte surface would be.
+    var matte = [Bool](repeating:true,count:64*48), glossy = 0
+    for y in 14..<34 {
+        for x in 12..<40 where view.hit[y*64+x] {
+            for c in 0..<3 { photo.pixels[(y*64+x)*4+c] *= 8 }
+            matte[y*64+x] = false
+            glossy += 1
+        }
+    }
+    #expect(glossy > 300)
+    let open = try PhotoCompare.compare(project:project,photo:photo,render:view,lampsOn:nil,captureId:"test",shot:"01",
+                                        direct:true,indirectSource:"cpu-reference").report
+    let masked = try PhotoCompare.compare(project:project,photo:photo,render:view,lampsOn:nil,matte:matte,captureId:"test",
+                                          shot:"01",direct:true,indirectSource:"cpu-reference").report
+    #expect(masked.maskedGlossy == glossy && masked.pixels == open.pixels-glossy)
+    for k in 0..<2 { #expect(abs(try #require(masked.layers[k].scale)/Double(truth[k])-1) < 0.01) }
+    #expect(masked.medianAbsLog2Error < 0.05 && masked.shareWithinOneStop == 1)
+    // Without the mask the highlight pulls the fit away and shows in the error.
+    #expect(open.shareWithinOneStop < 1)
+    let worst = (0..<2).map { abs((open.layers[$0].scale ?? 0)/Double(truth[$0])-1) }.max() ?? 0
+    #expect(worst > 0.01)
+    #expect(throws: StudioError.self) {
+        try PhotoCompare.compare(project:project,photo:photo,render:view,lampsOn:nil,matte:[true],captureId:"test",shot:"01",
+                                 direct:true,indirectSource:"cpu-reference")
+    }
+}
+
+@Test func lampsRecordedAsOffAreNotFitted() throws {
+    let project = quickProject()
+    let view = try Engine.renderView(project,camera:SyntheticLightReference.camera(),direct:true)
+    let photo = try syntheticPhoto(view,scales:[0.7,0],noise:0.01)
+    let report = try PhotoCompare.compare(project:project,photo:photo,render:view,lampsOn:["Lamp 1"],captureId:"test",
+                                          shot:"01",direct:true,indirectSource:"cpu-reference").report
+    #expect(report.layers[0].lit && !report.layers[1].lit && report.layers[1].scale == nil)
+    #expect(abs(try #require(report.layers[0].scale)/0.7-1) < 0.01)
+    #expect(report.medianAbsLog2Error < 0.05)
+    // Names that match nothing fit every layer and say so.
+    let unknown = PhotoCompare.litLayers(project,layers:2,lampsOn:["Desk"])
+    #expect(unknown.lit == [true,true] && unknown.warnings.count == 1)
+    #expect(PhotoCompare.litLayers(project,layers:2,lampsOn:nil).warnings.isEmpty)
+}
+
+@Test func scaleFittingSolvesSmallExactCases() throws {
+    let a: [V3] = [V3(1,0.5,0.2),V3(0.1,0.1,0.1),V3(0.4,0.9,0.3),V3(0.2,0.2,0.8)]
+    let b: [V3] = [V3(0.1,0.3,0.6),V3(0.9,0.8,0.7),V3(0.2,0.1,0.5),V3(0.6,0.1,0.1)]
+    let photo = a.indices.map { a[$0]*3+b[$0]*0.25 }
+    let scales = try PhotoCompare.fitScales(photo:photo,layers:[a,b])
+    #expect(abs(scales[0]-3) < 1e-4 && abs(scales[1]-0.25) < 1e-4)
+    #expect(PhotoCompare.solve([[2,1],[1,3]],[3,5]).map { abs($0[0]-0.8) < 1e-12 && abs($0[1]-1.4) < 1e-12 } == true)
+    #expect(PhotoCompare.solve([[1,2],[2,4]],[1,2]) == nil)
+    #expect(throws: StudioError.self) { try PhotoCompare.fitScales(photo:[],layers:[[]]) }
+}
+
+@Test func rigidAlignmentRecoversARotationAndATranslation() throws {
+    let rotation = simd_quatf(angle:0.7,axis:simd_normalize(V3(0.2,1,-0.3)))
+    let offset = V3(1.5,-0.25,3)
+    let points = [V3(0,0,0),V3(2,0,0),V3(0,1.2,0),V3(0.4,0.3,2),V3(1.7,1.1,0.6)]
+    let pairs = points.map { p -> RigidAlignment.Pair in
+        let q = rotation.act(p)+offset
+        return RigidAlignment.Pair(capture:[p.x,p.y,p.z],room:[q.x,q.y,q.z])
+    }
+    let fit = try RigidAlignment.fit(pairs)
+    #expect(fit.rmsMeters < 1e-4)
+    let moved = fit.transform*SIMD4(0.9,0.5,1.1,1)
+    #expect(simd_distance(V3(moved.x,moved.y,moved.z),rotation.act(V3(0.9,0.5,1.1))+offset) < 1e-4)
+    #expect(abs(simd_determinant(fit.transform)-1) < 1e-4)
+    #expect(throws: StudioError.self) { try RigidAlignment.fit(Array(pairs.prefix(2))) }
+    let line = (0..<4).map { RigidAlignment.Pair(capture:[Float($0),0,0],room:[0,Float($0),0]) }
+    #expect(throws: StudioError.self) { try RigidAlignment.fit(line) }
+
+    // A capture taken in another frame lines up with the room once aligned.
+    let project = quickProject()
+    let camera = SyntheticLightReference.camera()
+    let reference = try Engine.renderView(project,camera:camera,direct:false)
+    let inverse = fit.transform.inverse
+    var shifted = camera
+    let column = { (i: Int) in SIMD4(camera.pose[i*4],camera.pose[i*4+1],camera.pose[i*4+2],camera.pose[i*4+3]) }
+    let pose = inverse*simd_float4x4(columns:(column(0),column(1),column(2),column(3)))
+    shifted.pose = [pose.columns.0,pose.columns.1,pose.columns.2,pose.columns.3].flatMap { [$0.x,$0.y,$0.z,$0.w] }
+    let aligned = try Engine.renderView(project,camera:shifted,direct:false,alignment:fit.transform)
+    #expect(zip(aligned.hit,reference.hit).filter { $0 != $1 }.count < 20)
+}
+
+@Test func renderViewAndComparePhotoRunFromTheCommandLine() throws {
+    let folder = try workFolder("cli")
+    defer { try? FileManager.default.removeItem(at:folder) }
+    let projectFile = folder.appendingPathComponent("Room.\(Studio.projectExtension)")
+    try quickProject().encoded().write(to:projectFile)
+    let bundle = try SyntheticLightReference.write(to:folder.appendingPathComponent("Sample.lightreference"))
+    let cameraFile = bundle.url.appendingPathComponent("shots/01/camera.json")
+
+    let viewFile = folder.appendingPathComponent("view.f32")
+    let line = try Engine.run(["render-view",projectFile.path,"--camera",cameraFile.path,"--out",viewFile.path,"--direct","--width","32"])
+    #expect(line.contains("32 × 24") && line.contains("exploratory"))
+    let view = try RadianceImage(Data(contentsOf:viewFile))
+    #expect(view.width == 32 && view.height == 24)
+    #expect(throws: (any Error).self) {
+        try Engine.run(["render-view",projectFile.path,"--camera",cameraFile.path,"--out",viewFile.path])
+    }
+
+    // The fixture photo is a brightness ramp, not a render: the comparison runs and reports a large error.
+    let out = folder.appendingPathComponent("compare"), bench = folder.appendingPathComponent("bench.jsonl")
+    let text = try Engine.run(["compare-photo",projectFile.path,bundle.url.path,"--shot","01","--width","32","--out",out.path,
+                               "--bench",bench.path])
+    let report = try JSONDecoder().decode(PhotoComparison.self,from:Data(text.utf8))
+    #expect(report.status == "exploratory" && report.width == 32 && report.height == 24 && report.shot == "01")
+    #expect(report.captureId == SyntheticLightReference.manifest().captureId)
+    #expect(report.maskedClipped > 0 && report.pixels > 0 && report.medianAbsLog2Error > 0.05)
+    #expect(report.layers.map(\.lit) == [true,true])
+    for name in ["report.json","error.f32","render.f32","error.png"] {
+        #expect(FileManager.default.fileExists(atPath:out.appendingPathComponent(name).path))
+    }
+    #expect(try RadianceImage(Data(contentsOf:out.appendingPathComponent("error.f32"))).width == 32)
+    #expect(try Data(contentsOf:out.appendingPathComponent("error.png")).prefix(4) == Data([0x89,0x50,0x4E,0x47]))
+    let records = try StudioBench.read(Data(contentsOf:bench))
+    #expect(records.count == 3 && records.allSatisfy { $0.gate == "photo-compare" && $0.threshold == nil })
+    #expect(records.map(\.metric) == ["light.photo.medianAbsLog2","light.photo.withinOneStop","light.photo.pixels"])
+    #expect(records[0].value == report.medianAbsLog2Error)
+    // A second run appends, and an existing output folder is refused.
+    _ = try Engine.run(["compare-photo",projectFile.path,bundle.url.path,"--width","32","--bench",bench.path])
+    #expect(try StudioBench.read(Data(contentsOf:bench)).count == 6)
+    #expect(throws: StudioError.self) { try Engine.run(["compare-photo",projectFile.path,bundle.url.path,"--out",out.path]) }
+    #expect(throws: StudioError.self) { try Engine.run(["compare-photo",projectFile.path,bundle.url.path,"--shot","07"]) }
+    #expect(throws: StudioError.self) { try Engine.run(["compare-photo",projectFile.path,bundle.url.path,"--width","4"]) }
+}
+
+@Test func importCaptureCopiesTheBundleAndPinsItInHistory() throws {
+    let folder = try workFolder("import")
+    defer { try? FileManager.default.removeItem(at:folder) }
+    let plain = folder.appendingPathComponent("Plain.\(Studio.projectExtension)")
+    try Project().encoded().write(to:plain)
+    let project = folder.appendingPathComponent("Room.\(Studio.projectExtension)")
+    _ = try HistoryCommand.run(["init",plain.path,"--out",project.path],tool:Studio.cli,extensions:[Studio.projectExtension]) { bytes,_ in
+        _ = try Project.read(bytes)
+    }
+    let source = try workFolder("source")
+    defer { try? FileManager.default.removeItem(at:source) }
+    let bundle = try SyntheticLightReference.write(to:source.appendingPathComponent("Sample.lightreference"))
+
+    // A project without history has nowhere to record the capture, and nothing is copied.
+    #expect(throws: StudioError.self) { try Engine.run(["import-capture",bundle.url.path,"--project",plain.path]) }
+    #expect(!FileManager.default.fileExists(atPath:folder.appendingPathComponent("captures").path))
+
+    let text = try Engine.run(["import-capture",bundle.url.path,"--project",project.path])
+    let summary = try JSONDecoder().decode(CaptureImport.Summary.self,from:Data(text.utf8))
+    #expect(summary.path == "captures/Sample.lightreference" && summary.role == "lightreference-5c0e1d2a")
+    #expect(summary.shots == ["01"] && summary.hasRoom && summary.hasLights && summary.bytes == bundle.totalBytes)
+    let copied = try CaptureBundle(url:folder.appendingPathComponent("captures/Sample.lightreference"))
+    #expect(copied.manifest.captureId == bundle.manifest.captureId)
+    let history = try HistoryTimeline(data:Data(contentsOf:project),tool:Studio.cli)
+    let reference = try #require(history.references.first)
+    #expect(reference.kind == "capture" && reference.role == summary.role && reference.sha256 == summary.sha256)
+    #expect(reference.sha256 == CaptureBundle.sha256(try Data(contentsOf:copied.url.appendingPathComponent("manifest.json"))))
+    _ = try Project.read(history.current)
+
+    // The same capture twice is refused and leaves the first copy alone.
+    #expect(throws: StudioError.self) { try Engine.run(["import-capture",bundle.url.path,"--project",project.path]) }
+    #expect((try? CaptureBundle(url:copied.url)) != nil)
+
+    // One changed byte rejects the whole bundle, with nothing copied.
+    let damaged = source.appendingPathComponent("Damaged.lightreference")
+    try FileManager.default.copyItem(at:bundle.url,to:damaged)
+    var bytes = try Data(contentsOf:damaged.appendingPathComponent("shots/01/radiance.f32"))
+    bytes[bytes.count-1] ^= 1
+    try bytes.write(to:damaged.appendingPathComponent("shots/01/radiance.f32"))
+    #expect(throws: StudioError.self) {
+        try Engine.run(["import-capture",damaged.path,"--project",project.path,"--role","second"])
+    }
+    #expect(!FileManager.default.fileExists(atPath:folder.appendingPathComponent("captures/Damaged.lightreference").path))
+    #expect(try HistoryTimeline(data:Data(contentsOf:project),tool:Studio.cli).references.count == 1)
+}
+
+@Test func aScannedRoomAndItsLampsImportIntoAProject() throws {
+    let folder = try workFolder("scan")
+    defer { try? FileManager.default.removeItem(at:folder) }
+    // The fixture room as a scan would deliver it: one anchor per surface class, each with its own transform.
+    let anchors = SyntheticLightReference.room().enumerated().map { index,surface -> ScanAnchor in
+        let shift = SIMD3<Float>(Float(index)*0.1,0,0)
+        return ScanAnchor(transform:[1,0,0,0, 0,1,0,0, 0,0,1,0, shift.x,shift.y,shift.z,1],
+                          positions:surface.positions.map { $0-shift },indices:surface.indices,
+                          classes:[String](repeating:surface.name,count:surface.triangleCount))
+    }
+    let colors = Dictionary(uniqueKeysWithValues:SyntheticLightReference.room().map { ($0.name,$0.baseColor) })
+    let merged = try RoomScan.merge(anchors,cellSize:0.01,colors:colors)
+    #expect(merged.sourceTriangles == 30 && merged.triangles == 30 && merged.surfaces.count == 6)
+    let roomFile = folder.appendingPathComponent("room.gltf"), lightsFile = folder.appendingPathComponent("lights.gltf")
+    try RoomGLTF.room(merged.surfaces).write(to:roomFile)
+    try RoomGLTF.lights(SyntheticLightReference.lamps()).write(to:lightsFile)
+
+    let project = folder.appendingPathComponent("Scan.\(Studio.projectExtension)")
+    _ = try Engine.run(["import",roomFile.path,"--out",project.path])
+    let lit = folder.appendingPathComponent("Lit.\(Studio.projectExtension)")
+    _ = try Engine.run(["lights",project.path,"--from",lightsFile.path,"--out",lit.path])
+    let result = try Project.read(Data(contentsOf:lit))
+    #expect(result.lights?.map(\.name) == ["Warm lamp","Cool lamp"])
+    let scene = try BakeScene(result)
+    #expect(scene.surfaces.count == 30 && scene.lights?.count == 2)
+    // The imported scan renders from the capture's camera like the built-in room does.
+    var quick = result
+    quick["rays"] = 4
+    let view = try Engine.renderView(quick,camera:SyntheticLightReference.camera(),direct:true)
+    #expect(view.hit[24*64+32] && view.hit.filter { $0 }.count > 1500)
+}
+
+@Test func scanMergingDecimatesToTheTriangleLimit() throws {
+    // A 40 × 40 grid of 2.5 cm quads on the floor: 3,200 triangles.
+    var positions = [SIMD3<Float>](), indices = [UInt32]()
+    for z in 0...40 { for x in 0...40 { positions.append(SIMD3(Float(x)*0.025,0,Float(z)*0.025)) } }
+    for z in 0..<40 {
+        for x in 0..<40 {
+            let i = UInt32(z*41+x)
+            indices += [i,i+41,i+1, i+1,i+41,i+42]
+        }
+    }
+    let anchor = ScanAnchor(positions:positions,indices:indices,classes:[String](repeating:"floor",count:3200))
+    let full = try RoomScan.merge([anchor],cellSize:0.01)
+    #expect(full.triangles == 3200 && full.cellSize == 0.01)
+    #expect(full.surfaces.first?.baseColor == RoomScan.defaultBaseColor)
+    let reduced = try RoomScan.merge([anchor],cellSize:0.01,maximumTriangles:400)
+    #expect(reduced.sourceTriangles == 3200 && reduced.triangles <= 400 && reduced.triangles > 0 && reduced.cellSize > 0.01)
+    // Decimation keeps the floor's outline.
+    let xs = reduced.surfaces.flatMap(\.positions).map(\.x)
+    #expect((xs.min() ?? 1) < 0.1 && (xs.max() ?? 0) > 0.9)
+    #expect(try RoomGLTF.readRoom(RoomGLTF.room(reduced.surfaces)).reduce(0) { $0+$1.triangleCount } == reduced.triangles)
+    #expect(RoomScan.baseColor(sample:SIMD3(0.4,0.2,0.1),card:SIMD3(0.2,0.2,0.2)) == SIMD3(0.36,0.18,0.09))
+    #expect(RoomScan.baseColor(sample:SIMD3(1,1,1),card:.zero) == nil)
+}

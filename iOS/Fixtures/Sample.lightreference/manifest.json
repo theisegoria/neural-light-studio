@@ -1,0 +1,110 @@
+{
+  "app" : {
+    "build" : "1",
+    "name" : "Light Reference",
+    "version" : "0.1.0"
+  },
+  "captureId" : "5C0E1D2A-6B7F-4A31-9E58-0A1B2C3D4E5F",
+  "clock" : {
+    "source" : "synthetic",
+    "unit" : "s"
+  },
+  "createdAt" : "2026-12-14T00:00:00Z",
+  "device" : {
+    "capabilities" : [
+
+    ],
+    "model" : "Synthetic1,1",
+    "systemVersion" : "27.0"
+  },
+  "files" : [
+    {
+      "bytes" : 49296,
+      "path" : "shots/01/bracket-0.f32",
+      "role" : "raw",
+      "sha256" : "1dc9a051b4df1419f6575caa074b9effe81555fe8a1e5f593c34e1636ed5ff82"
+    },
+    {
+      "bytes" : 49296,
+      "path" : "shots/01/bracket-1.f32",
+      "role" : "raw",
+      "sha256" : "13abacb4a4d2e46f8707f8cbf6c3968061acf0ff9364856325be6f39b27f4f27"
+    },
+    {
+      "bytes" : 49296,
+      "path" : "shots/01/bracket-2.f32",
+      "role" : "raw",
+      "sha256" : "2c9631a809d5283330ba69a22b97af2a0512c99bfb7991edb6cb881254a3a402"
+    },
+    {
+      "bytes" : 49296,
+      "path" : "shots/01/radiance.f32",
+      "role" : "hdr",
+      "sha256" : "838edef2d2d3843279f235b9f0a31c8867799143508b8bfb461f244c51bbe100"
+    },
+    {
+      "bytes" : 496,
+      "path" : "shots/01/camera.json",
+      "role" : "camera",
+      "sha256" : "6cc17da59a892cf89ef169f3ee752b67a6d1edec7c244073a6c9b08fcd40a53e"
+    },
+    {
+      "bytes" : 8430,
+      "path" : "room.gltf",
+      "role" : "geometry",
+      "sha256" : "40784edd8d39be9898b2af56dde1e19da94d26a1599e7c6aa2492f164d782b33"
+    },
+    {
+      "bytes" : 1140,
+      "path" : "lights.gltf",
+      "role" : "lights",
+      "sha256" : "aa9fe475d885570f85f3e1c5589e5f801e01464d48ecc7ce200dd104b3740e83"
+    }
+  ],
+  "format" : "io.github.theisegoria.lightreference",
+  "formatVersion" : 1,
+  "notes" : "Synthetic fixture. Not a photograph.",
+  "studio" : {
+    "lampsOn" : {
+      "01" : [
+        "Warm lamp",
+        "Cool lamp"
+      ]
+    },
+    "linear" : true,
+    "notes" : "Both lamps on.",
+    "surfaceColors" : {
+      "ceiling" : [
+        0.57890606,
+        0.57890606,
+        0.57890606
+      ],
+      "floor" : [
+        0.57890606,
+        0.57890606,
+        0.57890606
+      ],
+      "table" : [
+        0.57890606,
+        0.57890606,
+        0.57890606
+      ],
+      "wall" : [
+        0.57890606,
+        0.57890606,
+        0.57890606
+      ],
+      "wall-green" : [
+        0.0028788275,
+        0.26840952,
+        0.15618186
+      ],
+      "wall-red" : [
+        0.68141925,
+        0.017744506,
+        0.0050041866
+      ]
+    },
+    "units" : "relative"
+  }
+}

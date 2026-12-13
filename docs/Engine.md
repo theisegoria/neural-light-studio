@@ -97,3 +97,21 @@ One Apple M5 run used the sample room, 840 held-out points, 32 rays per sample a
 | 32 | 29,128 | 0.00453 | 2.080 | 23.63 |
 
 The 32-layer model offers independent gains with a larger field and higher decode time. Summed error did not consistently improve with layer count. The largest observed C versus Metal RGB distance in this study was 0.00000514.
+
+## Photo comparison (exploratory)
+
+The Light Reference iPhone app photographs a real room as linear HDR with known lamps, a camera pose and a scanned room. Three commands use such a capture. The capture format is described in [the fixture notes](../iOS/docs/FIXTURES.md).
+
+```
+neural-light import-capture Room.lightreference --project Room.nlightproject
+neural-light render-view Room.nlightproject --camera camera.json --out view.f32 --direct
+neural-light compare-photo Room.nlightproject captures/Room.lightreference --shot 01 --out compare
+```
+
+`import-capture` checks every hash in the capture, copies the folder to `captures/` beside the project and records it as a reference of kind `capture`. The project must keep history. The app's File > Import Capture… does the same.
+
+`render-view` renders the bake from one camera on the CPU. Indirect light comes from the [CPU reference](CPUReference.md), or from an exported field with `--field`. `--direct` adds each light's direct term with one shadow ray, using the same falloff, cone and layer as the bake. Surfaces are matte: radiance is base colour × light. The output is a linear `.f32` image with the project's layer gains. Rays that leave the scene are flagged as no data.
+
+`compare-photo` renders the same view once per light layer, then fits one positive scale per layer so the render matches the photo. The fit is least squares on the logarithm of each colour channel, over pixels that are valid in the photo, hit the scene, and are white in the optional `--mask` image (mark glossy and emissive surfaces black). Layers whose lamps the capture records as off are left out. It reports the fitted scales, the median absolute log2 error in stops, the share of pixels within one stop, and writes an error image with `--out`. `--bench` appends three `studio.bench` records with gate `photo-compare` and no threshold. `--align points.json` applies a rotation and translation fitted from three or more point pairs, `{"pairs": [{"capture": [x,y,z], "room": [x,y,z]}]}`, for a project whose room was not built from the capture's own scan.
+
+The comparison is exploratory and its output says so. The bake models one diffuse bounce with a falloff that is not physical, in relative units, and the photo's camera has its own response. A large error measures the distance between that model and a room. It is not a failure of the bake, and no number here is a pass mark.

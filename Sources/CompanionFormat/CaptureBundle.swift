@@ -1,0 +1,261 @@
+import CryptoKit
+import Foundation
+
+/// An error from reading, checking or writing a capture bundle.
+public struct CaptureError: LocalizedError, Sendable, Equatable {
+    public let message: String
+    public init(_ message: String) { self.message = message }
+    public var errorDescription: String? { message }
+}
+
+/// `manifest.json` of a companion capture bundle. Unknown fields are ignored
+/// here and kept on disk, because an import copies the manifest bytes.
+public struct CaptureManifest: Codable, Sendable, Equatable {
+    public struct App: Codable, Sendable, Equatable {
+        public var name, version, build: String
+        public init(name: String, version: String, build: String) {
+            self.name = name; self.version = version; self.build = build
+        }
+    }
+    public struct Device: Codable, Sendable, Equatable {
+        /// A model identifier such as `iPhone17,1`, never a marketing name.
+        public var model, systemVersion: String
+        public var capabilities: [String]
+        public init(model: String, systemVersion: String, capabilities: [String]) {
+            self.model = model; self.systemVersion = systemVersion; self.capabilities = capabilities
+        }
+    }
+    public struct Clock: Codable, Sendable, Equatable {
+        public var source, unit: String
+        public init(source: String, unit: String) { self.source = source; self.unit = unit }
+    }
+    public struct File: Codable, Sendable, Equatable {
+        public var path, role: String
+        public var bytes: Int
+        /// Lowercase hexadecimal SHA-256 of the file.
+        public var sha256: String
+        public init(path: String, role: String, bytes: Int, sha256: String) {
+            self.path = path; self.role = role; self.bytes = bytes; self.sha256 = sha256
+        }
+    }
+
+    public var format: String
+    public var formatVersion: Int
+    public var captureId: String
+    /// RFC 3339, device clock, UTC.
+    public var createdAt: String
+    public var app: App
+    public var device: Device
+    public var clock: Clock
+    public var files: [File]
+    public var notes: String?
+    public var studio: LightReferenceInfo
+
+    public init(captureId: UUID, createdAt: Date, app: App, device: Device, clock: Clock,
+                files: [File] = [], notes: String? = nil, studio: LightReferenceInfo) {
+        format = CaptureBundle.format
+        formatVersion = CaptureBundle.formatVersion
+        self.captureId = captureId.uuidString
+        self.createdAt = CaptureBundle.timestamp(createdAt)
+        self.app = app; self.device = device; self.clock = clock
+        self.files = files; self.notes = notes; self.studio = studio
+    }
+
+    public func encoded() throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes]
+        return try encoder.encode(self)
+    }
+
+    public func files(role: String) -> [File] { files.filter { $0.role == role } }
+    public func file(_ path: String) -> File? { files.first { $0.path == path } }
+}
+
+/// A `.lightreference` directory bundle: `manifest.json` and the payload files it names.
+public struct CaptureBundle: Sendable {
+    public static let format = "io.github.theisegoria.lightreference"
+    public static let formatVersion = 1
+    public static let fileExtension = "lightreference"
+    public static let manifestName = "manifest.json"
+    /// Studio Link's payload cap, shared by every companion bundle.
+    public static let maximumBytes = 1 << 30
+    static let maximumManifestBytes = 4 << 20
+
+    public enum Role {
+        public static let raw = "raw", hdr = "hdr", camera = "camera", geometry = "geometry", lights = "lights"
+    }
+
+    public let url: URL
+    public let manifest: CaptureManifest
+    public var totalBytes: Int { manifest.files.reduce(0) { $0 + $1.bytes } }
+
+    public static func timestamp(_ date: Date) -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        return formatter.string(from: date)
+    }
+
+    public static func date(_ text: String) -> Date? {
+        let plain = ISO8601DateFormatter()
+        plain.formatOptions = [.withInternetDateTime]
+        if let date = plain.date(from: text) { return date }
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return fractional.date(from: text)
+    }
+
+    public static func sha256(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Hashes a file in 1 MiB pieces so a large bracket never has to fit in memory.
+    public static func sha256(of file: URL) throws -> (bytes: Int, digest: String) {
+        let handle = try FileHandle(forReadingFrom: file)
+        defer { try? handle.close() }
+        var hash = SHA256(), count = 0
+        while let piece = try handle.read(upToCount: 1 << 20), !piece.isEmpty {
+            hash.update(data: piece)
+            count += piece.count
+        }
+        return (count, hash.finalize().map { String(format: "%02x", $0) }.joined())
+    }
+
+    /// A payload path is relative, uses `/`, and has no hidden, empty or parent components.
+    public static func isSafe(path: String) -> Bool {
+        guard (1...512).contains(path.utf8.count), !path.hasPrefix("/"), !path.contains("\\"),
+              path.rangeOfCharacter(from: .controlCharacters) == nil,
+              path.lowercased() != manifestName else { return false }
+        return path.split(separator: "/", omittingEmptySubsequences: false).allSatisfy {
+            !$0.isEmpty && !$0.hasPrefix(".") && $0.utf8.count <= 255
+        }
+    }
+
+    /// Reads and fully checks a bundle. Any failed check rejects the whole bundle.
+    public init(url: URL) throws {
+        let fm = FileManager.default
+        var directory: ObjCBool = false
+        guard fm.fileExists(atPath: url.path, isDirectory: &directory), directory.boolValue else {
+            throw CaptureError("A capture bundle is a folder with a manifest.json.")
+        }
+        let manifestURL = url.appendingPathComponent(Self.manifestName)
+        guard let size = try? Self.regularFileSize(manifestURL), size <= Self.maximumManifestBytes else {
+            throw CaptureError("The capture bundle has no readable manifest.json.")
+        }
+        let data = try Data(contentsOf: manifestURL)
+        struct Head: Decodable { let format: String; let formatVersion: Int }
+        guard let head = try? JSONDecoder().decode(Head.self, from: data) else {
+            throw CaptureError("The capture manifest is not valid JSON with a format and version.")
+        }
+        guard head.format == Self.format else {
+            throw CaptureError("This bundle has format \(head.format). Expected \(Self.format).")
+        }
+        guard head.formatVersion >= 1 else { throw CaptureError("The capture format version must be at least 1.") }
+        guard head.formatVersion <= Self.formatVersion else {
+            throw CaptureError("This capture uses format version \(head.formatVersion). This importer reads up to version \(Self.formatVersion).")
+        }
+        let manifest: CaptureManifest
+        do { manifest = try JSONDecoder().decode(CaptureManifest.self, from: data) }
+        catch { throw CaptureError("The capture manifest is incomplete: \(error.localizedDescription)") }
+        guard UUID(uuidString: manifest.captureId) != nil else { throw CaptureError("The capture ID is not a UUID.") }
+        guard Self.date(manifest.createdAt) != nil else { throw CaptureError("The capture time is not an RFC 3339 date.") }
+        guard !manifest.files.isEmpty, manifest.files.count <= 4096 else {
+            throw CaptureError("A capture lists between 1 and 4,096 files.")
+        }
+        var seen = Set<String>(), total = 0
+        for file in manifest.files {
+            guard Self.isSafe(path: file.path), seen.insert(file.path.lowercased()).inserted else {
+                throw CaptureError("Unsafe or repeated path in the capture manifest: \(file.path)")
+            }
+            guard file.bytes >= 0, !file.role.isEmpty, file.sha256.utf8.count == 64,
+                  file.sha256.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else {
+                throw CaptureError("Invalid size, role or hash for \(file.path).")
+            }
+            total += file.bytes
+            guard total <= Self.maximumBytes else { throw CaptureError("The capture is larger than 1 GiB.") }
+        }
+        for file in manifest.files {
+            let target = url.appendingPathComponent(file.path)
+            guard let bytes = try? Self.regularFileSize(target), bytes == file.bytes else {
+                throw CaptureError("Missing file or wrong size: \(file.path)")
+            }
+            guard try Self.sha256(of: target).digest == file.sha256 else {
+                throw CaptureError("Hash mismatch for \(file.path). The bundle was rejected.")
+            }
+        }
+        try manifest.studio.validate(manifest)
+        self.url = url
+        self.manifest = manifest
+    }
+
+    private static func regularFileSize(_ url: URL) throws -> Int {
+        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+        guard values.isRegularFile == true, values.isSymbolicLink != true, let size = values.fileSize else {
+            throw CaptureError("Not a regular file: \(url.lastPathComponent)")
+        }
+        return size
+    }
+
+    public func data(_ path: String) throws -> Data {
+        guard manifest.file(path) != nil else { throw CaptureError("The capture has no file \(path).") }
+        return try Data(contentsOf: url.appendingPathComponent(path))
+    }
+
+    /// Hashes the payload files already in `directory` and writes the manifest last.
+    /// `entries` lists each payload path with its role, in manifest order.
+    @discardableResult
+    public static func seal(_ directory: URL, entries: [(path: String, role: String)],
+                            manifest template: CaptureManifest) throws -> CaptureBundle {
+        var manifest = template
+        manifest.files = try entries.map { entry in
+            guard isSafe(path: entry.path) else { throw CaptureError("Unsafe capture path: \(entry.path)") }
+            let (bytes, digest) = try sha256(of: directory.appendingPathComponent(entry.path))
+            return CaptureManifest.File(path: entry.path, role: entry.role, bytes: bytes, sha256: digest)
+        }
+        try manifest.encoded().write(to: directory.appendingPathComponent(manifestName), options: .atomic)
+        return try CaptureBundle(url: directory)
+    }
+
+    /// Writes a small bundle from memory into a new folder.
+    @discardableResult
+    public static func write(to directory: URL, files: [(path: String, role: String, data: Data)],
+                             manifest: CaptureManifest) throws -> CaptureBundle {
+        let fm = FileManager.default
+        guard !fm.fileExists(atPath: directory.path) else { throw CaptureError("Choose a new folder for the capture.") }
+        try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        for file in files {
+            guard isSafe(path: file.path) else { throw CaptureError("Unsafe capture path: \(file.path)") }
+            let target = directory.appendingPathComponent(file.path)
+            try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try file.data.write(to: target)
+        }
+        return try seal(directory, entries: files.map { ($0.path, $0.role) }, manifest: manifest)
+    }
+
+    /// Copies the manifest and the files it lists into a new folder, then checks the copy.
+    /// The copy is staged beside the destination, so a failure leaves nothing behind.
+    @discardableResult
+    public func copy(to destination: URL) throws -> CaptureBundle {
+        let fm = FileManager.default
+        guard !fm.fileExists(atPath: destination.path) else {
+            throw CaptureError("A capture named \(destination.lastPathComponent) is already there.")
+        }
+        let parent = destination.deletingLastPathComponent()
+        try fm.createDirectory(at: parent, withIntermediateDirectories: true)
+        let stage = parent.appendingPathComponent("capture-import-" + UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: stage, withIntermediateDirectories: false)
+        do {
+            for path in [Self.manifestName] + manifest.files.map(\.path) {
+                let target = stage.appendingPathComponent(path)
+                try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try fm.copyItem(at: url.appendingPathComponent(path), to: target)
+            }
+            _ = try CaptureBundle(url: stage)
+            try fm.moveItem(at: stage, to: destination)
+        } catch {
+            try? fm.removeItem(at: stage)
+            throw error
+        }
+        return try CaptureBundle(url: destination)
+    }
+}

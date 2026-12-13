@@ -140,6 +140,7 @@ public enum Engine {
       names <project> --out <file.nlightnames>
       inspect <file.nlight | file.nlightnames>
       decode <file.nlight> x y z nx ny nz
+    \(PhotoCommand.help)
     """
     fileprivate static let cache = Cache()
 
@@ -194,6 +195,7 @@ public enum Engine {
             return try StateCommand.run(args)
         }
         if LightCommand.names.contains(args[0]) { return try LightCommand.run(args) }
+        if PhotoCommand.names.contains(args[0]) { return try PhotoCommand.run(args) }
         if args[0] == "inspect", args.count == 2, args[1].hasSuffix("."+LightNames.fileExtension) {
             let names = try LightNames(Data(contentsOf: URL(fileURLWithPath: args[1])))
             return "Layer names v1 · \(names.layers.count) layers\n" + names.layers.enumerated().map {

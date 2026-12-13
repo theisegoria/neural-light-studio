@@ -1,0 +1,50 @@
+{
+  "exposureTimes" : [
+    0.002,
+    0.016666666666666666,
+    0.125
+  ],
+  "imageSize" : [
+    64,
+    48
+  ],
+  "intrinsics" : [
+    64,
+    64,
+    32,
+    24
+  ],
+  "iso" : [
+    100,
+    100,
+    100
+  ],
+  "lens" : {
+    "device" : "synthetic"
+  },
+  "pose" : [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    1,
+    1,
+    4.2,
+    1
+  ],
+  "poseSource" : "fixture",
+  "rawFormat" : "synthetic",
+  "whiteBalanceGains" : [
+    1,
+    1,
+    1
+  ]
+}
