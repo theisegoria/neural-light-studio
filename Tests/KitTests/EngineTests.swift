@@ -67,3 +67,40 @@ import Metal
     print("NLight C99 / Metal · \(count) positions · peak RGB distance \(peak)")
     #expect(peak < 0.0001)
 }
+
+@Test func layerMixAndComparisonMetrics() throws {
+    var p = Project()
+    p["epochs"] = 1
+    p["rays"] = 8
+    let report = try Engine.comparison(p,retrain:true,mark:true) { epoch, loss in
+        #expect(epoch == 1)
+        #expect(loss.isFinite)
+    }
+    #expect(report.results.count == 4)
+    #expect(report.boundaryCount > 0)
+    #expect(report.results.allSatisfy { $0.bytes <= Engine.byteCount(p) })
+    #expect(report.surfaces.allSatisfy { !$0.vertices.isEmpty })
+    let model = try Engine.bake(p,retrain:false) { _,_ in Issue.record("Cached field was retrained.") }
+    p["lamp0"] = 0.0
+    p["lamp1"] = 0.0
+    let mixed = try Engine.bake(p,retrain:false) { _,_ in Issue.record("Mixing must not retrain the field.") }
+    #expect(model.field.bytes == mixed.field.bytes)
+    #expect(mixed.field.decode(V3(0.4,0,0.2),V3(0,1,0),Engine.gains(p)) == V3.zero)
+    #expect(model.field.bytes.count == Engine.byteCount(p))
+}
+
+@Test func cancelledTrainingDoesNotReplaceField() async {
+    let task = Task.detached {
+        var p = Project()
+        p["epochs"] = 50
+        return try Engine.comparison(p,retrain:true,mark:false) { _,_ in }
+    }
+    task.cancel()
+    do {
+        _ = try await task.value
+        Issue.record("Cancelled job completed.")
+    } catch is CancellationError {
+    } catch {
+        Issue.record("Unexpected cancellation error: \(error)")
+    }
+}

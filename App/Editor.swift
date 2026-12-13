@@ -65,7 +65,7 @@ struct Editor: View {
             }
         }
         .navigationTitle(Studio.name)
-        .navigationSubtitle(document.project.inputName ?? document.project.name)
+        .navigationSubtitle(document.project.inputName ?? String(localized:"Indirect light"))
         .toolbar { tools }
         .fileImporter(isPresented: $importing, allowedContentTypes: [UTType(filenameExtension: "gltf") ?? .data]) { result in
             switch result {
@@ -98,7 +98,7 @@ struct Editor: View {
                     .keyboardShortcut("i",modifiers:[.command,.shift])
             }
             if desk == .sample || desk == .train {
-                Button(desk == .sample ? "Sample" : "Start Run") { run(force:true) }
+                Button(LocalizedStringKey(desk == .sample ? "Sample" : "Start Run")) { run(force:true) }
                     .primaryStudioAction().keyboardShortcut(.return, modifiers:.command).disabled(job != nil)
             }
             if desk == .export {
@@ -179,7 +179,7 @@ struct Editor: View {
                     }
                 } else if job != nil { ProgressView().controlSize(.large) }
                 if hints {
-                    VStack { Spacer(); HStack { StudioHUD(text: "\(report?.count ?? 0) samples"); Spacer() } }.padding(10).allowsHitTesting(false)
+                    VStack { Spacer(); HStack { StudioHUD(text: "\(report?.count ?? 0) " + String(localized:"samples")); Spacer() } }.padding(10).allowsHitTesting(false)
                 }
             }.coordinateSpace(name:"field")
         }
@@ -271,7 +271,7 @@ struct Editor: View {
                             if epoch == 1 { loss = [] }
                             loss.append(value)
                             progress = Double(epoch)/project["epochs"]
-                            status = "Epoch \(epoch) / \(Int(project["epochs"]))"
+                            status = String(localized:"Epoch") + " \(epoch) / \(Int(project["epochs"]))"
                         }
                     }
                 }
@@ -279,7 +279,7 @@ struct Editor: View {
                 guard id == runID else { return }
                 revision += 1
                 report = result
-                status = "\(result.sceneTriangles) triangles · \(result.boundaryCount) boundary samples"
+                status = "\(result.sceneTriangles) " + String(localized:"triangles") + " · \(result.boundaryCount) " + String(localized:"boundary samples")
             } catch {
                 guard id == runID else { return }
                 report = nil

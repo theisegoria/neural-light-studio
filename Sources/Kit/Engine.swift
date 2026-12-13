@@ -3,7 +3,8 @@ import simd
 
 private final class Cache: @unchecked Sendable {
     private let lock = NSLock()
-    private var previous: (Project, Bake)?
+    // Preserve both sides of a two-document comparison. All mutations stay inside the lock.
+    private var recent: [(Project, Bake)] = []
     func get(_ project: Project, retrain: Bool = false, progress: @escaping @Sendable (Int, Float) -> Void = { _,_ in }) throws -> Bake {
         try lock.withLock {
             try Task.checkCancellation()
@@ -12,9 +13,16 @@ private final class Cache: @unchecked Sendable {
             key["warm"] = 1
             key["cool"] = 1
             for i in 0..<8 { key.values.removeValue(forKey: "lamp"+String(i)) }
-            if !retrain, let (saved, bake) = previous, saved == key { return bake }
+            if !retrain, let index = recent.firstIndex(where: { $0.0 == key }) {
+                let hit = recent.remove(at: index)
+                recent.append(hit)
+                return hit.1
+            }
             let result = try Bake(key, progress: progress)
-            previous = (key, result)
+            try Task.checkCancellation()
+            recent.removeAll { $0.0 == key }
+            if recent.count == 2 { recent.removeFirst() }
+            recent.append((key, result))
             return result
         }
     }

@@ -14,6 +14,7 @@
 		7D2B543C70DA9AE0F6DA6681 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1C3B178FB77111D10C7B8DC5 /* Assets.xcassets */; };
 		8201187DB54730B8EA9D3C21 /* Workspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CAFE524004B25EF68014F46 /* Workspace.swift */; };
 		92BE4A3814C28FE1C1777652 /* Runtime in Resources */ = {isa = PBXBuildFile; fileRef = B51DD6360EC48F9EF8156F38 /* Runtime */; };
+		9A87FF5B6362242FA862134B /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = ED0E32AB59F6779AE7D471DB /* Localizable.xcstrings */; };
 		A0DE15176E959FE4EFF0FA88 /* Scene.metal in Sources */ = {isa = PBXBuildFile; fileRef = 22FE56A6C059748676A974A3 /* Scene.metal */; };
 		B29B35ED0A255BEAE43DD013 /* StudioApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 143E866F519DD40AE9C19C24 /* StudioApp.swift */; };
 		B9C9CA5302ACA90FC60010C9 /* Viewport.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC7022CB9ED7A7F4445307C9 /* Viewport.swift */; };
@@ -32,6 +33,7 @@
 		B51DD6360EC48F9EF8156F38 /* Runtime */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Runtime; sourceTree = SOURCE_ROOT; };
 		C7A75D1061E7310E523E5462 /* Neural Light Studio */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "Neural Light Studio"; path = .; sourceTree = SOURCE_ROOT; };
 		C9A1FCF82F93373D2E9C7DFE /* Controls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Controls.swift; sourceTree = "<group>"; };
+		ED0E32AB59F6779AE7D471DB /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		F58A0149125AF61BE1442485 /* NeuralLightStudio.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = NeuralLightStudio.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -61,6 +63,7 @@
 				1C3B178FB77111D10C7B8DC5 /* Assets.xcassets */,
 				C9A1FCF82F93373D2E9C7DFE /* Controls.swift */,
 				2E795211F2344F119213F019 /* Editor.swift */,
+				ED0E32AB59F6779AE7D471DB /* Localizable.xcstrings */,
 				22FE56A6C059748676A974A3 /* Scene.metal */,
 				143E866F519DD40AE9C19C24 /* StudioApp.swift */,
 				AF3E472C64F6F32A79ACE9BD /* Theme.swift */,
@@ -141,6 +144,7 @@
 			knownRegions = (
 				Base,
 				en,
+				ja,
 			);
 			mainGroup = 931B1D3E56F98296B66020CD;
 			minimizedProjectReferenceProxies = 1;
@@ -162,6 +166,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				7D2B543C70DA9AE0F6DA6681 /* Assets.xcassets in Resources */,
+				9A87FF5B6362242FA862134B /* Localizable.xcstrings in Resources */,
 				E541DEC08D3E4C9D799E9955 /* NeuralLightStudio.icon in Resources */,
 				92BE4A3814C28FE1C1777652 /* Runtime in Resources */,
 			);

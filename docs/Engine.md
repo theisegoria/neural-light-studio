@@ -34,3 +34,11 @@ NLGT v1 stores little-endian Float32 and UInt32 scalars. The 64-byte header cont
 Include [nlight_decoder.h](../Runtime/nlight_decoder.h) and check `nl_validate` on an aligned buffer before decoding. Supply a unit normal, a position in metres and either one multiplier per light or a null pointer for full intensity. For Metal use [nlight_decode.metal](../Runtime/nlight_decode.metal) after CPU validation. The GPU function expects a valid gains buffer. File contents must remain immutable while decoding.
 
 The tests compare independently compiled Metal and C99 decoders on 840 withheld positions, including nonuniform light gains. Use `swift test` on an Apple silicon Mac with Metal available. The numerical checks exercise a synthetic scene and do not establish quality on production assets.
+
+## Interactive comparison
+
+Use **Scene** to change the room or import glTF. The inspector estimates the exact field byte count from the grid exponent and light count before a bake. **Sample** colours patches by the warm channel of the first layer. **Train** fits the field and plots the epoch loss. Use **Start Run** to explicitly retrain. The app caches the two most recently used fields in memory and reuses them while the camera, exposure and individual lamp gains change. A cancelled epoch discards the unfinished model.
+
+**Compare** splits the same camera between two selectable methods. Drag the divider or use the Wipe slider. Toggle the boundary markers to inspect positions included in the leak diagnostic. The table reports CPU milliseconds for one evaluation of every sampled patch, including Swift call overhead. This is independent of display refresh rate. **Export** writes either the field alone or a folder containing the field, C and Metal decoders and a machine-readable measurement report.
+
+Additional CLI operations include `scan <project>`, `sample <project> --out samples.f32`, `probes <project> --out probes.f32` and `export-decoder --out <directory>`. Raw sample rows contain a normalised XYZ position, a unit XYZ normal, then one RGB triplet per light. Probe rows contain nine coefficients per colour per light, X fastest. Both raw arrays are little-endian Float32 and require their project metadata.
