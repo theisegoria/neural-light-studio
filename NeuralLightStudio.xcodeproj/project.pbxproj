@@ -110,6 +110,8 @@
 /* Begin PBXFileReference section */
 		02BA43714DDB6A42D1D16FD0 /* CPUReference.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = CPUReference.md; sourceTree = "<group>"; };
 		04805E37D635F3040400AEC0 /* build_and_run.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = build_and_run.sh; sourceTree = "<group>"; };
+		07788F29A7C1DA2ACEEF4DE1 /* release-files.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "release-files.txt"; sourceTree = "<group>"; };
+		08A15F3605C2F33D54D3F92F /* test_release_inputs.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = test_release_inputs.sh; sourceTree = "<group>"; };
 		0E225A4E8DB2AF13B4875B8B /* release.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = release.sh; sourceTree = "<group>"; };
 		143E866F519DD40AE9C19C24 /* StudioApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioApp.swift; sourceTree = "<group>"; };
 		16BFF619261E462568683E5D /* verify_xcode.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = verify_xcode.sh; sourceTree = "<group>"; };
@@ -130,6 +132,7 @@
 		44C00F768B672CC4730236DF /* NOTICE */ = {isa = PBXFileReference; path = NOTICE; sourceTree = "<group>"; };
 		49D14F2F5F5B96163AC2D882 /* GLTF.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GLTF.swift; sourceTree = "<group>"; };
 		5154B959644253461F3FFB5D /* Train.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = Train.cpp; sourceTree = "<group>"; };
+		53DFFCE075A8C7F1E0336274 /* release-payload.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "release-payload.sh"; sourceTree = "<group>"; };
 		5446EA57963A625F60AFA9E4 /* LICENSE */ = {isa = PBXFileReference; path = LICENSE; sourceTree = "<group>"; };
 		5CAFE524004B25EF68014F46 /* Workspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Workspace.swift; sourceTree = "<group>"; };
 		5D3A142602DA6BB55EBA2FED /* Engine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Engine.swift; sourceTree = "<group>"; };
@@ -235,8 +238,11 @@
 			isa = PBXGroup;
 			children = (
 				04805E37D635F3040400AEC0 /* build_and_run.sh */,
+				07788F29A7C1DA2ACEEF4DE1 /* release-files.txt */,
+				53DFFCE075A8C7F1E0336274 /* release-payload.sh */,
 				6269517618AA87A5786EB37C /* release-xcode.sh */,
 				0E225A4E8DB2AF13B4875B8B /* release.sh */,
+				08A15F3605C2F33D54D3F92F /* test_release_inputs.sh */,
 				8D8E2DA04BA4B0F8BBE8A017 /* test.sh */,
 				16BFF619261E462568683E5D /* verify_xcode.sh */,
 			);

@@ -26,3 +26,14 @@ Run `./script/release-xcode.sh --local` for a local ad hoc test, with no provisi
 - `./script/release-xcode.sh --resume RUN_DIRECTORY` retries fetching the existing submission. It does not upload another archive.
 
 The script retains the local Xcode archive and dSYMs in a separate run directory. Keep that directory private. Only the final disk image and matching checksum are candidates for distribution.
+
+
+## Public files
+
+Both workflows use [the release file list](../script/release-files.txt) for examples, documentation and portable runtime sources. Add a path only after reviewing its contents. The package check rejects missing, empty or linked inputs. Extra files in `Examples` or `docs` stay out of the package. An unexpected entry in `Runtime` stops the build because Xcode embeds that directory. The scripts compare the embedded files with the published runtime before distribution.
+
+The installed CLI can [measure and report results](Benchmarks.md) from a writable folder. Outside a matching checkout it records an unknown revision and excludes that run from clean baselines. To build a baseline, run the matching release binary from the clean root of its source revision.
+
+Keep the standalone `Command Line` directory alongside `Runtime` for GPU benchmarks and decoder export. The command inside the app can use its bundled copy.
+
+Run `./script/test_release_inputs.sh` to check the staged files, permissions and failure cases in a temporary checkout without signing.

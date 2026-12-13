@@ -64,6 +64,8 @@ version="$(plutil -extract CFBundleShortVersionString raw "$root/App/Info.plist"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Expected a three-part version in App/Info.plist."
 project="$root/$scheme.xcodeproj"
 sample="Examples/Sample.$ext"
+source "$root/script/release-payload.sh"
+read_release_files
 [[ -d "$project" && -d "$root/Runtime" ]] || fail "Missing Xcode project or Runtime directory."
 for input in Package.swift "$sample" LICENSE NOTICE THIRD_PARTY_NOTICES.md README.md; do
     [[ -s "$root/$input" && ! -L "$root/$input" ]] || fail "Missing or unsafe $input."
@@ -120,23 +122,8 @@ for binary in "$executable" "$tool"; do
     fi
 done
 
-copy_payload() {
-    local source="$1" relative
-    [[ -f "$source" && ! -L "$source" ]] || fail "Unexpected release input: $source"
-    relative="${source#"$root"/}"
-    mkdir -p "$stage/$(dirname "$relative")"
-    install -m 644 "$source" "$stage/$relative"
-}
-# Use explicit public file types. Never archive the working directory or hidden development files.
-for entry in LICENSE NOTICE THIRD_PARTY_NOTICES.md README.md; do copy_payload "$root/$entry"; done
-shopt -s nullglob
-for entry in "$root"/Examples/*."$ext" "$root"/Examples/*.{json,jsonl,nlightcurves} \
-    "$root"/Runtime/*.{h,hpp,c,cpp,m,mm,metal,swift,md,modulemap} "$root"/Tests/Runtime/*.{c,cpp,m,mm,swift} \
-    "$root"/docs/*.{md,json} "$root"/CONTRIBUTING.md "$root"/Resources/IconArtwork/Previews/Default-128.png; do
-    if [[ -f "$entry" ]]; then copy_payload "$entry"; fi
-done
-shopt -u nullglob
-[[ -n "$(find "$stage/Runtime" -type f -print -quit)" ]] || fail "No portable runtime files found."
+stage_release_files "$stage"
+verify_bundled_runtime "$app" "$stage"
 ln -s /Applications "$stage/Applications"
 cat > "$stage/Read Me.txt" <<GUIDE
 $name $version
@@ -171,6 +158,7 @@ done
 mkdir "$work/cli-check"
 (
     cd "$work/cli-check"
+    "$tool" --help | grep -F "bench report" >/dev/null || fail "Missing benchmark CLI."
     "$tool" inspect "$stage/$sample" >/dev/null
     "$tool" preview "$stage/$sample" >/dev/null
 )

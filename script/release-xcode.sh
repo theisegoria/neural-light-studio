@@ -45,6 +45,8 @@ scheme="${name// /}"
 version="$(plutil -extract CFBundleShortVersionString raw "$root/App/Info.plist")"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Expected a three-part app version."
 sample="Examples/Sample.$ext"
+source "$root/script/release-payload.sh"
+read_release_files
 for file in "$scheme.xcodeproj/project.pbxproj" Package.swift "$sample" LICENSE NOTICE THIRD_PARTY_NOTICES.md README.md; do
     [[ -s "$root/$file" && ! -L "$root/$file" ]] || fail "Missing or unsafe $file."
 done
@@ -92,6 +94,8 @@ archived="$archive/Products/Applications/$name.app"
 [[ -x "$archived/Contents/MacOS/$cli" ]] || fail "Embedded CLI missing."
 [[ "$(plutil -extract CFBundleIdentifier raw "$archived/Contents/Info.plist")" = "$identifier" ]] || fail "Archive identifier mismatch."
 [[ "$(plutil -extract CFBundleShortVersionString raw "$archived/Contents/Info.plist")" = "$version" ]] || fail "Archive version mismatch."
+stage_release_files "$stage"
+verify_bundled_runtime "$archived" "$stage"
 codesign --verify --deep --strict "$archived"
 app="$archived"
 if [[ "$mode" = --signed || "$mode" = --notarize ]]; then
@@ -133,6 +137,7 @@ fi
 
 ditto "$app" "$stage/$name.app"
 app="$stage/$name.app"
+verify_bundled_runtime "$app" "$stage"
 tool="$app/Contents/MacOS/$cli"
 [[ -s "$app/Contents/Resources/Assets.car" && -s "$app/Contents/Resources/default.metallib" ]] || fail "Missing app artwork or Metal library."
 codesign --verify --deep --strict "$app"
@@ -147,22 +152,6 @@ done
 lipo -verify_arch arm64 "$app/Contents/MacOS/$name"
 lipo -verify_arch arm64 "$tool"
 
-copy_payload() {
-    local entry="$1" relative
-    [[ -f "$entry" && ! -L "$entry" ]] || fail "Unsafe release input: $entry"
-    relative="${entry#"$root"/}"
-    mkdir -p "$stage/$(dirname "$relative")"
-    install -m 644 "$entry" "$stage/$relative"
-}
-for item in LICENSE NOTICE THIRD_PARTY_NOTICES.md README.md; do copy_payload "$root/$item"; done
-shopt -s nullglob
-for item in "$root"/Examples/*."$ext" "$root"/Examples/*.{json,jsonl,nlightcurves} \
-    "$root"/Runtime/*.{h,hpp,c,cpp,m,mm,metal,swift,md,modulemap} "$root"/Tests/Runtime/*.{c,cpp,m,mm,swift} \
-    "$root"/docs/*.{md,json} "$root"/CONTRIBUTING.md "$root"/Resources/IconArtwork/Previews/Default-128.png; do
-    if [[ -f "$item" ]]; then copy_payload "$item"; fi
-done
-shopt -u nullglob
-[[ -d "$stage/Runtime" ]] || fail "Missing runtime sources."
 ln -s /Applications "$stage/Applications"
 cat > "$stage/Read Me.txt" <<GUIDE
 $name $version
@@ -184,6 +173,7 @@ fi
 mkdir "$work/cli-check"
 (
     cd "$work/cli-check"
+    "$tool" --help | grep -F "bench report" >/dev/null || fail "Missing benchmark CLI."
     "$tool" inspect "$stage/$sample" >/dev/null
     "$tool" preview "$stage/$sample" >/dev/null
 )
