@@ -99,11 +99,10 @@ xcodebuild -quiet -project "$project" -scheme "$scheme" -configuration Release \
     -destination 'platform=macOS,arch=arm64' -derivedDataPath "$work/Xcode" \
     CODE_SIGNING_ALLOWED=NO ENABLE_HARDENED_RUNTIME=YES ENABLE_DEBUG_DYLIB=NO \
     COMPILER_INDEX_STORE_ENABLE=NO build
-swift_args=(--package-path "$root" --scratch-path "$work/SwiftPM" -c release --arch arm64)
-swift build "${swift_args[@]}" --product "$cli"
-bin="$(swift build "${swift_args[@]}" --show-bin-path)"
 ditto --noextattr --noqtn "$work/Xcode/Build/Products/Release/$name.app" "$app"
-install -m 755 "$bin/$cli" "$tool"
+embedded="$app/Contents/MacOS/$cli"
+[[ -x "$embedded" && ! -L "$embedded" ]] || fail "Missing embedded CLI."
+install -m 755 "$embedded" "$tool"
 plist="$app/Contents/Info.plist"
 [[ "$(plutil -extract CFBundleIdentifier raw "$plist")" = "$identifier" ]] || fail "Unexpected bundle ID."
 [[ "$(plutil -extract CFBundleShortVersionString raw "$plist")" = "$version" ]] || fail "Unexpected app version."
@@ -111,7 +110,7 @@ plist="$app/Contents/Info.plist"
 executable="$app/Contents/MacOS/$(plutil -extract CFBundleExecutable raw "$plist")"
 [[ -x "$executable" && -s "$app/Contents/Resources/default.metallib" ]] || fail "Incomplete app bundle."
 [[ -s "$app/Contents/Resources/Assets.car" ]] || fail "Missing app artwork."
-# These targets link their kits statically. New nested executable code needs its own signing policy.
+# The CLI is signed inside out. Other nested products need their own signing policy.
 extra="$(find "$app/Contents" \( -name '*.dylib' -o -name '*.framework' -o -name '*.xpc' -o -name '*.appex' -o -name '*.app' -o -name '*.bundle' \) -print -quit)"
 [[ -z "$extra" ]] || fail "Review nested code before signing: $extra"
 for binary in "$executable" "$tool"; do
@@ -156,8 +155,11 @@ else
     sign_args=(--force --sign "$identity" --timestamp)
 fi
 codesign "${sign_args[@]}" --options runtime --identifier "$identifier.cli" "$tool"
+install -m 755 "$tool" "$embedded"
 codesign "${sign_args[@]}" --options runtime "$app"
-for target in "$app" "$tool"; do
+codesign --verify --deep --strict "$app"
+cmp "$tool" "$embedded"
+for target in "$app" "$tool" "$embedded"; do
     codesign --verify --strict --verbose=2 "$target"
     signature="$(codesign -dv --verbose=4 "$target" 2>&1)"
     [[ "$signature" == *runtime* ]] || fail "Hardened runtime missing."

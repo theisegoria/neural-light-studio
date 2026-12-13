@@ -8,33 +8,142 @@
 
 /* Begin PBXBuildFile section */
 		027204A73EF76FAF1B0997DD /* Controls.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9A1FCF82F93373D2E9C7DFE /* Controls.swift */; };
-		2EDBB74EFFA4750AC2F673F0 /* StudioKit in Frameworks */ = {isa = PBXBuildFile; productRef = A5D6E2FC919B2DF931CAD346 /* StudioKit */; };
+		05158AE0FDDC946A80966ECD /* GLTF.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49D14F2F5F5B96163AC2D882 /* GLTF.swift */; };
+		08ACF04728A38B377A386DDB /* Types.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE5F560BD7DBBF8C05D5A212 /* Types.swift */; };
+		0E070399F4BA51CC47777A1A /* ThemeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCDF51EFE06549E517880BE0 /* ThemeTests.swift */; };
+		1121B150C15FC90D9CD6BA45 /* ProjectTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A377AC2A2189EFE0710A1BCC /* ProjectTests.swift */; };
 		40300B8B938BEA62CAFC8B1E /* Editor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E795211F2344F119213F019 /* Editor.swift */; };
+		460AFEAE9567E93234E8F77A /* Engine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D3A142602DA6BB55EBA2FED /* Engine.swift */; };
+		4BE6D8A0EE0BD59649F29054 /* Scene.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E846237693961CD5AC029BF /* Scene.swift */; };
+		56C9974B0DF3918E96CD2E4E /* StudioPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFA53C64351BC799A0C6D8E2 /* StudioPalette.swift */; };
 		5CD94DEB4AAE81D975FE6241 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF3E472C64F6F32A79ACE9BD /* Theme.swift */; };
+		66163CF0D5AAF9C1D71F0A86 /* Field.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC300957C420CE110C4D49B0 /* Field.swift */; };
 		7D2B543C70DA9AE0F6DA6681 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 1C3B178FB77111D10C7B8DC5 /* Assets.xcassets */; };
 		8201187DB54730B8EA9D3C21 /* Workspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CAFE524004B25EF68014F46 /* Workspace.swift */; };
+		8D81E43EBC88CF3173611FC2 /* libNeuralLightStudioKit.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 3B79D66F25E9FB213FBD8E16 /* libNeuralLightStudioKit.a */; };
+		923CB5B3BB0E25EDCC58906D /* libNeuralLightStudioKit.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 3B79D66F25E9FB213FBD8E16 /* libNeuralLightStudioKit.a */; };
 		92BE4A3814C28FE1C1777652 /* Runtime in Resources */ = {isa = PBXBuildFile; fileRef = B51DD6360EC48F9EF8156F38 /* Runtime */; };
 		9A87FF5B6362242FA862134B /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = ED0E32AB59F6779AE7D471DB /* Localizable.xcstrings */; };
+		9C28F826973B0925756561D9 /* Compare.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9D187C01FCA73F25B99293A /* Compare.swift */; };
 		A0DE15176E959FE4EFF0FA88 /* Scene.metal in Sources */ = {isa = PBXBuildFile; fileRef = 22FE56A6C059748676A974A3 /* Scene.metal */; };
+		A5AE8DF3CF4D5260F2352724 /* Baker.h in CopyFiles */ = {isa = PBXBuildFile; fileRef = 1EFFAC9FFD9DCEE12B5ED648 /* Baker.h */; };
+		A6BD3452328638DE1E898E73 /* libNeuralLightStudioKit.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 3B79D66F25E9FB213FBD8E16 /* libNeuralLightStudioKit.a */; };
+		AC95B2E581346B5B690FD8F4 /* Studio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7011214EB3267417EB9C773B /* Studio.swift */; };
+		B259EBFD3136466216828425 /* neural-light in Embed Dependencies */ = {isa = PBXBuildFile; fileRef = 7A30A60FF0A917B5E390B587 /* neural-light */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		B29B35ED0A255BEAE43DD013 /* StudioApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 143E866F519DD40AE9C19C24 /* StudioApp.swift */; };
 		B9C9CA5302ACA90FC60010C9 /* Viewport.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC7022CB9ED7A7F4445307C9 /* Viewport.swift */; };
+		CE17C7D00B0AE8E4F86323BC /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DB056F71CBCF5B07433F470 /* main.swift */; };
+		D435B5FF12FFAB93A18E7D68 /* EngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D60DCCF2782745583A20F7A /* EngineTests.swift */; };
 		E541DEC08D3E4C9D799E9955 /* NeuralLightStudio.icon in Resources */ = {isa = PBXBuildFile; fileRef = A8DE558EAAA3CC3B1AA5A28E /* NeuralLightStudio.icon */; };
+		EBBD81957093D002CF4DA9DD /* Sampling.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED829556A2688F568B6DAA9B /* Sampling.swift */; };
+		F0C4AFE859109DFE5BB35C0E /* Train.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5154B959644253461F3FFB5D /* Train.cpp */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		021AE7681587DE3C9542F334 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 12D150FC4202663B31FFC8F6 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = ACEA6FFDEDCF1552E45474F2;
+			remoteInfo = NeuralLightStudioKit;
+		};
+		0CF05CB3EE35183F8DAFCD90 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 12D150FC4202663B31FFC8F6 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 0CF725BF053D529E050415C7;
+			remoteInfo = NeuralLightStudioCLI;
+		};
+		AE1DBFDD9C374D1880E41215 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 12D150FC4202663B31FFC8F6 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = ACEA6FFDEDCF1552E45474F2;
+			remoteInfo = NeuralLightStudioKit;
+		};
+		F28968C102BE74D590674FD0 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 12D150FC4202663B31FFC8F6 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = ACEA6FFDEDCF1552E45474F2;
+			remoteInfo = NeuralLightStudioKit;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		1422DB013D7650332F7C11AD /* Embed Dependencies */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 6;
+			files = (
+				B259EBFD3136466216828425 /* neural-light in Embed Dependencies */,
+			);
+			name = "Embed Dependencies";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		35F490A5BB884D6984ACBA94 /* CopyFiles */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "include/$(PRODUCT_NAME)";
+			dstSubfolderSpec = 16;
+			files = (
+				A5AE8DF3CF4D5260F2352724 /* Baker.h in CopyFiles */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		04805E37D635F3040400AEC0 /* build_and_run.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = build_and_run.sh; sourceTree = "<group>"; };
+		0E225A4E8DB2AF13B4875B8B /* release.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = release.sh; sourceTree = "<group>"; };
 		143E866F519DD40AE9C19C24 /* StudioApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioApp.swift; sourceTree = "<group>"; };
+		16BFF619261E462568683E5D /* verify_xcode.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = verify_xcode.sh; sourceTree = "<group>"; };
 		1C3B178FB77111D10C7B8DC5 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		1EFFAC9FFD9DCEE12B5ED648 /* Baker.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Baker.h; sourceTree = "<group>"; };
 		22FE56A6C059748676A974A3 /* Scene.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = Scene.metal; sourceTree = "<group>"; };
+		2DB056F71CBCF5B07433F470 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 		2E795211F2344F119213F019 /* Editor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Editor.swift; sourceTree = "<group>"; };
+		3117E078625B36671808A626 /* CONTRIBUTING.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = CONTRIBUTING.md; sourceTree = "<group>"; };
+		3B79D66F25E9FB213FBD8E16 /* libNeuralLightStudioKit.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libNeuralLightStudioKit.a; sourceTree = BUILT_PRODUCTS_DIR; };
+		3EF9B481BC20140E4E914C8C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		41E7C64AAACBB46A9440A038 /* Engine.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = Engine.md; sourceTree = "<group>"; };
+		42D47E4E1C60EFB87D0C420B /* Roadmap.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = Roadmap.md; sourceTree = "<group>"; };
+		44C00F768B672CC4730236DF /* NOTICE */ = {isa = PBXFileReference; path = NOTICE; sourceTree = "<group>"; };
+		49D14F2F5F5B96163AC2D882 /* GLTF.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GLTF.swift; sourceTree = "<group>"; };
+		5154B959644253461F3FFB5D /* Train.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = Train.cpp; sourceTree = "<group>"; };
+		5446EA57963A625F60AFA9E4 /* LICENSE */ = {isa = PBXFileReference; path = LICENSE; sourceTree = "<group>"; };
 		5CAFE524004B25EF68014F46 /* Workspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Workspace.swift; sourceTree = "<group>"; };
+		5D3A142602DA6BB55EBA2FED /* Engine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Engine.swift; sourceTree = "<group>"; };
+		5FEAA334FD8BB0EDE2AB46C1 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
+		6269517618AA87A5786EB37C /* release-xcode.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "release-xcode.sh"; sourceTree = "<group>"; };
+		7011214EB3267417EB9C773B /* Studio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Studio.swift; sourceTree = "<group>"; };
+		742C0A65349C8959105C964D /* Sample.nlightproject */ = {isa = PBXFileReference; path = Sample.nlightproject; sourceTree = "<group>"; };
+		7A30A60FF0A917B5E390B587 /* neural-light */ = {isa = PBXFileReference; includeInIndex = 0; path = "neural-light"; sourceTree = BUILT_PRODUCTS_DIR; };
+		7E846237693961CD5AC029BF /* Scene.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scene.swift; sourceTree = "<group>"; };
+		81680F83AA98BB533580DD2E /* project.yml */ = {isa = PBXFileReference; lastKnownFileType = text.yaml; path = project.yml; sourceTree = "<group>"; };
+		8D60DCCF2782745583A20F7A /* EngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineTests.swift; sourceTree = "<group>"; };
+		8D8E2DA04BA4B0F8BBE8A017 /* test.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = test.sh; sourceTree = "<group>"; };
+		911DDF4DE98195DE7B100D58 /* NeuralLightStudioTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = NeuralLightStudioTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		9732BD6FB73FBEE8CD1C6EE3 /* Package.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Package.swift; sourceTree = "<group>"; };
+		A377AC2A2189EFE0710A1BCC /* ProjectTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectTests.swift; sourceTree = "<group>"; };
 		A8DE558EAAA3CC3B1AA5A28E /* NeuralLightStudio.icon */ = {isa = PBXFileReference; path = NeuralLightStudio.icon; sourceTree = "<group>"; };
+		A9D187C01FCA73F25B99293A /* Compare.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Compare.swift; sourceTree = "<group>"; };
+		AA704FD4045B8E3730BB3A8D /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
+		AC300957C420CE110C4D49B0 /* Field.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Field.swift; sourceTree = "<group>"; };
 		AC7022CB9ED7A7F4445307C9 /* Viewport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Viewport.swift; sourceTree = "<group>"; };
 		AF3E472C64F6F32A79ACE9BD /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		B51DD6360EC48F9EF8156F38 /* Runtime */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Runtime; sourceTree = SOURCE_ROOT; };
-		C7A75D1061E7310E523E5462 /* Neural Light Studio */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "Neural Light Studio"; path = .; sourceTree = SOURCE_ROOT; };
+		BCDF51EFE06549E517880BE0 /* ThemeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeTests.swift; sourceTree = "<group>"; };
 		C9A1FCF82F93373D2E9C7DFE /* Controls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Controls.swift; sourceTree = "<group>"; };
+		CE097C162FC2FB7C3CA982A2 /* Neural Light Studio.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Neural Light Studio.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		D40ABEA8F7DB38C685DF5DA4 /* Release.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = Release.md; sourceTree = "<group>"; };
+		D715A025B990CFE4C27E8A22 /* module.modulemap */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.module-map"; path = module.modulemap; sourceTree = "<group>"; };
 		ED0E32AB59F6779AE7D471DB /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
-		F58A0149125AF61BE1442485 /* NeuralLightStudio.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = NeuralLightStudio.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		ED829556A2688F568B6DAA9B /* Sampling.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sampling.swift; sourceTree = "<group>"; };
+		EE513D3981C08CF44AE9329B /* THIRD_PARTY_NOTICES.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = THIRD_PARTY_NOTICES.md; sourceTree = "<group>"; };
+		EE5F560BD7DBBF8C05D5A212 /* Types.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Types.swift; sourceTree = "<group>"; };
+		EFA53C64351BC799A0C6D8E2 /* StudioPalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioPalette.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -42,7 +151,23 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				2EDBB74EFFA4750AC2F673F0 /* StudioKit in Frameworks */,
+				A6BD3452328638DE1E898E73 /* libNeuralLightStudioKit.a in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A7AB86E2616A4D510EFA91BD /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				923CB5B3BB0E25EDCC58906D /* libNeuralLightStudioKit.a in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E471804DF903CF6BD1DEC3E7 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8D81E43EBC88CF3173611FC2 /* libNeuralLightStudioKit.a in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -53,8 +178,53 @@
 			isa = PBXGroup;
 			children = (
 				A8DE558EAAA3CC3B1AA5A28E /* NeuralLightStudio.icon */,
+				BB60C0A3A91269AB54463DA2 /* IconArtwork */,
 			);
 			path = Resources;
+			sourceTree = "<group>";
+		};
+		368B9B7AE4DCB57975E936CF /* include */ = {
+			isa = PBXGroup;
+			children = (
+				1EFFAC9FFD9DCEE12B5ED648 /* Baker.h */,
+			);
+			path = include;
+			sourceTree = "<group>";
+		};
+		44F7D62BF1CEDAD9C2D7C06A /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				D715A025B990CFE4C27E8A22 /* module.modulemap */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		47BBEE8098BAD5E050C64C6E /* script */ = {
+			isa = PBXGroup;
+			children = (
+				04805E37D635F3040400AEC0 /* build_and_run.sh */,
+				6269517618AA87A5786EB37C /* release-xcode.sh */,
+				0E225A4E8DB2AF13B4875B8B /* release.sh */,
+				8D8E2DA04BA4B0F8BBE8A017 /* test.sh */,
+				16BFF619261E462568683E5D /* verify_xcode.sh */,
+			);
+			path = script;
+			sourceTree = "<group>";
+		};
+		614352F1881EF3C9CEC12299 /* CLI */ = {
+			isa = PBXGroup;
+			children = (
+				2DB056F71CBCF5B07433F470 /* main.swift */,
+			);
+			path = CLI;
+			sourceTree = "<group>";
+		};
+		6BD785F6EBBBFED454A27437 /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				9F6E1FFE6959F1A527340ACE /* KitTests */,
+			);
+			path = Tests;
 			sourceTree = "<group>";
 		};
 		845A9B8C7A3E7522C7C2ACCF /* App */ = {
@@ -63,6 +233,7 @@
 				1C3B178FB77111D10C7B8DC5 /* Assets.xcassets */,
 				C9A1FCF82F93373D2E9C7DFE /* Controls.swift */,
 				2E795211F2344F119213F019 /* Editor.swift */,
+				3EF9B481BC20140E4E914C8C /* Info.plist */,
 				ED0E32AB59F6779AE7D471DB /* Localizable.xcstrings */,
 				22FE56A6C059748676A974A3 /* Scene.metal */,
 				143E866F519DD40AE9C19C24 /* StudioApp.swift */,
@@ -76,33 +247,168 @@
 		931B1D3E56F98296B66020CD = {
 			isa = PBXGroup;
 			children = (
+				3117E078625B36671808A626 /* CONTRIBUTING.md */,
+				5446EA57963A625F60AFA9E4 /* LICENSE */,
+				44C00F768B672CC4730236DF /* NOTICE */,
+				9732BD6FB73FBEE8CD1C6EE3 /* Package.swift */,
+				81680F83AA98BB533580DD2E /* project.yml */,
+				5FEAA334FD8BB0EDE2AB46C1 /* README.md */,
 				B51DD6360EC48F9EF8156F38 /* Runtime */,
+				EE513D3981C08CF44AE9329B /* THIRD_PARTY_NOTICES.md */,
 				845A9B8C7A3E7522C7C2ACCF /* App */,
-				AF86A3B1C75CF851C6855E50 /* Packages */,
+				44F7D62BF1CEDAD9C2D7C06A /* Config */,
+				D8C5FDF670EF1F8AD09B4B92 /* docs */,
+				CA396F834BB4779DF478CB14 /* Examples */,
 				2149099710416D9540F746C7 /* Resources */,
+				47BBEE8098BAD5E050C64C6E /* script */,
+				A094C6A6885231879AEE4378 /* Sources */,
+				6BD785F6EBBBFED454A27437 /* Tests */,
 				96BB921E9395D8B00447787C /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		9442108D541A31D718DF7D15 /* Kit */ = {
+			isa = PBXGroup;
+			children = (
+				A9D187C01FCA73F25B99293A /* Compare.swift */,
+				5D3A142602DA6BB55EBA2FED /* Engine.swift */,
+				AC300957C420CE110C4D49B0 /* Field.swift */,
+				49D14F2F5F5B96163AC2D882 /* GLTF.swift */,
+				ED829556A2688F568B6DAA9B /* Sampling.swift */,
+				7E846237693961CD5AC029BF /* Scene.swift */,
+				7011214EB3267417EB9C773B /* Studio.swift */,
+				EFA53C64351BC799A0C6D8E2 /* StudioPalette.swift */,
+				EE5F560BD7DBBF8C05D5A212 /* Types.swift */,
+			);
+			path = Kit;
+			sourceTree = "<group>";
+		};
+		950C542599E153AF08FB4B32 /* Baker */ = {
+			isa = PBXGroup;
+			children = (
+				5154B959644253461F3FFB5D /* Train.cpp */,
+				368B9B7AE4DCB57975E936CF /* include */,
+			);
+			path = Baker;
 			sourceTree = "<group>";
 		};
 		96BB921E9395D8B00447787C /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				F58A0149125AF61BE1442485 /* NeuralLightStudio.app */,
+				3B79D66F25E9FB213FBD8E16 /* libNeuralLightStudioKit.a */,
+				CE097C162FC2FB7C3CA982A2 /* Neural Light Studio.app */,
+				7A30A60FF0A917B5E390B587 /* neural-light */,
+				911DDF4DE98195DE7B100D58 /* NeuralLightStudioTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
 		};
-		AF86A3B1C75CF851C6855E50 /* Packages */ = {
+		9F6E1FFE6959F1A527340ACE /* KitTests */ = {
 			isa = PBXGroup;
 			children = (
-				C7A75D1061E7310E523E5462 /* Neural Light Studio */,
+				8D60DCCF2782745583A20F7A /* EngineTests.swift */,
+				A377AC2A2189EFE0710A1BCC /* ProjectTests.swift */,
+				BCDF51EFE06549E517880BE0 /* ThemeTests.swift */,
 			);
-			name = Packages;
+			path = KitTests;
+			sourceTree = "<group>";
+		};
+		A094C6A6885231879AEE4378 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				950C542599E153AF08FB4B32 /* Baker */,
+				614352F1881EF3C9CEC12299 /* CLI */,
+				9442108D541A31D718DF7D15 /* Kit */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		BB60C0A3A91269AB54463DA2 /* IconArtwork */ = {
+			isa = PBXGroup;
+			children = (
+				AA704FD4045B8E3730BB3A8D /* README.md */,
+			);
+			path = IconArtwork;
+			sourceTree = "<group>";
+		};
+		CA396F834BB4779DF478CB14 /* Examples */ = {
+			isa = PBXGroup;
+			children = (
+				742C0A65349C8959105C964D /* Sample.nlightproject */,
+			);
+			path = Examples;
+			sourceTree = "<group>";
+		};
+		D8C5FDF670EF1F8AD09B4B92 /* docs */ = {
+			isa = PBXGroup;
+			children = (
+				41E7C64AAACBB46A9440A038 /* Engine.md */,
+				D40ABEA8F7DB38C685DF5DA4 /* Release.md */,
+				42D47E4E1C60EFB87D0C420B /* Roadmap.md */,
+			);
+			path = docs;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		0CF725BF053D529E050415C7 /* NeuralLightStudioCLI */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 72AE0BA8B3D982AB1444DB27 /* Build configuration list for PBXNativeTarget "NeuralLightStudioCLI" */;
+			buildPhases = (
+				A3C6BB87C81D6F5EB8A82270 /* Sources */,
+				A7AB86E2616A4D510EFA91BD /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				DACA3A386E5CAE4CCE701504 /* PBXTargetDependency */,
+			);
+			name = NeuralLightStudioCLI;
+			packageProductDependencies = (
+			);
+			productName = NeuralLightStudioCLI;
+			productReference = 7A30A60FF0A917B5E390B587 /* neural-light */;
+			productType = "com.apple.product-type.tool";
+		};
+		9E73D1040D509C0BF3C27460 /* NeuralLightStudioTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 760281216B572E0F61166B5D /* Build configuration list for PBXNativeTarget "NeuralLightStudioTests" */;
+			buildPhases = (
+				6F2EA4DB0F5763041E0870D3 /* Sources */,
+				E471804DF903CF6BD1DEC3E7 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				063905E6F529643CFCDAB7FC /* PBXTargetDependency */,
+			);
+			name = NeuralLightStudioTests;
+			packageProductDependencies = (
+			);
+			productName = NeuralLightStudioTests;
+			productReference = 911DDF4DE98195DE7B100D58 /* NeuralLightStudioTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		ACEA6FFDEDCF1552E45474F2 /* NeuralLightStudioKit */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1685896370ED492F7DF04DF8 /* Build configuration list for PBXNativeTarget "NeuralLightStudioKit" */;
+			buildPhases = (
+				35F490A5BB884D6984ACBA94 /* CopyFiles */,
+				F292D06DD77A50EDDA2B5978 /* Sources */,
+				F6481E342B65725B7FE509A0 /* Copy Swift Objective-C Interface Header */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = NeuralLightStudioKit;
+			packageProductDependencies = (
+			);
+			productName = NeuralLightStudioKit;
+			productReference = 3B79D66F25E9FB213FBD8E16 /* libNeuralLightStudioKit.a */;
+			productType = "com.apple.product-type.library.static";
+		};
 		EAA9EDF8801E91FA5BC8C690 /* NeuralLightStudio */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = E786EE190F2D775AAEF4F80B /* Build configuration list for PBXNativeTarget "NeuralLightStudio" */;
@@ -110,17 +416,19 @@
 				0280DE138EE5D1E63D9D805D /* Sources */,
 				424A453146F25EC610B07F45 /* Resources */,
 				42F2887C3E21A81E156B7E59 /* Frameworks */,
+				1422DB013D7650332F7C11AD /* Embed Dependencies */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				EFFF6557EF5F96D30E32B27C /* PBXTargetDependency */,
+				E8103A5F5F77F35D4CB1C805 /* PBXTargetDependency */,
 			);
 			name = NeuralLightStudio;
 			packageProductDependencies = (
-				A5D6E2FC919B2DF931CAD346 /* StudioKit */,
 			);
 			productName = NeuralLightStudio;
-			productReference = F58A0149125AF61BE1442485 /* NeuralLightStudio.app */;
+			productReference = CE097C162FC2FB7C3CA982A2 /* Neural Light Studio.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -132,6 +440,15 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 2720;
 				TargetAttributes = {
+					0CF725BF053D529E050415C7 = {
+						ProvisioningStyle = Manual;
+					};
+					9E73D1040D509C0BF3C27460 = {
+						ProvisioningStyle = Manual;
+					};
+					ACEA6FFDEDCF1552E45474F2 = {
+						ProvisioningStyle = Manual;
+					};
 					EAA9EDF8801E91FA5BC8C690 = {
 						ProvisioningStyle = Manual;
 					};
@@ -148,14 +465,14 @@
 			);
 			mainGroup = 931B1D3E56F98296B66020CD;
 			minimizedProjectReferenceProxies = 1;
-			packageReferences = (
-				44BB06B4372CE0AB70F67422 /* XCLocalSwiftPackageReference "." */,
-			);
 			preferredProjectObjectVersion = 77;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
 				EAA9EDF8801E91FA5BC8C690 /* NeuralLightStudio */,
+				0CF725BF053D529E050415C7 /* NeuralLightStudioCLI */,
+				ACEA6FFDEDCF1552E45474F2 /* NeuralLightStudioKit */,
+				9E73D1040D509C0BF3C27460 /* NeuralLightStudioTests */,
 			);
 		};
 /* End PBXProject section */
@@ -174,6 +491,25 @@
 		};
 /* End PBXResourcesBuildPhase section */
 
+/* Begin PBXShellScriptBuildPhase section */
+		F6481E342B65725B7FE509A0 /* Copy Swift Objective-C Interface Header */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"$(DERIVED_SOURCES_DIR)/$(SWIFT_OBJC_INTERFACE_HEADER_NAME)",
+			);
+			name = "Copy Swift Objective-C Interface Header";
+			outputPaths = (
+				"$(BUILT_PRODUCTS_DIR)/include/$(PRODUCT_MODULE_NAME)/$(SWIFT_OBJC_INTERFACE_HEADER_NAME)",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "ditto \"${SCRIPT_INPUT_FILE_0}\" \"${SCRIPT_OUTPUT_FILE_0}\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		0280DE138EE5D1E63D9D805D /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
@@ -189,9 +525,111 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		6F2EA4DB0F5763041E0870D3 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D435B5FF12FFAB93A18E7D68 /* EngineTests.swift in Sources */,
+				1121B150C15FC90D9CD6BA45 /* ProjectTests.swift in Sources */,
+				0E070399F4BA51CC47777A1A /* ThemeTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A3C6BB87C81D6F5EB8A82270 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CE17C7D00B0AE8E4F86323BC /* main.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F292D06DD77A50EDDA2B5978 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9C28F826973B0925756561D9 /* Compare.swift in Sources */,
+				460AFEAE9567E93234E8F77A /* Engine.swift in Sources */,
+				66163CF0D5AAF9C1D71F0A86 /* Field.swift in Sources */,
+				05158AE0FDDC946A80966ECD /* GLTF.swift in Sources */,
+				EBBD81957093D002CF4DA9DD /* Sampling.swift in Sources */,
+				4BE6D8A0EE0BD59649F29054 /* Scene.swift in Sources */,
+				AC95B2E581346B5B690FD8F4 /* Studio.swift in Sources */,
+				56C9974B0DF3918E96CD2E4E /* StudioPalette.swift in Sources */,
+				F0C4AFE859109DFE5BB35C0E /* Train.cpp in Sources */,
+				08ACF04728A38B377A386DDB /* Types.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		063905E6F529643CFCDAB7FC /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = ACEA6FFDEDCF1552E45474F2 /* NeuralLightStudioKit */;
+			targetProxy = 021AE7681587DE3C9542F334 /* PBXContainerItemProxy */;
+		};
+		DACA3A386E5CAE4CCE701504 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = ACEA6FFDEDCF1552E45474F2 /* NeuralLightStudioKit */;
+			targetProxy = F28968C102BE74D590674FD0 /* PBXContainerItemProxy */;
+		};
+		E8103A5F5F77F35D4CB1C805 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 0CF725BF053D529E050415C7 /* NeuralLightStudioCLI */;
+			targetProxy = 0CF05CB3EE35183F8DAFCD90 /* PBXContainerItemProxy */;
+		};
+		EFFF6557EF5F96D30E32B27C /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = ACEA6FFDEDCF1552E45474F2 /* NeuralLightStudioKit */;
+			targetProxy = AE1DBFDD9C374D1880E41215 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
 /* Begin XCBuildConfiguration section */
+		0D607F3EAF778FD858C30341 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				COMBINE_HIDPI_IMAGES = YES;
+				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
+				OTHER_SWIFT_FLAGS = "$(inherited) -module-alias StudioKit=NeuralLightStudioKit";
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.theisegoria.neurallightstudio.cli;
+				PRODUCT_NAME = "neural-light";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+		1C11CA307A8F3B010C7AE4E1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
+				OTHER_SWIFT_FLAGS = "$(inherited) -module-alias StudioKit=NeuralLightStudioKit";
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.theisegoria.neurallightstudio.tests;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
 		1F45508747C77F6C926E0232 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -199,7 +637,7 @@
 				ARCHS = arm64;
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
-				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LANGUAGE_STANDARD = "c++20";
 				CLANG_CXX_LIBRARY = "libc++";
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
@@ -229,9 +667,12 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
 				GCC_DYNAMIC_NO_PIC = NO;
 				GCC_NO_COMMON_BLOCKS = YES;
@@ -246,14 +687,17 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				GENERATE_INFOPLIST_FILE = NO;
+				HEADER_SEARCH_PATHS = "\"$(SRCROOT)/Runtime\" \"$(SRCROOT)/Sources/Baker/include\"";
 				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 0.1.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
+				OTHER_LDFLAGS = "$(inherited) -lc++";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = macosx;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_INCLUDE_PATHS = "\"$(SRCROOT)/Config\"";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 6.0;
 			};
@@ -265,16 +709,44 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = NeuralLightStudio;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = App/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
+				OTHER_SWIFT_FLAGS = "$(inherited) -module-alias StudioKit=NeuralLightStudioKit";
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.theisegoria.neurallightstudio;
 				PRODUCT_NAME = "Neural Light Studio";
 				SDKROOT = macosx;
 			};
 			name = Debug;
+		};
+		44A74244C5F0F97ED735BFE1 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
+				OTHER_SWIFT_FLAGS = "$(inherited) -module-alias StudioKit=NeuralLightStudioKit";
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.theisegoria.neurallightstudio.tests;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
 		};
 		53E37902A8FE7CDBD49E066D /* Release */ = {
 			isa = XCBuildConfiguration;
@@ -282,14 +754,35 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = NeuralLightStudio;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = App/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
+				OTHER_SWIFT_FLAGS = "$(inherited) -module-alias StudioKit=NeuralLightStudioKit";
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.theisegoria.neurallightstudio;
 				PRODUCT_NAME = "Neural Light Studio";
 				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		792766F831559720EB4C02EE /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				COMBINE_HIDPI_IMAGES = YES;
+				DEFINES_MODULE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_MODULE_NAME = NeuralLightStudioKit;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
 			};
 			name = Release;
 		};
@@ -300,7 +793,7 @@
 				ARCHS = arm64;
 				CLANG_ANALYZER_NONNULL = YES;
 				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
-				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LANGUAGE_STANDARD = "c++20";
 				CLANG_CXX_LIBRARY = "libc++";
 				CLANG_ENABLE_MODULES = YES;
 				CLANG_ENABLE_OBJC_ARC = YES;
@@ -330,9 +823,12 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Manual;
 				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
 				GCC_NO_COMMON_BLOCKS = YES;
 				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
@@ -341,17 +837,57 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				GENERATE_INFOPLIST_FILE = NO;
+				HEADER_SEARCH_PATHS = "\"$(SRCROOT)/Runtime\" \"$(SRCROOT)/Sources/Baker/include\"";
 				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 0.1.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
+				OTHER_LDFLAGS = "$(inherited) -lc++";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = macosx;
 				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_INCLUDE_PATHS = "\"$(SRCROOT)/Config\"";
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 6.0;
 			};
 			name = Release;
+		};
+		C15B53C839C54BB0859BF29E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				COMBINE_HIDPI_IMAGES = YES;
+				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
+				OTHER_SWIFT_FLAGS = "$(inherited) -module-alias StudioKit=NeuralLightStudioKit";
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.theisegoria.neurallightstudio.cli;
+				PRODUCT_NAME = "neural-light";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		FBD48831D9493053DE07D24F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				COMBINE_HIDPI_IMAGES = YES;
+				DEFINES_MODULE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_MODULE_NAME = NeuralLightStudioKit;
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
 		};
 /* End XCBuildConfiguration section */
 
@@ -361,6 +897,33 @@
 			buildConfigurations = (
 				1F45508747C77F6C926E0232 /* Debug */,
 				ABC6B45AB2E80E3354C84DC3 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		1685896370ED492F7DF04DF8 /* Build configuration list for PBXNativeTarget "NeuralLightStudioKit" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FBD48831D9493053DE07D24F /* Debug */,
+				792766F831559720EB4C02EE /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		72AE0BA8B3D982AB1444DB27 /* Build configuration list for PBXNativeTarget "NeuralLightStudioCLI" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C15B53C839C54BB0859BF29E /* Debug */,
+				0D607F3EAF778FD858C30341 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		760281216B572E0F61166B5D /* Build configuration list for PBXNativeTarget "NeuralLightStudioTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1C11CA307A8F3B010C7AE4E1 /* Debug */,
+				44A74244C5F0F97ED735BFE1 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
@@ -375,20 +938,6 @@
 			defaultConfigurationName = Debug;
 		};
 /* End XCConfigurationList section */
-
-/* Begin XCLocalSwiftPackageReference section */
-		44BB06B4372CE0AB70F67422 /* XCLocalSwiftPackageReference "." */ = {
-			isa = XCLocalSwiftPackageReference;
-			relativePath = .;
-		};
-/* End XCLocalSwiftPackageReference section */
-
-/* Begin XCSwiftPackageProductDependency section */
-		A5D6E2FC919B2DF931CAD346 /* StudioKit */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = StudioKit;
-		};
-/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 12D150FC4202663B31FFC8F6 /* Project object */;
 }

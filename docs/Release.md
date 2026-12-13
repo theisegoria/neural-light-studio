@@ -11,13 +11,13 @@ Run the script from a clean checkout on an Apple silicon Mac with Xcode 27. Comp
 
 The last two modes require an installed Developer ID Application identity. The final mode also needs a previously configured notarytool keychain profile. Pass only the profile name. Keep credentials outside the repository. The script never publishes a release.
 
-Each image contains the app, an Applications shortcut, a standalone CLI, examples, portable runtime sources, documentation and license notices. The script checks the app and CLI signatures and runs the CLI against the bundled sample. It verifies the disk image and writes a SHA-256 file alongside it. Local builds and signed-only builds have explicit filename suffixes. The script refuses to replace existing output.
+Each image contains the app, an Applications shortcut, an identical standalone copy of its embedded CLI, examples, portable runtime sources, documentation and license notices. The script checks the app and CLI signatures and runs the CLI against the bundled sample. It verifies the disk image and writes a SHA-256 file alongside it. Local builds and signed-only builds have explicit filename suffixes. The script refuses to replace existing output.
 
 Before publishing a notarized image, mount it on a separate Mac, drag the app into Applications, open the sample and verify a runtime export. Copy the sample to a writable location to test document saves. Test the command-line tool separately. The [Apple distribution guide](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution) and [notarization workflow](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow) describe the platform checks.
 
 ## Alternate Xcode account workflow
 
-If Xcode already has a signed-in account, the alternate `./script/release-xcode.sh` creates an isolated XcodeGen project and archives the CLI inside the app. The ordinary development project keeps its existing settings. This option requires XcodeGen. The embedded tool lives at `Contents/MacOS/` inside the app.
+If Xcode already has a signed-in account, the alternate `./script/release-xcode.sh` archives the checked-in application scheme with the same embedded CLI used during development. Signing overrides apply to the archive command only. The embedded tool lives at `Contents/MacOS/` inside the app.
 
 Run `./script/release-xcode.sh --local` for a local ad hoc test, with no provisioning or Apple submissions. For the two distribution modes, set `DEVELOPMENT_TEAM` to the existing account's team ID outside the repository. Both distribution modes let Xcode manage signing and provisioning.
 

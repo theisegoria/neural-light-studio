@@ -15,6 +15,7 @@ typedef struct {
     uint32_t grid_bytes, weight_count;
     uint32_t reserved[6];
 } NLHeader;
+typedef char NLHeaderHas64Bytes[sizeof(NLHeader) == 64 ? 1 : -1];
 
 static inline size_t nl_grid_bytes(unsigned r) {
     size_t total=0;

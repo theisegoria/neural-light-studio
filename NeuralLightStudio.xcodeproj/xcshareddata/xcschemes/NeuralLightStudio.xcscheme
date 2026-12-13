@@ -16,7 +16,7 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "EAA9EDF8801E91FA5BC8C690"
-               BuildableName = "NeuralLightStudio.app"
+               BuildableName = "Neural Light Studio.app"
                BlueprintName = "NeuralLightStudio"
                ReferencedContainer = "container:NeuralLightStudio.xcodeproj">
             </BuildableReference>
@@ -28,20 +28,41 @@
       selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB"
       selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB"
       shouldUseLaunchSchemeArgsEnv = "YES"
-      onlyGenerateCoverageForSpecifiedTargets = "NO">
+      codeCoverageEnabled = "YES"
+      onlyGenerateCoverageForSpecifiedTargets = "YES">
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "EAA9EDF8801E91FA5BC8C690"
-            BuildableName = "NeuralLightStudio.app"
+            BuildableName = "Neural Light Studio.app"
             BlueprintName = "NeuralLightStudio"
             ReferencedContainer = "container:NeuralLightStudio.xcodeproj">
          </BuildableReference>
       </MacroExpansion>
       <Testables>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "9E73D1040D509C0BF3C27460"
+               BuildableName = "NeuralLightStudioTests.xctest"
+               BlueprintName = "NeuralLightStudioTests"
+               ReferencedContainer = "container:NeuralLightStudio.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
       <CommandLineArguments>
       </CommandLineArguments>
+      <CodeCoverageTargets>
+         <BuildableReference
+            BuildableIdentifier = "primary"
+            BlueprintIdentifier = "ACEA6FFDEDCF1552E45474F2"
+            BuildableName = "libNeuralLightStudioKit.a"
+            BlueprintName = "NeuralLightStudioKit"
+            ReferencedContainer = "container:NeuralLightStudio.xcodeproj">
+         </BuildableReference>
+      </CodeCoverageTargets>
    </TestAction>
    <LaunchAction
       buildConfiguration = "Debug"
@@ -58,7 +79,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "EAA9EDF8801E91FA5BC8C690"
-            BuildableName = "NeuralLightStudio.app"
+            BuildableName = "Neural Light Studio.app"
             BlueprintName = "NeuralLightStudio"
             ReferencedContainer = "container:NeuralLightStudio.xcodeproj">
          </BuildableReference>
@@ -77,7 +98,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "EAA9EDF8801E91FA5BC8C690"
-            BuildableName = "NeuralLightStudio.app"
+            BuildableName = "Neural Light Studio.app"
             BlueprintName = "NeuralLightStudio"
             ReferencedContainer = "container:NeuralLightStudio.xcodeproj">
          </BuildableReference>

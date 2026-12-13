@@ -12,7 +12,7 @@ Usage: ./script/release-xcode.sh MODE [--output DIR]
   --notarize    Let Xcode upload the app with its CLI and fetch the stapled result.
   --resume DIR  Resume fetching a previously submitted archive from a run folder.
 For --signed and --notarize, set DEVELOPMENT_TEAM to the existing Xcode team ID.
-XcodeGen is required for new archives. The default output directory is dist.
+The checked-in project archives directly. The default output directory is dist.
 Only the app and nested CLI are covered by the Xcode submission.
 HELP
 }
@@ -45,7 +45,7 @@ scheme="${name// /}"
 version="$(plutil -extract CFBundleShortVersionString raw "$root/App/Info.plist")"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Expected a three-part app version."
 sample="Examples/Sample.$ext"
-for file in project.yml Package.swift "$sample" LICENSE NOTICE THIRD_PARTY_NOTICES.md README.md; do
+for file in "$scheme.xcodeproj/project.pbxproj" Package.swift "$sample" LICENSE NOTICE THIRD_PARTY_NOTICES.md README.md; do
     [[ -s "$root/$file" && ! -L "$root/$file" ]] || fail "Missing or unsafe $file."
 done
 if [[ "$mode" = --signed || "$mode" = --notarize ]]; then
@@ -58,7 +58,6 @@ if [[ "$mode" = --resume ]]; then
     [[ -f "$run/submitted" && -d "$run/$scheme.xcarchive" ]] || fail "This is not a submitted run for $scheme."
     out="$(dirname "$run")"
 else
-    command -v xcodegen >/dev/null || fail "Install XcodeGen to produce the isolated archive project."
     mkdir -p "$out"
     out="$(cd "$out" && pwd -P)"
 fi
@@ -72,58 +71,17 @@ cleanup() {
     if [[ "$work" == "$run"/.work.???????? && -d "$work" ]]; then rm -rf -- "$work"; fi
 }
 trap cleanup EXIT
-src="$work/src"
 stage="$work/payload"
-mkdir -p "$src" "$stage"
+mkdir -p "$stage"
 
 if [[ "$mode" != --resume ]]; then
-    # Generate the distribution target graph in a source mirror. Avoid changing
-    # developer signing settings or regenerating the project's normal checkout.
-    for component in Package.swift App Sources Resources Runtime Tests; do
-        ditto --noextattr --noqtn "$root/$component" "$src/$component"
-    done
-    if ! plutil -extract LSApplicationCategoryType raw "$src/App/Info.plist" >/dev/null 2>&1; then
-        plutil -insert LSApplicationCategoryType -string public.app-category.developer-tools "$src/App/Info.plist"
-    fi
-    awk '
-        /^    CODE_SIGN_(STYLE|IDENTITY):/ { next }
-        /^        product: StudioKit$/ {
-            print
-            print "      - target: EmbeddedCLI"
-            print "        embed: true"
-            print "        codeSign: true"
-            print "        link: false"
-            print "        copy:"
-            print "          destination: executables"
-            count++
-            next
-        }
-        { print }
-        END { if (count != 1) exit 1 }
-    ' "$root/project.yml" > "$src/project.yml" || fail "Expected one StudioKit dependency in project.yml."
-    cat >> "$src/project.yml" <<SPEC
-  EmbeddedCLI:
-    type: tool
-    platform: macOS
-    sources: [Sources/CLI]
-    dependencies:
-      - package: $scheme
-        product: StudioKit
-    settings:
-      base:
-        SKIP_INSTALL: YES
-        PRODUCT_NAME: "$cli"
-        PRODUCT_BUNDLE_IDENTIFIER: "$identifier.cli"
-        GENERATE_INFOPLIST_FILE: YES
-        CREATE_INFOPLIST_SECTION_IN_BINARY: YES
-SPEC
-    (cd "$src" && xcodegen generate --quiet)
+    # The shared application scheme embeds the CLI and builds one installable product.
     if [[ "$mode" = --local ]]; then
         signing=(CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=)
     else
         signing=(CODE_SIGN_STYLE=Automatic "DEVELOPMENT_TEAM=$DEVELOPMENT_TEAM" -allowProvisioningUpdates)
     fi
-    xcodebuild -quiet -project "$src/$scheme.xcodeproj" -scheme "$scheme" -configuration Release \
+    xcodebuild -quiet -project "$root/$scheme.xcodeproj" -scheme "$scheme" -configuration Release \
         -destination 'generic/platform=macOS' -archivePath "$archive" -derivedDataPath "$work/Xcode" \
         ARCHS=arm64 ENABLE_HARDENED_RUNTIME=YES ENABLE_DEBUG_DYLIB=NO COMPILER_INDEX_STORE_ENABLE=NO \
         "${signing[@]}" archive
