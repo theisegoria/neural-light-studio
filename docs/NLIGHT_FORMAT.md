@@ -117,3 +117,19 @@ Use a validated model and full output-blend endpoints. Select only the active ce
 Begin with ordinary ordered per-lamp RGB. Add the bin's signed values times the row scale to common lamps, weighted by 4t(1−t) for a single midpoint or by the product of both variant weights for a pair. Attenuate a midpoint by one minus each later replacement weight on that lamp and cell. Missing bins make no contribution. Clamp each final lamp channel to zero or above before applying gains. A single full endpoint, a no-op or a position outside all active patches receives no correction. The experimental latent blend is separate and must not use these corrections.
 
 Validate through `nl_validate_corrections` once after reading the companion. Use `nl_decode_corrected_states` in C or `decodeCorrectedStateSamples` in Metal with the same buffers as `decodeStateSamples` and the validated companion at buffer 6. Hold the model, prepared endpoint fields and companion immutable until the dispatch finishes.
+
+## Optional NLRC v2 · Three overlapping groups
+
+Version 2 retains the v1 header, fingerprints, byte limits, bin layout, bindings and entry points. It permits up to ten correction rows and requires at least one triple. The writer uses v1 when no triple is fitted. The field itself stays NLGT 3. A v1-only reader must reject a v2 companion and may still use the ordinary field.
+
+Each 20-byte row header stores `i, j, k, binCount, scale` with a Float32 scale. All three indices address variant rows. A midpoint repeats one index three times. A pair uses `i < j = k`. A triple uses `i < j < k`. Distinct indices require distinct groups, nonempty patches and at least one lamp in common across all three. Reject duplicate tuples. The writer selects only triples with a common active cell.
+
+Version 2 distinguishes an interior partition from a parallel outer wall. Add 96 to the v1 key when the normalised position along the dominant normal axis is in [0.25, 0.75). Keys are 0…191, stored in the same byte. A row has 1…192 bins.
+
+Count positive weights on nonempty variants. Four or more select ordinary ordered blending. Otherwise, in each lamp and cell, start with ordered RGB and apply matching correction bins as follows.
+
+* A midpoint retains the v1 factor, including multiplication by `1 − weight` for **each** later replacement affecting the lamp and cell.
+* A pair starts at the product of its two weights. When a third variant affects that lamp and cell, multiply by one minus its weight. Otherwise keep the pair in full.
+* A triple applies only in the intersection of the three cell masks and lamp masks. Multiply its residual by the product of the three weights. This row learns the full three-group residual against ordered blending, so a fully weighted triple replaces the pair terms in that intersection.
+
+Missing bins add zero. Clamp after summing all corrections. As one of three weights approaches zero, the corrected result converges to the remaining pair. With three full weights, a missing triple bin leaves the ordered value in the common region. No motion or geometry is encoded in the companion.

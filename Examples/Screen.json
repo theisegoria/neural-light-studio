@@ -1,0 +1,80 @@
+[
+  {
+    "name": "Door",
+    "base": "Closed",
+    "nodeIndices": [
+      1
+    ],
+    "pivotMeters": [
+      1,
+      0,
+      0.6
+    ],
+    "variants": [
+      {
+        "name": "Open",
+        "yawDegrees": 90,
+        "offsetMeters": [
+          0,
+          0,
+          0
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Shutter",
+    "base": "Down",
+    "nodeIndices": [
+      2
+    ],
+    "pivotMeters": [
+      0.972,
+      1.1,
+      0.6
+    ],
+    "variants": [
+      {
+        "name": "Raised",
+        "yawDegrees": 0,
+        "offsetMeters": [
+          0,
+          0.25,
+          0
+        ]
+      },
+      {
+        "name": "Retracted",
+        "yawDegrees": 0,
+        "offsetMeters": [
+          0,
+          0,
+          0.55
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Screen",
+    "base": "Parked",
+    "nodeIndices": [
+      3
+    ],
+    "pivotMeters": [
+      0.53,
+      0,
+      1.17
+    ],
+    "variants": [
+      {
+        "name": "Slid",
+        "yawDegrees": 0,
+        "offsetMeters": [
+          0,
+          0,
+          -1
+        ]
+      }
+    ]
+  }
+]

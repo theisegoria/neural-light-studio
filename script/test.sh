@@ -57,6 +57,19 @@ awk 'NF!=3 {exit 1} NR==1 {for(i=1;i<=3;i++) rgb[i]=$i}
     NR==2 {for(i=1;i<=3;i++) if (($i-rgb[i])^2 > 1e-10) exit 1}
     END {if (NR!=2) exit 1}' "$work/c.rgb" "$work/cli.rgb"
 if "$work/decoder" "$model" 1 1 0 0 2>/dev/null; then echo "Accepted conflicting variants"; exit 1; fi
+cmp Examples/Screen.nlightproject "$app/Contents/Resources/Screen.nlightproject"
+"$cli" import Examples/Screen.gltf --out "$work/ScreenBase.nlightproject"
+"$cli" states "$work/ScreenBase.nlightproject" --groups Examples/Screen.json --out "$work/Screen.nlightproject"
+cmp "$work/Screen.nlightproject" Examples/Screen.nlightproject
+"$app/Contents/MacOS/neural-light" state-bake "$work/Screen.nlightproject" --out "$work/Screen" --corrections
+test "$(plutil -extract corrections.version raw "$work/Screen/Report.json")" = 2
+cmp Runtime/nlight_decoder.h "$work/Screen/nlight_decoder.h"
+cmp Runtime/nlight_decode.metal "$work/Screen/nlight_decode.metal"
+"$work/decoder" "$work/Screen/States.nlight" 1 1 0 1 --corrections "$work/Screen/States.nlrc" > "$work/c3.rgb"
+"$cli" state-decode "$work/Screen/States.nlight" 1,1,0,1 0.7 0 1 0 1 0 --corrections "$work/Screen/States.nlrc" > "$work/cli3.rgb"
+awk 'NF!=3 {exit 1} NR==1 {for(i=1;i<=3;i++) rgb[i]=$i}
+    NR==2 {for(i=1;i<=3;i++) if (($i-rgb[i])^2 > 1e-10) exit 1}
+    END {if (NR!=2) exit 1}' "$work/c3.rgb" "$work/cli3.rgb"
 open -n -g -a "$app" --env "STUDIO_SMOKE_RESULT=$work/render.txt" "$work/Sample.nlightproject"
 for ((i=0;i<180;i++)); do
     if test -s "$work/render.txt" && test -s "$work/render.txt.pid"; then

@@ -32,6 +32,15 @@ struct GeometryStudy: Codable, Sendable {
 }
 
 public struct GeometryBake: Sendable {
+    /// A full pose that can be replayed without retraining or changing a document.
+    public struct MeasuredOverlap: Sendable {
+        public let name: String
+        public let weights: [Float]
+        public let orderedMSE, correctedMSE: Double?
+        public let receivers, worsened: Int
+    }
+    public let measuredOverlaps: [MeasuredOverlap]
+    public var correctionVersion: Int? { report.corrections?.version }
     let geometry: StateGeometry
     let field: StateField
     let report: GeometryStudy
@@ -241,6 +250,18 @@ public struct GeometryBake: Sendable {
         let correction = try corrections ? StateCorrections.fit(state,geometry:geometry,rows:table,
             rays:rays,train:train,held:held,gains:gains,study:study) : nil
         correctionBytes = correction?.bytes.isEmpty == false ? correction?.bytes : nil
+        let names = state.names
+        measuredOverlaps = (correction?.study.checks ?? []).compactMap { check in
+            guard check.first != check.second, check.firstWeight == 1, check.secondWeight == 1,
+                  check.thirdWeight == nil || check.thirdWeight == 1 else { return nil }
+            var indices = [check.first,check.second]
+            if let third = check.third { indices.append(third) }
+            var weights = zero
+            for index in indices { weights[index] = 1 }
+            return MeasuredOverlap(name:indices.map { names[$0] }.joined(separator:" + "),weights:weights,
+                orderedMSE:check.ordered.relativeMSE,correctedMSE:check.corrected.relativeMSE,
+                receivers:check.receivers,worsened:check.worsenedReceivers)
+        }
         self.geometry = geometry
         field = state
         exposure = exp2(Float(project["exposure"]))

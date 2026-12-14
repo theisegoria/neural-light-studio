@@ -44,6 +44,8 @@ targets:
         excludes: ["Info.plist"]
       - path: Examples/Shutters.nlightproject
         buildPhase: resources
+      - path: Examples/Screen.nlightproject
+        buildPhase: resources
       - path: Resources/NeuralLightStudio.icon
         type: file
         buildPhase: resources

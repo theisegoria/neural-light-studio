@@ -28,7 +28,20 @@ enum StateCommand {
         case "state-bake" where (args.count == 4 || (args.count == 5 && args.last == "--corrections")) && args[2] == "--out":
             let bake = try GeometryBake(Project.read(data),corrections:args.count == 5)
             try bake.export(to:URL(fileURLWithPath:args[3]))
-            return "\(bake.endpointNames.count) variants · \(bake.overlapCount) overlap samples · \(bake.baseBytes) → \(bake.bytes.count) bytes" + (bake.correctionBytes.map { " + \($0.count) B corrections" } ?? "")
+            var output = "\(bake.endpointNames.count) variants · \(bake.overlapCount) overlap samples · \(bake.baseBytes) → \(bake.bytes.count) bytes"
+            if let extra = bake.correctionBytes, let version = bake.correctionVersion {
+                output += " + \(extra.count) B corrections (NLRC v\(version))"
+                func metric(_ value: Double?) -> String { value.map { String(format:"%.6g",$0) } ?? "—" }
+                for result in bake.measuredOverlaps {
+                    output += "\n\(result.name) · held-out relative MSE \(metric(result.orderedMSE)) → \(metric(result.correctedMSE)) · \(result.worsened)/\(result.receivers) worse"
+                }
+            } else if args.count == 5 {
+                output += "\nNo correction rows fitted. See Report.json for available samples."
+            }
+            for (index, passed) in bake.endpointChecks.enumerated() where passed == false {
+                output += "\n\(bake.endpointNames[index]) exceeds the proposed endpoint error target."
+            }
+            return output
         case "state-decode" where args.count == 9 || (args.count == 10 && args.last == "--latent") || (args.count == 11 && args[9] == "--corrections"):
             let state = try StateField(data)
             let components = args[2].split(separator:",",omittingEmptySubsequences:false)

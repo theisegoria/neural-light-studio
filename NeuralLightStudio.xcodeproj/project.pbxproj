@@ -50,6 +50,7 @@
 		6651EA92D7E04C948B08A641 /* CaptureTransferTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC45199DB13E6371BA7C11B3 /* CaptureTransferTests.swift */; };
 		6C1F778344C7BD2544838C5C /* LightReference.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEC00879D932213C8EE29CCA /* LightReference.swift */; };
 		6C7FC84A7B7DBBB308997E84 /* libNeuralLightStudioCaptureTransfer.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 3920A5C60D6D0480EB5263AF /* libNeuralLightStudioCaptureTransfer.a */; };
+		6D2DBC9BF7563BAF15064E39 /* Screen.nlightproject in Resources */ = {isa = PBXBuildFile; fileRef = BF2AB477BF5D53F2E9581DBA /* Screen.nlightproject */; };
 		7215D0EB7F8A2A39ABDC3E7C /* CaptureBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = E97F82994A9904B6691D7E67 /* CaptureBundle.swift */; };
 		757A2B7D64FA16D682C4832A /* LinkTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 058A3D22A3DD8AD0C84B7E8C /* LinkTransport.swift */; };
 		7756607CF03A938F5EB7FA8C /* StudioHistoryUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01F4D3754FC8B1D3EE7C4282 /* StudioHistoryUI.swift */; };
@@ -259,18 +260,23 @@
 		07788F29A7C1DA2ACEEF4DE1 /* release-files.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "release-files.txt"; sourceTree = "<group>"; };
 		07F783FB5FAEE7F440FA503F /* ReferenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReferenceTests.swift; sourceTree = "<group>"; };
 		08A15F3605C2F33D54D3F92F /* test_release_inputs.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = test_release_inputs.sh; sourceTree = "<group>"; };
+		09DE55455505A9352C39E731 /* Screen.gltf */ = {isa = PBXFileReference; path = Screen.gltf; sourceTree = "<group>"; };
 		09E95E6B2FCCA170DC74A404 /* LinkHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkHost.swift; sourceTree = "<group>"; };
+		0B297B0EACC8135796C28787 /* radiance.f32 */ = {isa = PBXFileReference; path = radiance.f32; sourceTree = "<group>"; };
 		0D67F23E60579DCABDBC4607 /* HistoryCommand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryCommand.swift; sourceTree = "<group>"; };
 		0E225A4E8DB2AF13B4875B8B /* release.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = release.sh; sourceTree = "<group>"; };
 		1099E58EF6BE8AA1D0CA92B0 /* StateBake.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StateBake.swift; sourceTree = "<group>"; };
 		143E866F519DD40AE9C19C24 /* StudioApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioApp.swift; sourceTree = "<group>"; };
 		15CD2CF72C6246F30CD20E04 /* STUDIOLINK.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = STUDIOLINK.md; sourceTree = "<group>"; };
+		166910F577D862650543E214 /* bracket-1.f32 */ = {isa = PBXFileReference; path = "bracket-1.f32"; sourceTree = "<group>"; };
 		16BFF619261E462568683E5D /* verify_xcode.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = verify_xcode.sh; sourceTree = "<group>"; };
 		1751352B047BFAECAB59984C /* SceneLightTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneLightTests.swift; sourceTree = "<group>"; };
 		18CF16CB72C40A83CF106682 /* PhotoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoTests.swift; sourceTree = "<group>"; };
+		1904A07B497DD66996FCAD1E /* camera.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = camera.json; sourceTree = "<group>"; };
 		19666A63227E2706DF9A4A3C /* LinkSecrets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkSecrets.swift; sourceTree = "<group>"; };
 		1C3B178FB77111D10C7B8DC5 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		1E8611301BD0E0D01DCCA0A3 /* CPUReference.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CPUReference.swift; sourceTree = "<group>"; };
+		1E931F35A769970B2A0CF24C /* radiance.f32 */ = {isa = PBXFileReference; path = radiance.f32; sourceTree = "<group>"; };
 		1EFFAC9FFD9DCEE12B5ED648 /* Baker.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Baker.h; sourceTree = "<group>"; };
 		22FE56A6C059748676A974A3 /* Scene.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = Scene.metal; sourceTree = "<group>"; };
 		231B9E64070812310D0BDDD6 /* CommandTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandTests.swift; sourceTree = "<group>"; };
@@ -293,9 +299,11 @@
 		3E4BA24062114A0738DA9027 /* Shutters.nlightproject */ = {isa = PBXFileReference; path = Shutters.nlightproject; sourceTree = "<group>"; };
 		3EF9B481BC20140E4E914C8C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		3FEE3A81F2502792A02B2319 /* studio-link-1.0.sha256 */ = {isa = PBXFileReference; path = "studio-link-1.0.sha256"; sourceTree = "<group>"; };
+		401F12B39B1143B4976D49DD /* bracket-2.f32 */ = {isa = PBXFileReference; path = "bracket-2.f32"; sourceTree = "<group>"; };
 		41E7C64AAACBB46A9440A038 /* Engine.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = Engine.md; sourceTree = "<group>"; };
 		42D47E4E1C60EFB87D0C420B /* Roadmap.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = Roadmap.md; sourceTree = "<group>"; };
 		44C00F768B672CC4730236DF /* NOTICE */ = {isa = PBXFileReference; path = NOTICE; sourceTree = "<group>"; };
+		451482343A481B113E111CBC /* bracket-2.f32 */ = {isa = PBXFileReference; path = "bracket-2.f32"; sourceTree = "<group>"; };
 		49D14F2F5F5B96163AC2D882 /* GLTF.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GLTF.swift; sourceTree = "<group>"; };
 		5154B959644253461F3FFB5D /* Train.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = Train.cpp; sourceTree = "<group>"; };
 		53DFFCE075A8C7F1E0336274 /* release-payload.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "release-payload.sh"; sourceTree = "<group>"; };
@@ -312,11 +320,16 @@
 		64E470966B9272A41A102AF9 /* PhotoComparisonSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoComparisonSheet.swift; sourceTree = "<group>"; };
 		6550B87B370FA35AE46B2603 /* RoomGLTF.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomGLTF.swift; sourceTree = "<group>"; };
 		65C281A656094213E69030E6 /* CaptureTransfer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureTransfer.swift; sourceTree = "<group>"; };
+		6E168500A58ED9DECC0DC855 /* bracket-0.f32 */ = {isa = PBXFileReference; path = "bracket-0.f32"; sourceTree = "<group>"; };
 		6EC77BDEA946BFF58E4A0A01 /* LightCurves.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LightCurves.swift; sourceTree = "<group>"; };
 		6ECC690951049F83E391D603 /* SyntheticLightReference.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyntheticLightReference.swift; sourceTree = "<group>"; };
+		6FA0C53B3FA002285D663EA3 /* camera.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = camera.json; sourceTree = "<group>"; };
 		7011214EB3267417EB9C773B /* Studio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Studio.swift; sourceTree = "<group>"; };
+		73781477D52A2101752E952A /* bracket-2.f32 */ = {isa = PBXFileReference; path = "bracket-2.f32"; sourceTree = "<group>"; };
 		742C0A65349C8959105C964D /* Sample.nlightproject */ = {isa = PBXFileReference; path = Sample.nlightproject; sourceTree = "<group>"; };
 		74DA2F085A8B8ACA9A653F40 /* CaptureImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureImport.swift; sourceTree = "<group>"; };
+		7658DB5D53DEB974BBF3E2E6 /* calibration.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = calibration.json; sourceTree = "<group>"; };
+		77FB23739509C9B14CFAD640 /* room.gltf */ = {isa = PBXFileReference; path = room.gltf; sourceTree = "<group>"; };
 		794EEFB28A436A3907842267 /* CurveTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CurveTests.swift; sourceTree = "<group>"; };
 		799C882B23E141AA3B738AC4 /* ProbeComparisonTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProbeComparisonTests.swift; sourceTree = "<group>"; };
 		7A30A60FF0A917B5E390B587 /* neural-light */ = {isa = PBXFileReference; includeInIndex = 0; path = "neural-light"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -325,6 +338,7 @@
 		7CBF5B305502DE4242D858F0 /* libNeuralLightStudioCompanionFixtures.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libNeuralLightStudioCompanionFixtures.a; sourceTree = BUILT_PRODUCTS_DIR; };
 		7D91F6461A9049AFCADB9866 /* DecodeProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DecodeProfile.swift; sourceTree = "<group>"; };
 		7E846237693961CD5AC029BF /* Scene.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scene.swift; sourceTree = "<group>"; };
+		7F899C83BEF45CEACA8440C8 /* lights.gltf */ = {isa = PBXFileReference; path = lights.gltf; sourceTree = "<group>"; };
 		81680F83AA98BB533580DD2E /* project.yml */ = {isa = PBXFileReference; lastKnownFileType = text.yaml; path = project.yml; sourceTree = "<group>"; };
 		8245615DD63141C4B081D939 /* STUDIO_PROJECT.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = STUDIO_PROJECT.md; sourceTree = "<group>"; };
 		852B6E452E9CE8872F664DC0 /* receiver.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = receiver.c; sourceTree = "<group>"; };
@@ -337,8 +351,11 @@
 		9241C66FC7FFD8CF85D6A76C /* StateCommand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StateCommand.swift; sourceTree = "<group>"; };
 		95108FAFD50686C0C0501221 /* GeometryStates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeometryStates.swift; sourceTree = "<group>"; };
 		9732BD6FB73FBEE8CD1C6EE3 /* Package.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Package.swift; sourceTree = "<group>"; };
+		98CC8365848FFE01C911EFF5 /* radiance.f32 */ = {isa = PBXFileReference; path = radiance.f32; sourceTree = "<group>"; };
+		996B7EBE75D2EAA89834B30E /* bracket-0.f32 */ = {isa = PBXFileReference; path = "bracket-0.f32"; sourceTree = "<group>"; };
 		99EA68409567D98B18D474C2 /* CompanionLinkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionLinkTests.swift; sourceTree = "<group>"; };
 		9B41617E04C8C120C4E3E9F0 /* GeometryStateEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeometryStateEditor.swift; sourceTree = "<group>"; };
+		9BB55258B42ACEDEFEEF5CB7 /* bracket-1.f32 */ = {isa = PBXFileReference; path = "bracket-1.f32"; sourceTree = "<group>"; };
 		A238E94006519952DAE31F0D /* WideFieldTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WideFieldTests.swift; sourceTree = "<group>"; };
 		A377AC2A2189EFE0710A1BCC /* ProjectTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectTests.swift; sourceTree = "<group>"; };
 		A4D43B33BB138660BEED9161 /* ViewRender.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewRender.swift; sourceTree = "<group>"; };
@@ -362,6 +379,7 @@
 		B72F97339BBB389C1513832D /* NLIGHT_FORMAT.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = NLIGHT_FORMAT.md; sourceTree = "<group>"; };
 		B7487618C430DBF56447B32B /* PhotoCompare.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoCompare.swift; sourceTree = "<group>"; };
 		BCDF51EFE06549E517880BE0 /* ThemeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeTests.swift; sourceTree = "<group>"; };
+		BF2AB477BF5D53F2E9581DBA /* Screen.nlightproject */ = {isa = PBXFileReference; path = Screen.nlightproject; sourceTree = "<group>"; };
 		C13C2100711F469A8B064075 /* Shutters.gltf */ = {isa = PBXFileReference; path = Shutters.gltf; sourceTree = "<group>"; };
 		C7601A470B23098FA762F70F /* HistoryReference.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryReference.swift; sourceTree = "<group>"; };
 		C8CD673B23E0577EC2BEFF53 /* StudioLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioLink.swift; sourceTree = "<group>"; };
@@ -375,7 +393,9 @@
 		CF2B6E594C7FD8C740212971 /* GeometryStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeometryStateTests.swift; sourceTree = "<group>"; };
 		D0FD4A7BB6284ADFCBA5173E /* CurveControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CurveControls.swift; sourceTree = "<group>"; };
 		D40ABEA8F7DB38C685DF5DA4 /* Release.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = Release.md; sourceTree = "<group>"; };
+		D5AA2A2B03450C5F22ED1A10 /* bracket-1.f32 */ = {isa = PBXFileReference; path = "bracket-1.f32"; sourceTree = "<group>"; };
 		D6DDF935344785625BA7FB4B /* DoorPatchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoorPatchTests.swift; sourceTree = "<group>"; };
+		D6E5D962A251F3ADF6451F0A /* bracket-0.f32 */ = {isa = PBXFileReference; path = "bracket-0.f32"; sourceTree = "<group>"; };
 		D715A025B990CFE4C27E8A22 /* module.modulemap */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.module-map"; path = module.modulemap; sourceTree = "<group>"; };
 		DE7B9ADBAF78BF3DA5571CE4 /* Lights.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = Lights.md; sourceTree = "<group>"; };
 		DF4995695E7898F8ACB32D01 /* DoorStudy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoorStudy.swift; sourceTree = "<group>"; };
@@ -383,6 +403,7 @@
 		E0AD31941B66018B6E775D56 /* Version-0.2.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = "Version-0.2.md"; sourceTree = "<group>"; };
 		E0F89C276FFAA0F0C79FE92B /* CompanionLinkUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionLinkUI.swift; sourceTree = "<group>"; };
 		E66B5B3B7C2DB80430207F23 /* Reference.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = Reference.cpp; sourceTree = "<group>"; };
+		E71FEEE85CC093443F1609C8 /* Room.nlightproject */ = {isa = PBXFileReference; path = Room.nlightproject; sourceTree = "<group>"; };
 		E8872BE1CF9553B57AD68FE9 /* libNeuralLightStudioCompanionLink.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libNeuralLightStudioCompanionLink.a; sourceTree = BUILT_PRODUCTS_DIR; };
 		E97F82994A9904B6691D7E67 /* CaptureBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureBundle.swift; sourceTree = "<group>"; };
 		ED0E32AB59F6779AE7D471DB /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
@@ -390,7 +411,10 @@
 		EE513D3981C08CF44AE9329B /* THIRD_PARTY_NOTICES.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = THIRD_PARTY_NOTICES.md; sourceTree = "<group>"; };
 		EE5F560BD7DBBF8C05D5A212 /* Types.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Types.swift; sourceTree = "<group>"; };
 		EFA53C64351BC799A0C6D8E2 /* StudioPalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioPalette.swift; sourceTree = "<group>"; };
+		F13D0E8D67A70CD6DECFB929 /* camera.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = camera.json; sourceTree = "<group>"; };
 		F2BC1BECA4BD50102B840FC7 /* HistoryTimeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryTimeline.swift; sourceTree = "<group>"; };
+		F32D4820FC8F6C6A87E643F5 /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = manifest.json; sourceTree = "<group>"; };
+		F3DB7CE2EA2DE25C3642125B /* Screen.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Screen.json; sourceTree = "<group>"; };
 		F6B8568BA241A258F856D4D3 /* BenchMeasurements.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BenchMeasurements.swift; sourceTree = "<group>"; };
 		FC45199DB13E6371BA7C11B3 /* CaptureTransferTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureTransferTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -453,6 +477,16 @@
 			path = CompanionFormat;
 			sourceTree = "<group>";
 		};
+		107D1C84419EF5AC95AA21DD /* shots */ = {
+			isa = PBXGroup;
+			children = (
+				BD2C64622181F70726685967 /* 01 */,
+				4A4D083B198C1D3C25FF76BD /* 02 */,
+				E97E6D1DC3466CD9E028FE3E /* 03 */,
+			);
+			path = shots;
+			sourceTree = "<group>";
+		};
 		2149099710416D9540F746C7 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
@@ -468,6 +502,15 @@
 				1EFFAC9FFD9DCEE12B5ED648 /* Baker.h */,
 			);
 			path = include;
+			sourceTree = "<group>";
+		};
+		40554FC6B4430D4718DC6C09 /* LampCalibration */ = {
+			isa = PBXGroup;
+			children = (
+				E71FEEE85CC093443F1609C8 /* Room.nlightproject */,
+				E3837705113E0F2377DC766B /* Room.lightreference */,
+			);
+			path = LampCalibration;
 			sourceTree = "<group>";
 		};
 		44F7D62BF1CEDAD9C2D7C06A /* Config */ = {
@@ -497,6 +540,18 @@
 				16BFF619261E462568683E5D /* verify_xcode.sh */,
 			);
 			path = script;
+			sourceTree = "<group>";
+		};
+		4A4D083B198C1D3C25FF76BD /* 02 */ = {
+			isa = PBXGroup;
+			children = (
+				6E168500A58ED9DECC0DC855 /* bracket-0.f32 */,
+				D5AA2A2B03450C5F22ED1A10 /* bracket-1.f32 */,
+				73781477D52A2101752E952A /* bracket-2.f32 */,
+				1904A07B497DD66996FCAD1E /* camera.json */,
+				98CC8365848FFE01C911EFF5 /* radiance.f32 */,
+			);
+			path = 02;
 			sourceTree = "<group>";
 		};
 		614352F1881EF3C9CEC12299 /* CLI */ = {
@@ -674,6 +729,18 @@
 			path = IconArtwork;
 			sourceTree = "<group>";
 		};
+		BD2C64622181F70726685967 /* 01 */ = {
+			isa = PBXGroup;
+			children = (
+				996B7EBE75D2EAA89834B30E /* bracket-0.f32 */,
+				9BB55258B42ACEDEFEEF5CB7 /* bracket-1.f32 */,
+				451482343A481B113E111CBC /* bracket-2.f32 */,
+				F13D0E8D67A70CD6DECFB929 /* camera.json */,
+				1E931F35A769970B2A0CF24C /* radiance.f32 */,
+			);
+			path = 01;
+			sourceTree = "<group>";
+		};
 		CA396F834BB4779DF478CB14 /* Examples */ = {
 			isa = PBXGroup;
 			children = (
@@ -682,10 +749,14 @@
 				AC84C34970AACBE72D1033F5 /* Lights.gltf */,
 				852B6E452E9CE8872F664DC0 /* receiver.c */,
 				742C0A65349C8959105C964D /* Sample.nlightproject */,
+				09DE55455505A9352C39E731 /* Screen.gltf */,
+				F3DB7CE2EA2DE25C3642125B /* Screen.json */,
+				BF2AB477BF5D53F2E9581DBA /* Screen.nlightproject */,
 				C13C2100711F469A8B064075 /* Shutters.gltf */,
 				87377E39C9BDAE91996951C6 /* Shutters.json */,
 				3E4BA24062114A0738DA9027 /* Shutters.nlightproject */,
 				334D4F89C9EB134B81776402 /* state_decode.c */,
+				40554FC6B4430D4718DC6C09 /* LampCalibration */,
 			);
 			path = Examples;
 			sourceTree = "<group>";
@@ -724,6 +795,30 @@
 				E0AD31941B66018B6E775D56 /* Version-0.2.md */,
 			);
 			path = docs;
+			sourceTree = "<group>";
+		};
+		E3837705113E0F2377DC766B /* Room.lightreference */ = {
+			isa = PBXGroup;
+			children = (
+				7658DB5D53DEB974BBF3E2E6 /* calibration.json */,
+				7F899C83BEF45CEACA8440C8 /* lights.gltf */,
+				F32D4820FC8F6C6A87E643F5 /* manifest.json */,
+				77FB23739509C9B14CFAD640 /* room.gltf */,
+				107D1C84419EF5AC95AA21DD /* shots */,
+			);
+			path = Room.lightreference;
+			sourceTree = "<group>";
+		};
+		E97E6D1DC3466CD9E028FE3E /* 03 */ = {
+			isa = PBXGroup;
+			children = (
+				D6E5D962A251F3ADF6451F0A /* bracket-0.f32 */,
+				166910F577D862650543E214 /* bracket-1.f32 */,
+				401F12B39B1143B4976D49DD /* bracket-2.f32 */,
+				6FA0C53B3FA002285D663EA3 /* camera.json */,
+				0B297B0EACC8135796C28787 /* radiance.f32 */,
+			);
+			path = 03;
 			sourceTree = "<group>";
 		};
 		FEBB6FE5623620F40E2580CF /* CompanionLink */ = {
@@ -972,6 +1067,7 @@
 				9A87FF5B6362242FA862134B /* Localizable.xcstrings in Resources */,
 				E541DEC08D3E4C9D799E9955 /* NeuralLightStudio.icon in Resources */,
 				92BE4A3814C28FE1C1777652 /* Runtime in Resources */,
+				6D2DBC9BF7563BAF15064E39 /* Screen.nlightproject in Resources */,
 				9AD58B0CD95535DA1F1FB745 /* Shutters.nlightproject in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

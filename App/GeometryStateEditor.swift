@@ -43,7 +43,10 @@ struct GeometryStateEditor: View {
                 Label("Geometry states",systemImage:"square.3.layers.3d").font(.headline)
                 Spacer()
                 Text(source.inputName ?? String(localized:"Built-in room")).foregroundStyle(.secondary)
-                Button("Try door and shutter") { loadExample() }.disabled(fetching || job != nil)
+                Menu("Try an example") {
+                    Button("Try door and shutter") { loadExample("Shutters") }
+                    Button("Door, shutter and sliding screen") { loadExample("Screen") }
+                }.fixedSize().disabled(fetching || job != nil)
             }.padding(16)
             Divider()
             HStack(spacing:0) {
@@ -55,7 +58,7 @@ struct GeometryStateEditor: View {
                                 .foregroundStyle(.secondary)
                         } else {
                             Toggle("Fit lighting corrections",isOn:$fitCorrections)
-                                .help("Trace midpoints and overlapping pairs. Export a separate correction file.")
+                                .help("Trace midpoints, pairs and triples. Export a separate correction file.")
                             groupPicker
                             if groups.indices.contains(selection) {
                                 LightGroupForm(group:$groups[selection],nodes:nodes,
@@ -71,7 +74,11 @@ struct GeometryStateEditor: View {
                         GeometryStage(bake:result,groups:result.groups)
                     } else if job != nil {
                         Spacer()
-                        ProgressView("Tracing geometry and fitting patches…",value:Double(completed),total:Double(max(1,count)))
+                        if completed >= count {
+                            ProgressView("Checking held-out poses…")
+                        } else {
+                            ProgressView("Tracing geometry and fitting patches…",value:Double(completed),total:Double(max(1,count)))
+                        }
                         Spacer()
                     } else {
                         ContentUnavailableView("Compare lighting variants",systemImage:"door.left.hand.open",
@@ -161,13 +168,17 @@ struct GeometryStateEditor: View {
         } catch { if project.input != nil { issue = error.localizedDescription } }
     }
 
-    private func loadExample() {
+    private func loadExample(_ name: String) {
         do {
-            guard let url = Bundle.main.url(forResource:"Shutters",withExtension:Studio.projectExtension) else {
+            guard let url = Bundle.main.url(forResource:name,withExtension:Studio.projectExtension) else {
                 throw StudioError(String(localized:"Example project unavailable."))
             }
             let example = try Project.read(Data(contentsOf:url))
-            Task { await loadNodes(example); changedSample = source.input != initial.input }
+            Task {
+                await loadNodes(example)
+                changedSample = source.input != initial.input
+                if name == "Screen" && source == example { fitCorrections = true }
+            }
         } catch { issue = error.localizedDescription }
     }
 
@@ -296,6 +307,7 @@ private struct GeometryStage: View {
     @State private var weights: [Float]
     @State private var latent = false
     @State private var corrected = false
+    @State private var showOverlaps = false
     @State private var revision = 0
     @State private var mesh: Mesh?
     @State private var camera = Camera()
@@ -375,6 +387,17 @@ private struct GeometryStage: View {
             HStack {
                 Text("Overlap samples")
                 Text(verbatim:String(bake.overlapCount)).monospacedDigit()
+                if !bake.measuredOverlaps.isEmpty {
+                    Button("Measured overlaps") { showOverlaps = true }
+                        .popover(isPresented:$showOverlaps) {
+                            OverlapResults(rows:bake.measuredOverlaps) { pose in
+                                weights = pose
+                                latent = false
+                                corrected = true
+                                showOverlaps = false
+                            }
+                        }
+                }
                 if let error { Text(verbatim:error).foregroundStyle(.orange) }
             }.font(.caption)
         }
@@ -389,5 +412,36 @@ private struct GeometryStage: View {
                 revision += 1
             } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
         }
+    }
+}
+
+private struct OverlapResults: View {
+    let rows: [GeometryBake.MeasuredOverlap]
+    let replay: ([Float]) -> Void
+
+    private func metric(_ value: Double?) -> String {
+        value?.formatted(.number.precision(.significantDigits(1...5))) ?? "—"
+    }
+
+    var body: some View {
+        VStack(alignment:.leading,spacing:10) {
+            Text("Measured overlaps").font(.headline)
+            Text("Held-out relative MSE at full weight. Lower is better.").foregroundStyle(.secondary)
+            ScrollView {
+                VStack(alignment:.leading,spacing:12) {
+                    ForEach(rows, id:\.weights) { row in
+                        VStack(alignment:.leading,spacing:4) {
+                            Text(verbatim:row.name).font(.headline)
+                            LabeledContent("Ordered",value:metric(row.orderedMSE))
+                            LabeledContent("Corrected",value:metric(row.correctedMSE))
+                            LabeledContent("Receivers with higher error",value:"\(row.worsened) / \(row.receivers)")
+                            Button("Preview pose") { replay(row.weights) }.accessibilityHint(Text(verbatim:row.name))
+                        }
+                        .monospacedDigit()
+                        Divider()
+                    }
+                }
+            }
+        }.frame(width:380,height:350).padding()
     }
 }

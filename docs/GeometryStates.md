@@ -1,6 +1,6 @@
 # Bake a door and a shutter in the same room
 
-Open [Shutters.nlightproject](../Examples/Shutters.nlightproject). In **Scene**, choose **Geometry states** (⇧⌘G), then **Bake variants**. From an empty document choose **Try door and shutter** first. Drag Open or Ajar to swing the door. Drag Raised to move the shutter independently. Unchanged deliberately has no effect. The right pane previews receiver lighting and shows the size of each patch. The moving meshes use a neutral material preview.
+Open [Shutters.nlightproject](../Examples/Shutters.nlightproject). In **Scene**, choose **Geometry states** (⇧⌘G), then **Bake variants**. From an empty document choose **Try an example → Try door and shutter** first. Drag Open or Ajar to swing the door. Drag Raised to move the shutter independently. Unchanged deliberately has no effect. The right pane previews receiver lighting and shows the size of each patch. The moving meshes use a neutral material preview.
 
 **Export states** saves a new folder with the model, a comparison report and C99 and Metal decoder sources. **Apply** records the configuration as one undoable project change. Loading the example replaces the current scene only on Apply. Cancel discards the draft. Save the document to keep the groups. With groups enabled the Export workspace also writes this package. Save Field exports only the model. The ordinary scene, training and comparison views describe the base pose.
 
@@ -76,7 +76,7 @@ The original latent grids, frozen decoder and version 3 model bytes stay unchang
 
 Corrections use the dominant signed surface normal and a 4 × 4 projection of position onto the perpendicular plane. Each occupied bin stores the sum of RGB residuals divided by the sample count plus two, shrinking sparse estimates towards zero. Bins with fewer than four training receivers are discarded. The fit ranks bins by count times squared magnitude to stay within the space budget. It quantises the selected residuals with one signed 8-bit scale per row. No separate full model is trained for a combination.
 
-In table order, the first four eligible cross-group pairs get priority, then the first four active midpoints. Rows require common lamps. Pair rows also require intersecting active cells. Total correction storage is capped at 25% of the plain base size and at 64 KiB. A row can be omitted for lack of space or signal. No correction file is written when every row is skipped. Inspect `corrections.rows` and `candidateCount` in `Report.json` to see the actual coverage. Beyond two active nonempty variants the portable decoder falls back to the original ordering. Reordering groups requires a new fit. Parallel surfaces can share a projected bin. Abrupt changes in the dominant normal or bin can be visible.
+For NLRC v1, the first four eligible cross-group pairs get priority, then the first four active midpoints. Rows require common lamps. Pair rows also require intersecting active cells. Total correction storage is capped at 25% of the plain base size and at 64 KiB. A row can be omitted for lack of space or signal. No correction file is written when every row is skipped. Inspect `corrections.rows` and `candidateCount` in `Report.json` to see the actual coverage. Beyond two active nonempty variants v1 falls back to the original ordering. Reordering groups requires a new fit. Parallel surfaces can share a projected bin. Abrupt changes in the dominant normal or bin can be visible.
 
 ### Measured trade-offs
 
@@ -95,3 +95,43 @@ Relative MSE compares decoded and CPU-traced linear RGB on the same held-out act
 Each pair was evaluated at the 16 combinations of 25%, 50%, 75% and 100%. Mean error fell on all 32 paired poses and the nine single intermediate poses. At 45° the blend of traced endpoint values still gave lower error (0.00161). The three single full endpoints were unchanged. **5,254 of 14,256 paired receiver observations got worse.** The largest increase in RGB distance was 0.10431. Reversing group order and rebaking changed the full Open + Raised result from 0.017967 to 0.005230. All tests use the same small room. Neither an unseen building nor animated gameplay is represented.
 
 In the portable example, 11 measured alternating CPU passes after warm-up used 4,096 floor queries each with Open and Raised. On the development Mac the median elapsed time rose from 405 to 440 ns per receiver. These figures exclude preparation and rendering. The C99 and Metal checks covered 12,177 queries across ordered, latent and corrected modes. Peak RGB distance was below 0.000001. The C host and CLI rejected a companion from a reordered model. Keep the ordered path available for comparison.
+
+## Three overlapping groups
+
+In **Scene → Geometry states**, choose **Try an example → Door, shutter and sliding screen**. The example enables **Fit lighting corrections**. Click **Bake variants**. Under **Measured overlaps**, choose **Preview pose** to restore the full weights of a measured pair or triple. Toggle **Use corrections** on the same pose. The panel shows the two held-out errors and how many receivers got worse. The sliders also support intermediate poses. The panel always reports the measured full-weight pose.
+
+[Screen.nlightproject](../Examples/Screen.nlightproject) embeds [Screen.gltf](../Examples/Screen.gltf) with [these groups](../Examples/Screen.json). The shutter can rise 25 cm or slide 55 cm. The screen moves one metre across the other side of the partition. Weights run in the order Open, Raised, Retracted, Slid. Pick only one shutter variant.
+
+Run from a checkout after building the Release CLI. From a mounted distribution, use `cli="$PWD/Command Line/neural-light"` instead. Only the last two commands need a C compiler.
+
+```sh
+cli=.build/release/neural-light
+work=$(mktemp -d "${TMPDIR:-/tmp}/screen.XXXXXXXX")
+out="$work/States"
+"$cli" state-bake Examples/Screen.nlightproject --out "$out" --corrections
+"$cli" state-decode "$out/States.nlight" 1,1,0,1 0.7 0 1 0 1 0
+"$cli" state-decode "$out/States.nlight" 1,1,0,1 0.7 0 1 0 1 0 --corrections "$out/States.nlrc"
+cc -std=c99 -O2 -I "$out" Examples/state_decode.c -lm -o "$work/read"
+"$work/read" "$out/States.nlight" 1 1 0 1 --corrections "$out/States.nlrc"
+```
+
+After checking shared lamps and cells, the trainer considers the first two eligible triples, four pairs and four midpoints in variant order. It shares the remaining budget across the remaining candidates, including row headers and padding. Each triple requires one extra training trace. The original model and prepared endpoint buffers stay unchanged. [NLRC v2](NLIGHT_FORMAT.md#optional-nlrc-v2--three-overlapping-groups) adds a depth split to distinguish an interior partition from a parallel outer wall. The per-lamp blend fades out a pair as the third matching group reaches full weight. Four or more active nonempty variants bypass corrections. If no triple fits, the writer retains v1.
+
+### Measured screen example
+
+A Release run used 32 rays per stationary receiver, six base training passes and two lamps. Of 3,136 receivers, 448 were held out throughout fitting. For each fitted triple, the CPU tracer checked all 64 combinations of 25%, 50%, 75% and 100% in the three shared masks. The values below compare relative MSE in linear RGB. Counts in the last column refer to an increase in absolute RGB error.
+
+| Open + shutter pose + Slid | Weights | Ordered | Corrected | Worse receivers |
+|---|---|---:|---:|---:|
+| Raised | All 100% | 0.503008 | 0.089156 | 69 / 317 |
+| Raised | All 50% | 0.111024 | 0.094273 | 126 / 317 |
+| Retracted | All 100% | 0.039979 | 0.019710 | 68 / 320 |
+| Retracted | All 50% | 0.019819 | 0.016238 | 123 / 320 |
+
+The mean of the 128 pose errors fell from 0.090670 to 0.046946. All poses improved in aggregate. **14,886 of 40,768 individual observations worsened**, with a maximum increase of 0.79776 in RGB distance. The same budget without the depth split gave 0.047082 and improved 125 poses. These are development measurements on one synthetic room.
+
+The 17,248-byte plain base grew to 34,156 bytes for the four variants. The companion used 4,312 bytes, bringing the total to 38,468 bytes. Ten of eleven eligible rows fit, each with 58 bins. The host also allocates 86,240 bytes for the prepared fields. Read `corrections.rows` for the selected tuples and `corrections.checks` for all 208 midpoint, pair and triple comparisons. Only triples include `third` and `thirdWeight` in a check.
+
+The corrected overlap study leaves individual endpoints unchanged. On the full bounding box, Open, Retracted and Slid met the proposed 1.1× target. **Raised alone missed**, with 0.026539 versus 0.013666 for its own separate bake. The CLI and editor flag this result. Keep the ordinary comparison and inspect your level before using the sidecar. Training results can vary between Debug and Release. Pair a companion only with its exact field.
+
+One Release CLI bake including all comparisons took 4.24 s and reached 12,419,072 bytes of resident memory on the development Mac. Decode agreement between C99 and Metal peaked at 0.000000718 RGB distance across 13,530 screen queries, including ordinary, latent and corrected output. The standalone C99 example also matched the CLI within 0.00001 per channel on seven floor queries, including fractional weights. An AddressSanitizer and UndefinedBehaviorSanitizer build completed those queries and rejected simultaneous Raised and Retracted weights. Each build configuration reproduced its own field and companion byte for byte. The original Shutters example retained its existing Release v1 bytes.

@@ -109,17 +109,18 @@ kernel void decodeDoorSamples(device const uchar* base [[buffer(0)]],device cons
     results[i]=nlight_door(base,prepared,patch,weight,points[2*i],points[2*i+1],gains);
 }
 
-// Optional NLRC v1. Validate and bind only with the matching field.
+// Optional NLRC v1/v2. Validate and bind only with the matching field.
 inline void nlight_correct(device const NLHeader& h,device const uchar* data,
         device const uchar* extra,constant float* weights,float3 q,float3 n,uint cell,
         thread float3* layers) {
-    uint last=0, selected=0;
+    const bool v2=reinterpret_cast<device const uint*>(extra)[1]==2;
+    uint active[3],selected=0;
     for(uint k=0;k<h.reserved[1];k++) {
         if(!(weights[k]>0)) continue;
         device const uint* row=reinterpret_cast<device const uint*>(data+h.reserved[0]+144*k);
         if(!row[3]) continue;
-        if(++selected>2) return;
-        last=k;
+        if(selected==(v2 ? 3u:2u)) return;
+        active[selected++]=k;
     }
     if(!selected) return;
     uint a=0;
@@ -127,33 +128,44 @@ inline void nlight_correct(device const NLHeader& h,device const uchar* data,
     if(abs(n.z)>abs(n[a])) a=2;
     uint3 uv=min(uint3(q*4),uint3(3));
     uint key=16*(2*a+uint(n[a]<0))+uv[(a+1)%3]+4*uv[(a+2)%3];
+    if(v2 && q[a]>=0.25f && q[a]<0.75f) key+=96;
     uint rows=reinterpret_cast<device const uint*>(extra)[3], stride=1+3*h.layers;
     device const uchar* entry=extra+32;
     for(uint r=0;r<rows;r++) {
         device const uint* row=reinterpret_cast<device const uint*>(entry);
-        uint i=row[0],j=row[1],bins=row[2];
-        float scale=as_type<float>(row[3]);
-        device const uchar* values=entry+16;
+        uint i=row[0],j=row[1],third=v2 ? row[2]:j,bins=row[v2 ? 3:2];
+        float scale=as_type<float>(row[v2 ? 4:3]);
+        device const uchar* values=entry+(v2 ? 20:16);
         entry=values+((bins*stride+3u)&~3u);
         float weight=i==j ? 4*weights[i]*(1-weights[i]) : weights[i]*weights[j];
+        if(j!=third) weight*=weights[third];
         if(!(weight>0)) continue;
         device const uint* left=reinterpret_cast<device const uint*>(data+h.reserved[0]+144*i);
         device const uint* right=reinterpret_cast<device const uint*>(data+h.reserved[0]+144*j);
         if(!(data[left[2]+40+(cell>>3)] & data[right[2]+40+(cell>>3)] & (1u<<(cell&7)))) continue;
+        uint mask=left[4]&right[4];
+        if(j!=third) {
+            device const uint* back=reinterpret_cast<device const uint*>(data+h.reserved[0]+144*third);
+            if(!(data[back[2]+40+(cell>>3)] & (1u<<(cell&7)))) continue;
+            mask&=back[4];
+        }
         uint lo=0,hi=bins;
         while(lo<hi) {
             uint mid=(lo+hi)/2;
             if(values[mid*stride]<key) lo=mid+1; else hi=mid;
         }
         if(lo==bins || values[lo*stride]!=key) continue;
-        uint mask=left[4]&right[4],fade=0;
-        if(i==j && selected==2 && last>i) {
-            device const uint* after=reinterpret_cast<device const uint*>(data+h.reserved[0]+144*last);
-            if(data[after[2]+40+(cell>>3)] & (1u<<(cell&7))) fade=after[4];
+        uint fade[3]={0};
+        if(j==third) for(uint t=0;t<selected;t++) {
+            uint other=active[t];
+            if(i==j ? other<=i : (other==i || other==j)) continue;
+            device const uint* replacement=reinterpret_cast<device const uint*>(data+h.reserved[0]+144*other);
+            if(data[replacement[2]+40+(cell>>3)] & (1u<<(cell&7))) fade[t]=replacement[4];
         }
         device const char* v=reinterpret_cast<device const char*>(values+lo*stride+1);
         for(uint k=0;k<h.layers;k++) if(mask&(1u<<k)) {
-            float factor=scale*weight*((fade&(1u<<k)) ? 1-weights[last] : 1);
+            float factor=scale*weight;
+            for(uint t=0;t<selected;t++) if(fade[t]&(1u<<k)) factor*=1-weights[active[t]];
             layers[k]+=factor*float3(v[3*k],v[3*k+1],v[3*k+2]);
         }
     }

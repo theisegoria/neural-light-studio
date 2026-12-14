@@ -8,8 +8,8 @@ import LightRuntime
 private let stateRoot = URL(fileURLWithPath:#filePath).deletingLastPathComponent()
     .deletingLastPathComponent().deletingLastPathComponent()
 
-private func stateExample() throws -> Project {
-    try Project.read(Data(contentsOf:stateRoot.appendingPathComponent("Examples/Shutters.nlightproject")))
+private func stateExample(_ name:String = "Shutters") throws -> Project {
+    try Project.read(Data(contentsOf:stateRoot.appendingPathComponent("Examples/\(name).nlightproject")))
 }
 
 @Test func stateAssignmentUsesActualMeshNodesAndCanBeUndone() throws {
@@ -109,7 +109,21 @@ private func stateExample() throws -> Project {
 }
 
 @Test func stateShaderMatchesCForOverlapsAndNoOps() throws {
-    let p = try stateExample(), bake = try GeometryBake(p,study:false,corrections:true)
+    try compareStateShader("Shutters",selections:[
+        [0,0,0,0],[1,0,0,0],[0,0.35,0,0],[0,0,0,1],[1,0,1,0],[0.21,0,0.68,0],
+        [0,1,1,0],[0,0.5,0.5,0],[0.5,0,0,0]
+    ])
+}
+
+@Test func stateShaderMatchesCForThreeGroups() throws {
+    try compareStateShader("Screen",selections:[
+        [0,0,0,0],[1,0,0,0],[0,0.35,0,0],[1,1,0,0],[0.3,0,0.6,0],
+        [1,1,0,1],[1,0,1,1],[0.5,0.5,0,0.5],[0.25,0,0.75,0.5],[0.7,0.1,0,0.4]
+    ])
+}
+
+private func compareStateShader(_ name:String,selections:[[Float]]) throws {
+    let p = try stateExample(name), bake = try GeometryBake(p,study:false,corrections:true)
     let extra = try #require(bake.correctionBytes)
     let gpu = try #require(MTLCreateSystemDefaultDevice())
     let source = stateRoot.appendingPathComponent("Runtime/nlight_decode.metal")
@@ -130,8 +144,7 @@ private func stateExample() throws -> Project {
     let companion = try buffer(extra), file = try buffer(bake.bytes), points = try buffer(inputs.withUnsafeBytes { Data($0) })
     let output = try #require(gpu.makeBuffer(length:count*MemoryLayout<V3>.stride,options:.storageModeShared))
     var peak: Float = 0
-    let selections: [[Float]] = [[0,0,0,0],[1,0,0,0],[0,0.35,0,0],[0,0,0,1],[1,0,1,0],[0.21,0,0.68,0]]
-    for selection in selections + [[0,1,1,0],[0,0.5,0.5,0],[0.5,0,0,0]] {
+    for selection in selections {
         for mode in 0..<3 {
             let latent = mode == 1, correctedMode = mode == 2
             let kernel = correctedMode ? corrected : original
@@ -163,7 +176,7 @@ private func stateExample() throws -> Project {
             }
         }
     }
-    print("Scene state C99 / Metal · \(count*(selections.count+3)*3) samples · peak RGB distance \(peak)")
+    print("\(name) C99 / Metal · \(count*selections.count*3) samples · peak RGB distance \(peak)")
     #expect(peak < 0.0001)
 }
 
@@ -173,6 +186,8 @@ private func stateExample() throws -> Project {
     let extra = try #require(bake.correctionBytes)
     let study = try #require(bake.report.corrections)
     let state = bake.field
+    #expect(extra[4] == 1 && bake.correctionVersion == 1)
+    #expect(study.rows.allSatisfy { $0.third == nil })
     #expect(extra.count <= bake.baseBytes/4 && bake.bytes.count+extra.count < 2*bake.baseBytes)
     #expect(study.rows.count == 5 && study.checks.count == 44)
     #expect(study.rows.allSatisfy { $0.trainingReceivers <= 2688 && $0.first != 3 && $0.second != 3 })
@@ -235,6 +250,131 @@ private func stateExample() throws -> Project {
     #expect(base != corrected)
     #expect(throws:StudioError.self) { try Engine.run(args+["--corrections",file.path]) }
     #expect(throws:StudioError.self) { try Engine.run(args+["--latent","--corrections",companion.path]) }
+}
+
+@Test func tripleCorrectionsReportHeldOutPosesAndReplayTheSameField() throws {
+    let project = try stateExample("Screen")
+    #expect(try project.meshNodes().map(\.name) == ["Stationary room","Door leaf","Shutter","Sliding screen"])
+    let bake = try GeometryBake(project,corrections:true)
+    let extra = try #require(bake.correctionBytes)
+    let study = try #require(bake.report.corrections)
+    #expect(bake.correctionVersion == 2 && extra[4] == 2)
+    #expect(study.rows.count == 10 && study.candidateCount == 11)
+    #expect(study.rows.map(\.bytes).reduce(32,+) == extra.count)
+    #expect(extra.count <= min(65536,bake.baseBytes/4))
+    #expect(study.rows.filter { $0.third != nil }.count == 2)
+    let checks = study.checks.filter { $0.third != nil }
+    #expect(checks.count == 128 && checks.allSatisfy { $0.receivers > 0 && $0.receivers <= study.heldOut })
+    #expect(checks.contains { $0.worsenedReceivers > 0 })
+    let triples = bake.measuredOverlaps.filter { $0.weights.filter { $0 > 0 }.count == 3 }
+    #expect(triples.map(\.weights) == [[1,1,0,1],[1,0,1,1]])
+    for pose in triples {
+        #expect(try #require(pose.correctedMSE) < #require(pose.orderedMSE))
+        #expect(pose.worsened > 0 && pose.worsened <= pose.receivers)
+        let plain = try bake.preview(weights:pose.weights)
+        let fitted = try bake.preview(weights:pose.weights,corrected:true)
+        #expect(plain.surfaces[0].vertices.map(\.color) != fitted.surfaces[0].vertices.map(\.color))
+    }
+    // Held-out pose sweeps run after fitting. No observations may leak into the stored residuals.
+    let trainOnly = try GeometryBake(project,study:false,corrections:true)
+    #expect(trainOnly.correctionBytes == extra && trainOnly.bytes == bake.bytes)
+    #expect(trainOnly.measuredOverlaps.isEmpty)
+    let without = try GeometryBake(project,study:false)
+    #expect(without.bytes == bake.bytes && without.correctionBytes == nil)
+    let scene = bake.geometry.source, faces = bake.geometry.queries
+    let gains:[Float] = [0.6,1.4]
+    for id in stride(from:3,to:faces.count,by:49) {
+        let p = scene.origin + faces[id].center*scene.extent, n = faces[id].normal
+        func sample(_ w:[Float],_ mix:[Float]) -> V3 { bake.field.decode(p,n,mix,w,corrections:extra) }
+        let w:[Float] = [0.7,0.45,0,0.6]
+        let mix = sample(w,[1,0])*gains[0]+sample(w,[0,1])*gains[1]
+        #expect(simd_distance(sample(w,gains),mix) <= 1e-6)
+        for index in [0,1,3] {
+            var pair = w
+            pair[index] = 0
+            var almostPair = pair
+            almostPair[index] = 1e-7
+            #expect(simd_distance(sample(pair,gains),sample(almostPair,gains)) < 1e-5)
+        }
+        #expect(sample([0,1,0,0],gains) == bake.field.decode(p,n,gains,[0,1,0,0]))
+    }
+    let outside = V3(-0.1,0,0), n = V3(0,1,0), w:[Float] = [1,1,0,1]
+    #expect(bake.field.decode(outside,n,gains,w,corrections:extra) == bake.field.decode(outside,n,gains,w))
+    let out = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try bake.export(to:out)
+    defer { try? FileManager.default.removeItem(at:out) }
+    let model = out.appendingPathComponent("States.nlight"), companion = out.appendingPathComponent("States.nlrc")
+    let args = ["state-decode",model.path,"1,1,0,1","0.7","0","1","0","1","0"]
+    let rgb = try Engine.run(args+["--corrections",companion.path])
+    let expected = bake.field.decode([0.7,0,1],n,[1,1],w,corrections:extra)
+    #expect(rgb.split(separator:" ").compactMap { Float($0) } == [expected.x,expected.y,expected.z])
+    #expect(try Engine.run(args) != rgb)
+    let report = try JSONDecoder().decode(GeometryStudy.self,from:Data(contentsOf:out.appendingPathComponent("Report.json")))
+    #expect(report.corrections?.version == 2 && report.corrections?.checks.count == 208)
+}
+
+@Test func tripleCorrectionsRejectMalformedRowsAndHandleAbsentPatches() throws {
+    var p = try stateExample("Screen")
+    p["rays"] = 8
+    p["epochs"] = 1
+    let bake = try GeometryBake(p,study:false,corrections:true)
+    let extra = try #require(bake.correctionBytes)
+    let first = try #require(bake.report.corrections?.rows.first)
+    #expect(first.third == 3)
+    func repaired(_ invalid: Data) -> Data {
+        var data = invalid
+        let digest = data.withUnsafeBytes { nl_fingerprint($0.baseAddress!.advanced(by:32),$0.count-32) }
+        withUnsafeBytes(of:digest) { data.replaceSubrange(24..<28,with:$0) }
+        return data
+    }
+    // Recompute the payload hash so bounds and tuple checks are exercised, including
+    // two variants of the same shutter and a duplicate of the first correction.
+    for (offset,value) in [(4,1),(4,3),(12,11),(32,1),(36,0),(40,2),(40,4),(44,193),
+                           (51,255),(52,192),(53,128),(32+first.bytes+4,1)] {
+        var invalid = extra
+        invalid[offset] = UInt8(value)
+        #expect(throws:StudioError.self) { try bake.field.validateCorrections(repaired(invalid)) }
+    }
+    for size in [32,48,51,52,extra.count-1] {
+        var cut = Data(extra.prefix(size))
+        withUnsafeBytes(of:UInt32(size)) { cut.replaceSubrange(20..<24,with:$0) }
+        #expect(throws:StudioError.self) { try bake.field.validateCorrections(repaired(cut)) }
+    }
+    var groups = try #require(p.stateGroups)
+    groups[2].variants[0].offsetMeters = .zero
+    p.stateGroups = groups
+    let noOp = try GeometryBake(p,study:false,corrections:true)
+    #expect(noOp.patchSizes[3] == 0 && noOp.correctionVersion == 1)
+    #expect(throws:StudioError.self) { try noOp.field.validateCorrections(extra) }
+}
+
+@Test func tripleCorrectionsKeepByteLimitsWithThirtyTwoLampsAndFourGroups() throws {
+    var p = try stateExample("Screen")
+    p["level"] = 2
+    p["layers"] = 32
+    p["rays"] = 4
+    p["epochs"] = 1
+    let source = try #require(p.input)
+    var scene = try #require(JSONSerialization.jsonObject(with:source) as? [String:Any])
+    var nodes = try #require(scene["nodes"] as? [[String:Any]])
+    nodes.append(["mesh":1,"translation":[0.73,0,0.23],"name":"Second screen"])
+    scene["nodes"] = nodes
+    scene["scenes"] = [["nodes":[0,1,2,3,4]]]
+    p.input = try JSONSerialization.data(withJSONObject:scene)
+    p.stateGroups?.append(.init(name:"Second screen",base:"Parked",nodeIndices:[4],pivotMeters:.zero,
+                               variants:[.init(name:"Moved",offsetMeters:[0,0,-0.7])]))
+    let bake = try GeometryBake(p,study:false,corrections:true)
+    let extra = try #require(bake.correctionBytes)
+    #expect(bake.correctionVersion == 2 && extra.count <= bake.baseBytes/4)
+    #expect(bake.patchSizes.allSatisfy { $0 > 0 })
+    let gains = [Float](repeating:1,count:32)
+    let active:[Float] = [0.5,1,0,0.25,1]
+    let ids = stride(from:3,to:bake.geometry.queries.count,by:49)
+    for i in ids {
+        let f = bake.geometry.queries[i], room = bake.geometry.source
+        let p = room.origin+f.center*room.extent
+        #expect(bake.field.decode(p,f.normal,gains,active,corrections:extra) == bake.field.decode(p,f.normal,gains,active))
+    }
 }
 
 @Test func stateDirectoryIsAnOptionalRevisionThatPlainReadersReject() throws {

@@ -1,0 +1,179 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "Neural Light Studio geometry fixture"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "nodes": [
+        0,
+        1,
+        2,
+        3
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "Stationary room",
+      "mesh": 0
+    },
+    {
+      "name": "Door leaf",
+      "mesh": 1
+    },
+    {
+      "name": "Shutter",
+      "mesh": 2,
+      "translation": [
+        -0.028,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "Sliding screen",
+      "mesh": 1,
+      "scale": [
+        1,
+        1.15,
+        0.75
+      ],
+      "translation": [
+        -0.47,
+        0,
+        0.72
+      ]
+    }
+  ],
+  "meshes": [
+    {
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 0
+          },
+          "material": 0
+        }
+      ]
+    },
+    {
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 1
+          },
+          "material": 1
+        }
+      ]
+    },
+    {
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 2
+          },
+          "material": 2
+        }
+      ]
+    }
+  ],
+  "accessors": [
+    {
+      "bufferView": 0,
+      "byteOffset": 0,
+      "componentType": 5126,
+      "type": "VEC3",
+      "count": 48,
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        2,
+        2,
+        2
+      ]
+    },
+    {
+      "bufferView": 0,
+      "byteOffset": 576,
+      "componentType": 5126,
+      "type": "VEC3",
+      "count": 6,
+      "min": [
+        1,
+        0,
+        0.6
+      ],
+      "max": [
+        1,
+        1.1,
+        1.4
+      ]
+    },
+    {
+      "bufferView": 0,
+      "byteOffset": 648,
+      "componentType": 5126,
+      "type": "VEC3",
+      "count": 6,
+      "min": [
+        1,
+        1.1,
+        0.6
+      ],
+      "max": [
+        1,
+        1.7200000000000002,
+        1.4
+      ]
+    }
+  ],
+  "materials": [
+    {
+      "pbrMetallicRoughness": {
+        "baseColorFactor": [
+          0.64,
+          0.64,
+          0.64,
+          1
+        ]
+      }
+    },
+    {
+      "pbrMetallicRoughness": {
+        "baseColorFactor": [
+          0.4,
+          0.16,
+          0.05,
+          1
+        ]
+      }
+    },
+    {
+      "pbrMetallicRoughness": {
+        "baseColorFactor": [
+          0.05,
+          0.32,
+          0.26,
+          1
+        ]
+      }
+    }
+  ],
+  "buffers": [
+    {
+      "byteLength": 720,
+      "uri": "data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAQAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAQAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAEAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAEAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAABAAAAAAAAAAAAAAABAAAAAQAAAAAAAAAAAAAAAQAAAAAAAAABAAAAAQAAAAEAAAABAAAAAQAAAAAAAAAAAAAAAQAAAAEAAAABAAAAAQAAAAEAAAAAAAAAAAAAAAEAAAAAAAAAAQAAAAEAAAAAAAAAAQAAAAEAAAABAAAAAAAAAAEAAAAAAAAAAQAAAAEAAAABAAAAAAAAAAEAAAABAAACAPwAAAAAAAAAAAACAPwAAAACamRk/AACAPwAAAECamRk/AACAPwAAAAAAAAAAAACAPwAAAECamRk/AACAPwAAAEAAAAAAAACAPwAAAAAzM7M/AACAPwAAAAAAAABAAACAPwAAAEAAAABAAACAPwAAAAAzM7M/AACAPwAAAEAAAABAAACAPwAAAEAzM7M/AACAP/Yo3D+amRk/AACAP/Yo3D8zM7M/AACAPwAAAEAzM7M/AACAP/Yo3D+amRk/AACAPwAAAEAzM7M/AACAPwAAAECamRk/AACAPwAAAACamRk/AACAPwAAAAAzM7M/AACAP83MjD8zM7M/AACAPwAAAACamRk/AACAP83MjD8zM7M/AACAP83MjD+amRk/AACAP83MjD+amRk/AACAP83MjD8zM7M/AACAP/Yo3D8zM7M/AACAP83MjD+amRk/AACAP/Yo3D8zM7M/AACAP/Yo3D+amRk/"
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteLength": 720
+    }
+  ]
+}

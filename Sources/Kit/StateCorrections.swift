@@ -6,16 +6,20 @@ import simd
 struct StateCorrections: Sendable {
     struct Row: Codable, Sendable {
         let first, second, bins, trainingReceivers, bytes: Int
+        let third: Int?
     }
     struct Check: Codable, Sendable {
         let first, second, receivers: Int
         let firstWeight, secondWeight: Float
+        let third: Int?
+        let thirdWeight: Float?
         let ordered, corrected: ReferenceError
         let worsenedReceivers: Int
         let largestIncreaseRGB: Double
     }
     struct Study: Codable, Sendable {
         let bytes, budget, candidateCount, heldOut: Int
+        let version: Int?
         let rows: [Row]
         let checks: [Check]
     }
@@ -25,6 +29,11 @@ struct StateCorrections: Sendable {
     struct Bin {
         var count = 0
         var sum: [Float]
+    }
+
+    private struct Candidate {
+        let i, j: Int
+        let third: Int?
     }
 
     static func fit(_ state:StateField, geometry:StateGeometry, rows:[LightRow], rays:Int,
@@ -44,36 +53,60 @@ struct StateCorrections: Sendable {
             try CPUReference.sample(geometry.scene(weights),faces,rays:rays,layers:layerCount,indices:indices)
         }
         let activeRows = rows.indices.filter { !rows[$0].patch.isEmpty }
-        var pairs = [(Int,Int)]()
+        var pairs = [Candidate](), triples = [Candidate](), eligible = activeRows.count
+        let bitmap = 40..<(40+side*side*side/8)
         for i in activeRows {
+            try Task.checkCancellation()
             for j in activeRows where i < j && rows[i].group != rows[j].group && rows[i].mask & rows[j].mask != 0 {
                 let a = rows[i].patch, b = rows[j].patch
-                if (40..<(40+side*side*side/8)).contains(where:{ a[$0] & b[$0] != 0 }) {
-                    pairs.append((i,j))
+                guard bitmap.contains(where:{ a[$0] & b[$0] != 0 }) else { continue }
+                eligible += 1
+                if pairs.count < 4 { pairs.append(Candidate(i:i,j:j,third:nil)) }
+                // Only inspect metadata for unselected combinations. Do not allocate a
+                // scene or accumulate training buffers per tuple.
+                for k in activeRows where k > j && rows[k].group != rows[j].group && rows[k].group != rows[i].group {
+                    guard rows[i].mask & rows[j].mask & rows[k].mask != 0 else { continue }
+                    let c = rows[k].patch
+                    guard bitmap.contains(where:{ a[$0] & b[$0] & c[$0] != 0 }) else { continue }
+                    eligible += 1
+                    if triples.count < 2 { triples.append(Candidate(i:i,j:j,third:k)) }
                 }
             }
         }
-        // Never enumerate full scene configurations or train a separate model.
-        let candidates = Array(pairs.prefix(4)) + activeRows.prefix(4).map { ($0,$0) }
+        // Try triples first so a failed fit still writes the original v1 layout.
+        let candidates = triples + pairs + activeRows.prefix(4).map { Candidate(i:$0,j:$0,third:nil) }
         var payload = Data(), records = [Row]()
         let stride = 1+3*layerCount
-        for (i,j) in candidates {
+        for (index,candidate) in candidates.enumerated() {
             try Task.checkCancellation()
-            let budget = maximum-32-payload.count-16
-            guard budget >= stride else { break }
-            let training = train.filter { active(i,$0) && active(j,$0) }
+            let i = candidate.i, j = candidate.j, third = candidate.third
+            let v2 = third != nil || records.first?.third != nil
+            let rowSize = v2 ? 20 : 16
+            // Share space across v2 candidates, returning any unused space to
+            // later rows. Include padding before selecting bins.
+            let allowance = (maximum-32-payload.count)/(v2 ? candidates.count-index : 1)
+            let budget = (allowance-rowSize) & ~3
+            guard budget >= stride else { continue }
+            let training = train.filter { id in
+                active(i,id) && active(j,id) && (third.map { active($0,id) } ?? true)
+            }
             guard !training.isEmpty else { continue }
             var weights = [Float](repeating:0,count:state.count)
             weights[i] = 1
             weights[j] = i == j ? 0.5 : 1
+            var mask = rows[i].mask & rows[j].mask
+            if let third {
+                weights[third] = 1
+                mask &= rows[third].mask
+            }
             let raw = try trace(weights,training)
-            var bins = Array(repeating:Bin(sum:[Float](repeating:0,count:stride-1)),count:96)
+            var bins = Array(repeating:Bin(sum:[Float](repeating:0,count:stride-1)),count:v2 ? 192:96)
             var predicted = [Float](repeating:0,count:stride-1)
             for (k,id) in training.enumerated() {
                 if k.isMultiple(of:256) { try Task.checkCancellation() }
-                let key = state.components(position(id),faces[id].normal,weights,into:&predicted)
+                let key = state.components(position(id),faces[id].normal,weights,version:v2 ? 2:1,into:&predicted)
                 bins[key].count += 1
-                for channel in predicted.indices where rows[i].mask & rows[j].mask & (1 << (channel/3)) != 0 {
+                for channel in predicted.indices where mask & (1 << (channel/3)) != 0 {
                     bins[key].sum[channel] += raw[k*(stride+5)+6+channel]-predicted[channel]
                 }
             }
@@ -97,14 +130,17 @@ struct StateCorrections: Sendable {
             let count = binsData.count/stride
             guard count > 0 else { continue }
             while binsData.count%4 != 0 { binsData.append(0) }
-            let info = [UInt32(i),UInt32(j),UInt32(count),scale.bitPattern]
+            var info = [UInt32(i),UInt32(j)]
+            if v2 { info.append(UInt32(third ?? j)) }
+            info.append(contentsOf:[UInt32(count),scale.bitPattern])
             info.withUnsafeBytes { payload.append(contentsOf:$0) }
             payload.append(binsData)
-            records.append(Row(first:i,second:j,bins:count,trainingReceivers:training.count,bytes:binsData.count+16))
+            records.append(Row(first:i,second:j,bins:count,trainingReceivers:training.count,bytes:binsData.count+rowSize,third:third))
         }
         var companion = Data()
+        let version = records.first?.third == nil ? 1 : 2
         if !records.isEmpty {
-            let header:[UInt32] = [0x43524c4e,1,field.withUnsafeBytes { nl_fingerprint($0.baseAddress,$0.count) },
+            let header:[UInt32] = [0x43524c4e,UInt32(version),field.withUnsafeBytes { nl_fingerprint($0.baseAddress,$0.count) },
                 UInt32(records.count),UInt32(layerCount),UInt32(payload.count+32),
                 payload.withUnsafeBytes { nl_fingerprint($0.baseAddress,$0.count) },0]
             header.withUnsafeBytes { companion.append(contentsOf:$0) }
@@ -116,35 +152,41 @@ struct StateCorrections: Sendable {
         if study {
             for row in records {
                 let i = row.first, j = row.second
-                let receivers = held.filter { active(i,$0) && active(j,$0) }
+                let receivers = held.filter { id in
+                    active(i,id) && active(j,id) && (row.third.map { active($0,id) } ?? true)
+                }
                 guard !receivers.isEmpty else { continue }
                 let fractions:[Float] = [0.25,0.5,0.75,1]
                 for a in fractions {
                     for b in i == j ? [a] : fractions {
-                        try Task.checkCancellation()
-                        var selection = [Float](repeating:0,count:state.count)
-                        selection[i] = a
-                        selection[j] = b
-                        let raw = try trace(selection,receivers)
-                        let actual = receivers.indices.map { CPUReference.mixed(raw,row:$0,gains:gains) }
-                        func evaluate(_ bytes:Data?) -> [V3] {
-                            receivers.map { state.decode(position($0),faces[$0].normal,gains,selection,corrections:bytes) }
+                        for c in row.third == nil ? [0] : fractions {
+                            try Task.checkCancellation()
+                            var selection = [Float](repeating:0,count:state.count)
+                            selection[i] = a
+                            selection[j] = b
+                            if let k = row.third { selection[k] = c }
+                            let raw = try trace(selection,receivers)
+                            let actual = receivers.indices.map { CPUReference.mixed(raw,row:$0,gains:gains) }
+                            func evaluate(_ bytes:Data?) -> [V3] {
+                                receivers.map { state.decode(position($0),faces[$0].normal,gains,selection,corrections:bytes) }
+                            }
+                            let original = evaluate(nil), corrected = evaluate(companion)
+                            var worse = 0, largest = 0.0
+                            for k in actual.indices {
+                                let increase = Double(simd_distance(corrected[k],actual[k])-simd_distance(original[k],actual[k]))
+                                if increase > 0 { worse += 1; largest = max(largest,increase) }
+                            }
+                            comparisons.append(Check(first:i,second:j,receivers:receivers.count,firstWeight:a,secondWeight:b,
+                                third:row.third,thirdWeight:row.third == nil ? nil : c,
+                                ordered:ReferenceError(original,reference:actual),corrected:ReferenceError(corrected,reference:actual),
+                                worsenedReceivers:worse,largestIncreaseRGB:largest))
                         }
-                        let original = evaluate(nil), corrected = evaluate(companion)
-                        var worse = 0, largest = 0.0
-                        for k in actual.indices {
-                            let increase = Double(simd_distance(corrected[k],actual[k])-simd_distance(original[k],actual[k]))
-                            if increase > 0 { worse += 1; largest = max(largest,increase) }
-                        }
-                        comparisons.append(Check(first:i,second:j,receivers:receivers.count,firstWeight:a,secondWeight:b,
-                            ordered:ReferenceError(original,reference:actual),corrected:ReferenceError(corrected,reference:actual),
-                            worsenedReceivers:worse,largestIncreaseRGB:largest))
                     }
                 }
             }
         }
-        return Self(bytes:companion,study:Study(bytes:companion.count,budget:maximum,candidateCount:pairs.count+activeRows.count,
-                                              heldOut:held.count,rows:records,checks:comparisons))
+        return Self(bytes:companion,study:Study(bytes:companion.count,budget:maximum,candidateCount:eligible,
+                        heldOut:held.count,version:records.isEmpty ? nil : version,rows:records,checks:comparisons))
     }
 }
 
@@ -156,13 +198,13 @@ extension StateField {
         guard valid == 1 else { throw StudioError("Invalid state corrections or a different lighting model.") }
     }
 
-    func components(_ p:V3,_ normal:V3,_ weights:[Float],into output:inout [Float]) -> Int {
+    func components(_ p:V3,_ normal:V3,_ weights:[Float],version:UInt32,into output:inout [Float]) -> Int {
         precondition(output.count == layers*3 && weights.count == count)
         return file.withUnsafeBytes { src in prepared.withUnsafeBytes { fields in
             withUnsafeBytes(of:p) { pos in withUnsafeBytes(of:normal) { norm in
                 let x = pos.bindMemory(to:Float.self).baseAddress, n = norm.bindMemory(to:Float.self).baseAddress
                 nl_state_components(src.baseAddress,fields.baseAddress,weights,x,n,nil,nil,nil,&output)
-                return Int(nl_correction_key(src.baseAddress,x,n))
+                return Int(nl_correction_key_version(src.baseAddress,x,n,version))
             }}
         }}
     }

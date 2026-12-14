@@ -23,6 +23,9 @@ Examples/LampCalibration/Room.lightreference/shots/03/radiance.f32
 Examples/LampCalibration/Room.nlightproject
 Examples/Lights.gltf
 Examples/Sample.nlightproject
+Examples/Screen.gltf
+Examples/Screen.json
+Examples/Screen.nlightproject
 Examples/Shutters.gltf
 Examples/Shutters.json
 Examples/Shutters.nlightproject
