@@ -25,8 +25,13 @@ enum StateCommand {
             try history.record(p.encoded(),op:"Edit geometry states",params:["groups":String(groups.count)])
             try history.encoded().write(to:output,options:.withoutOverwriting)
             return output.path
-        case "state-bake" where (args.count == 4 || (args.count == 5 && args.last == "--corrections")) && args[2] == "--out":
-            let bake = try GeometryBake(Project.read(data),corrections:args.count == 5)
+        case "state-bake" where args.count >= 4 && args[2] == "--out":
+            let options = Set(args.dropFirst(4))
+            guard options.count == args.count-4, options.isSubset(of:["--corrections","--refine-endpoints"]) else {
+                throw StudioError(Engine.help)
+            }
+            let bake = try GeometryBake(Project.read(data),corrections:options.contains("--corrections"),
+                                        refineEndpoints:options.contains("--refine-endpoints"))
             try bake.export(to:URL(fileURLWithPath:args[3]))
             var output = "\(bake.endpointNames.count) variants · \(bake.overlapCount) overlap samples · \(bake.baseBytes) → \(bake.bytes.count) bytes"
             if let extra = bake.correctionBytes, let version = bake.correctionVersion {
@@ -35,8 +40,12 @@ enum StateCommand {
                 for result in bake.measuredOverlaps {
                     output += "\n\(result.name) · held-out relative MSE \(metric(result.orderedMSE)) → \(metric(result.correctedMSE)) · \(result.worsened)/\(result.receivers) worse"
                 }
-            } else if args.count == 5 {
+            } else if options.contains("--corrections") {
                 output += "\nNo correction rows fitted. See Report.json for available samples."
+            }
+            for result in bake.endpointComparisons {
+                output += "\n\(result.name) · pass \(result.selectedPass) · \(result.receivers) held-out receivers · box relative MSE "
+                output += String(format:"%.6g → %.6g · dedicated %.6g",result.initial,result.final,result.dedicated)
             }
             for (index, passed) in bake.endpointChecks.enumerated() where passed == false {
                 output += "\n\(bake.endpointNames[index]) exceeds the proposed endpoint error target."

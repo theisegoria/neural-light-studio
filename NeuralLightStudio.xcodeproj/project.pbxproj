@@ -64,6 +64,7 @@
 		87264DE167C841A840C5C916 /* PhotoCommand.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26E745E642782E402DE35CF2 /* PhotoCommand.swift */; };
 		8CB94D70EC761217A2B4B514 /* HDRMerge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89BC1CED369FBC69854D10E6 /* HDRMerge.swift */; };
 		8D81E43EBC88CF3173611FC2 /* libNeuralLightStudioKit.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 3B79D66F25E9FB213FBD8E16 /* libNeuralLightStudioKit.a */; };
+		90C255BC4C5E9B9876AB4A33 /* ScreenRig.nlightproject in Resources */ = {isa = PBXBuildFile; fileRef = 1DCC64D3B42D1214B601C8A2 /* ScreenRig.nlightproject */; };
 		9222FC0F0C7A550BE761CD29 /* CompanionLinkUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0F89C276FFAA0F0C79FE92B /* CompanionLinkUI.swift */; };
 		923CB5B3BB0E25EDCC58906D /* libNeuralLightStudioKit.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 3B79D66F25E9FB213FBD8E16 /* libNeuralLightStudioKit.a */; };
 		92BE4A3814C28FE1C1777652 /* Runtime in Resources */ = {isa = PBXBuildFile; fileRef = B51DD6360EC48F9EF8156F38 /* Runtime */; };
@@ -275,6 +276,7 @@
 		1904A07B497DD66996FCAD1E /* camera.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = camera.json; sourceTree = "<group>"; };
 		19666A63227E2706DF9A4A3C /* LinkSecrets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkSecrets.swift; sourceTree = "<group>"; };
 		1C3B178FB77111D10C7B8DC5 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		1DCC64D3B42D1214B601C8A2 /* ScreenRig.nlightproject */ = {isa = PBXFileReference; path = ScreenRig.nlightproject; sourceTree = "<group>"; };
 		1E8611301BD0E0D01DCCA0A3 /* CPUReference.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CPUReference.swift; sourceTree = "<group>"; };
 		1E931F35A769970B2A0CF24C /* radiance.f32 */ = {isa = PBXFileReference; path = radiance.f32; sourceTree = "<group>"; };
 		1EFFAC9FFD9DCEE12B5ED648 /* Baker.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Baker.h; sourceTree = "<group>"; };
@@ -752,6 +754,7 @@
 				09DE55455505A9352C39E731 /* Screen.gltf */,
 				F3DB7CE2EA2DE25C3642125B /* Screen.json */,
 				BF2AB477BF5D53F2E9581DBA /* Screen.nlightproject */,
+				1DCC64D3B42D1214B601C8A2 /* ScreenRig.nlightproject */,
 				C13C2100711F469A8B064075 /* Shutters.gltf */,
 				87377E39C9BDAE91996951C6 /* Shutters.json */,
 				3E4BA24062114A0738DA9027 /* Shutters.nlightproject */,
@@ -1068,6 +1071,7 @@
 				E541DEC08D3E4C9D799E9955 /* NeuralLightStudio.icon in Resources */,
 				92BE4A3814C28FE1C1777652 /* Runtime in Resources */,
 				6D2DBC9BF7563BAF15064E39 /* Screen.nlightproject in Resources */,
+				90C255BC4C5E9B9876AB4A33 /* ScreenRig.nlightproject in Resources */,
 				9AD58B0CD95535DA1F1FB745 /* Shutters.nlightproject in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

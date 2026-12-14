@@ -26,6 +26,7 @@ Examples/Sample.nlightproject
 Examples/Screen.gltf
 Examples/Screen.json
 Examples/Screen.nlightproject
+Examples/ScreenRig.nlightproject
 Examples/Shutters.gltf
 Examples/Shutters.json
 Examples/Shutters.nlightproject

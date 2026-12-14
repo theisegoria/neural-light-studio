@@ -3,6 +3,11 @@ import Foundation
 import LightRuntime
 import simd
 
+struct EndpointRefinement: Codable, Sendable {
+    let fitCount, checkCount, passes, selectedPass: Int
+    let beforeMSE, afterMSE: Double
+}
+
 /// A validated, immutable pair. Reconstructing the second field is a load-time
 /// operation. Sampling needs neither heap allocation nor a sparse lookup table.
 struct DoorPatch: Sendable {
@@ -28,7 +33,7 @@ struct DoorPatch: Sendable {
 
     static func fit(base: Field, cells: Set<Int>, rows: [Float], epochs: Int) throws -> Self {
         let side = Int(base.bytes.withUnsafeBytes { $0.loadUnaligned(fromByteOffset:8,as:UInt32.self) })
-        let width = 6+3*base.layers, nodes = Int(nl_grid_bytes(UInt32(side)))/8
+        let width = 6+3*base.layers
         let cellBytes = side*side*side/8
         guard cells.allSatisfy({ (0..<cellBytes*8).contains($0) }),
               rows.count % width == 0, rows.isEmpty == cells.isEmpty else {
@@ -44,6 +49,37 @@ struct DoorPatch: Sendable {
             }
             guard ok == 1 else { throw CancellationError() }
         }
+        return try pack(base:base,cells:cells,side:side,output:output)
+    }
+
+    /// Refinement sees only training rows, never the external endpoint study.
+    func refined(cells:Set<Int>,rows:[Float],mask:UInt32,epochs:Int) throws -> (Self,EndpointRefinement?) {
+        let width = 6+3*base.layers, count = rows.count/width
+        guard count >= 5 else { return (self,nil) }
+        let side = Int(prepared.bytes[8]), passes = min(18,2*epochs)
+        var output = prepared.bytes
+        var report = NLRefinement()
+        let ok = base.bytes.withUnsafeBytes { original in
+            output.withUnsafeMutableBytes { payload in
+                nl_refine_grids_rgb(rows,Int32(count),Int32(side),Int32(base.layers),Int32(passes),mask,
+                    original.baseAddress!.advanced(by:64).assumingMemoryBound(to:UInt8.self),
+                    payload.baseAddress!.advanced(by:64).assumingMemoryBound(to:UInt8.self),&report) { _,_,_ in
+                        Task.isCancelled ? 0 : 1
+                    }
+            }
+        }
+        try Task.checkCancellation()
+        guard ok == 1 else { throw StudioError("Could not refine this lighting patch.") }
+        let study = EndpointRefinement(fitCount:Int(report.fit_count),checkCount:Int(report.check_count),
+            passes:passes,selectedPass:Int(report.selected_pass),beforeMSE:report.before_mse,afterMSE:report.after_mse)
+        guard report.selected_pass != 0 else { return (self,study) }
+        let result = try Self.pack(base:base,cells:cells,side:side,output:output)
+        guard result.bytes.count <= bytes.count else { throw StudioError("Refinement exceeded the patch budget.") }
+        return (result,study)
+    }
+
+    private static func pack(base:Field,cells:Set<Int>,side:Int,output:Data) throws -> Self {
+        let nodes = Int(nl_grid_bytes(UInt32(side)))/8, cellBytes = side*side*side/8
         var payload = Data(count:cellBytes+(nodes+7)/8)
         let offset = 40+payload.count
         for c in cells { payload[c/8] |= 1 << (c%8) }

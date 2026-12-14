@@ -1,0 +1,163 @@
+{
+  "format" : "io.github.theisegoria.neurallightstudio",
+  "input" : "ewogICJhc3NldCI6IHsKICAgICJ2ZXJzaW9uIjogIjIuMCIsCiAgICAiZ2VuZXJhdG9yIjogIk5ldXJhbCBMaWdodCBTdHVkaW8gZ2VvbWV0cnkgZml4dHVyZSIKICB9LAogICJzY2VuZSI6IDAsCiAgInNjZW5lcyI6IFsKICAgIHsKICAgICAgIm5vZGVzIjogWwogICAgICAgIDAsCiAgICAgICAgMSwKICAgICAgICAyLAogICAgICAgIDMKICAgICAgXQogICAgfQogIF0sCiAgIm5vZGVzIjogWwogICAgewogICAgICAibmFtZSI6ICJTdGF0aW9uYXJ5IHJvb20iLAogICAgICAibWVzaCI6IDAKICAgIH0sCiAgICB7CiAgICAgICJuYW1lIjogIkRvb3IgbGVhZiIsCiAgICAgICJtZXNoIjogMQogICAgfSwKICAgIHsKICAgICAgIm5hbWUiOiAiU2h1dHRlciIsCiAgICAgICJtZXNoIjogMiwKICAgICAgInRyYW5zbGF0aW9uIjogWwogICAgICAgIC0wLjAyOCwKICAgICAgICAwLAogICAgICAgIDAKICAgICAgXQogICAgfSwKICAgIHsKICAgICAgIm5hbWUiOiAiU2xpZGluZyBzY3JlZW4iLAogICAgICAibWVzaCI6IDEsCiAgICAgICJzY2FsZSI6IFsKICAgICAgICAxLAogICAgICAgIDEuMTUsCiAgICAgICAgMC43NQogICAgICBdLAogICAgICAidHJhbnNsYXRpb24iOiBbCiAgICAgICAgLTAuNDcsCiAgICAgICAgMCwKICAgICAgICAwLjcyCiAgICAgIF0KICAgIH0KICBdLAogICJtZXNoZXMiOiBbCiAgICB7CiAgICAgICJwcmltaXRpdmVzIjogWwogICAgICAgIHsKICAgICAgICAgICJhdHRyaWJ1dGVzIjogewogICAgICAgICAgICAiUE9TSVRJT04iOiAwCiAgICAgICAgICB9LAogICAgICAgICAgIm1hdGVyaWFsIjogMAogICAgICAgIH0KICAgICAgXQogICAgfSwKICAgIHsKICAgICAgInByaW1pdGl2ZXMiOiBbCiAgICAgICAgewogICAgICAgICAgImF0dHJpYnV0ZXMiOiB7CiAgICAgICAgICAgICJQT1NJVElPTiI6IDEKICAgICAgICAgIH0sCiAgICAgICAgICAibWF0ZXJpYWwiOiAxCiAgICAgICAgfQogICAgICBdCiAgICB9LAogICAgewogICAgICAicHJpbWl0aXZlcyI6IFsKICAgICAgICB7CiAgICAgICAgICAiYXR0cmlidXRlcyI6IHsKICAgICAgICAgICAgIlBPU0lUSU9OIjogMgogICAgICAgICAgfSwKICAgICAgICAgICJtYXRlcmlhbCI6IDIKICAgICAgICB9CiAgICAgIF0KICAgIH0KICBdLAogICJhY2Nlc3NvcnMiOiBbCiAgICB7CiAgICAgICJidWZmZXJWaWV3IjogMCwKICAgICAgImJ5dGVPZmZzZXQiOiAwLAogICAgICAiY29tcG9uZW50VHlwZSI6IDUxMjYsCiAgICAgICJ0eXBlIjogIlZFQzMiLAogICAgICAiY291bnQiOiA0OCwKICAgICAgIm1pbiI6IFsKICAgICAgICAwLAogICAgICAgIDAsCiAgICAgICAgMAogICAgICBdLAogICAgICAibWF4IjogWwogICAgICAgIDIsCiAgICAgICAgMiwKICAgICAgICAyCiAgICAgIF0KICAgIH0sCiAgICB7CiAgICAgICJidWZmZXJWaWV3IjogMCwKICAgICAgImJ5dGVPZmZzZXQiOiA1NzYsCiAgICAgICJjb21wb25lbnRUeXBlIjogNTEyNiwKICAgICAgInR5cGUiOiAiVkVDMyIsCiAgICAgICJjb3VudCI6IDYsCiAgICAgICJtaW4iOiBbCiAgICAgICAgMSwKICAgICAgICAwLAogICAgICAgIDAuNgogICAgICBdLAogICAgICAibWF4IjogWwogICAgICAgIDEsCiAgICAgICAgMS4xLAogICAgICAgIDEuNAogICAgICBdCiAgICB9LAogICAgewogICAgICAiYnVmZmVyVmlldyI6IDAsCiAgICAgICJieXRlT2Zmc2V0IjogNjQ4LAogICAgICAiY29tcG9uZW50VHlwZSI6IDUxMjYsCiAgICAgICJ0eXBlIjogIlZFQzMiLAogICAgICAiY291bnQiOiA2LAogICAgICAibWluIjogWwogICAgICAgIDEsCiAgICAgICAgMS4xLAogICAgICAgIDAuNgogICAgICBdLAogICAgICAibWF4IjogWwogICAgICAgIDEsCiAgICAgICAgMS43MjAwMDAwMDAwMDAwMDAyLAogICAgICAgIDEuNAogICAgICBdCiAgICB9CiAgXSwKICAibWF0ZXJpYWxzIjogWwogICAgewogICAgICAicGJyTWV0YWxsaWNSb3VnaG5lc3MiOiB7CiAgICAgICAgImJhc2VDb2xvckZhY3RvciI6IFsKICAgICAgICAgIDAuNjQsCiAgICAgICAgICAwLjY0LAogICAgICAgICAgMC42NCwKICAgICAgICAgIDEKICAgICAgICBdCiAgICAgIH0KICAgIH0sCiAgICB7CiAgICAgICJwYnJNZXRhbGxpY1JvdWdobmVzcyI6IHsKICAgICAgICAiYmFzZUNvbG9yRmFjdG9yIjogWwogICAgICAgICAgMC40LAogICAgICAgICAgMC4xNiwKICAgICAgICAgIDAuMDUsCiAgICAgICAgICAxCiAgICAgICAgXQogICAgICB9CiAgICB9LAogICAgewogICAgICAicGJyTWV0YWxsaWNSb3VnaG5lc3MiOiB7CiAgICAgICAgImJhc2VDb2xvckZhY3RvciI6IFsKICAgICAgICAgIDAuMDUsCiAgICAgICAgICAwLjMyLAogICAgICAgICAgMC4yNiwKICAgICAgICAgIDEKICAgICAgICBdCiAgICAgIH0KICAgIH0KICBdLAogICJidWZmZXJzIjogWwogICAgewogICAgICAiYnl0ZUxlbmd0aCI6IDcyMCwKICAgICAgInVyaSI6ICJkYXRhOmFwcGxpY2F0aW9uL29jdGV0LXN0cmVhbTtiYXNlNjQsQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQkFBQUFBUUFBQUFBQUFBQUJBQUFBQUFBQUFBQUFBQUFBQUFBQUFRQUFBQUFBQUFBQkFBQUFBUUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFRQUFBQUFBQUFBQUFBQUFBUUFBQUFFQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFRQUFBQUVBQUFBQUFBQUFBQUFBQUFFQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUVBQUFBQUFBQUFBQUFBQUFFQUFBQUJBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUVBQUFBQkFBQUFBQUFBQUFBQUFBQUJBQUFBQVFBQUFBQUFBQUFBQUFBQUFRQUFBQUFBQUFBQkFBQUFBUUFBQUFFQUFBQUJBQUFBQVFBQUFBQUFBQUFBQUFBQUFRQUFBQUVBQUFBQkFBQUFBUUFBQUFFQUFBQUFBQUFBQUFBQUFBRUFBQUFBQUFBQUFRQUFBQUVBQUFBQUFBQUFBUUFBQUFFQUFBQUJBQUFBQUFBQUFBRUFBQUFBQUFBQUFRQUFBQUVBQUFBQkFBQUFBQUFBQUFFQUFBQUJBQUFDQVB3QUFBQUFBQUFBQUFBQ0FQd0FBQUFDYW1Say9BQUNBUHdBQUFFQ2FtUmsvQUFDQVB3QUFBQUFBQUFBQUFBQ0FQd0FBQUVDYW1Say9BQUNBUHdBQUFFQUFBQUFBQUFDQVB3QUFBQUF6TTdNL0FBQ0FQd0FBQUFBQUFBQkFBQUNBUHdBQUFFQUFBQUJBQUFDQVB3QUFBQUF6TTdNL0FBQ0FQd0FBQUVBQUFBQkFBQUNBUHdBQUFFQXpNN00vQUFDQVAvWW8zRCthbVJrL0FBQ0FQL1lvM0Q4ek03TS9BQUNBUHdBQUFFQXpNN00vQUFDQVAvWW8zRCthbVJrL0FBQ0FQd0FBQUVBek03TS9BQUNBUHdBQUFFQ2FtUmsvQUFDQVB3QUFBQUNhbVJrL0FBQ0FQd0FBQUFBek03TS9BQUNBUDgzTWpEOHpNN00vQUFDQVB3QUFBQUNhbVJrL0FBQ0FQODNNakQ4ek03TS9BQUNBUDgzTWpEK2FtUmsvQUFDQVA4M01qRCthbVJrL0FBQ0FQODNNakQ4ek03TS9BQUNBUC9ZbzNEOHpNN00vQUFDQVA4M01qRCthbVJrL0FBQ0FQL1lvM0Q4ek03TS9BQUNBUC9ZbzNEK2FtUmsvIgogICAgfQogIF0sCiAgImJ1ZmZlclZpZXdzIjogWwogICAgewogICAgICAiYnVmZmVyIjogMCwKICAgICAgImJ5dGVMZW5ndGgiOiA3MjAKICAgIH0KICBdCn0K",
+  "inputName" : "Screen.gltf",
+  "lights" : [
+    {
+      "color" : [
+        0.6,
+        0.468,
+        0.306
+      ],
+      "layer" : 0,
+      "name" : "Desk lamp",
+      "positionMeters" : [
+        0.5,
+        1.6,
+        0.5
+      ]
+    },
+    {
+      "color" : [
+        0.57,
+        0.81,
+        1
+      ],
+      "layer" : 0,
+      "name" : "Window",
+      "positionMeters" : [
+        1.6,
+        1.7,
+        0.6
+      ]
+    },
+    {
+      "color" : [
+        0.4,
+        0.35999998,
+        0.32000002
+      ],
+      "layer" : 1,
+      "name" : "Corner",
+      "positionMeters" : [
+        1.5,
+        1.2,
+        1.6
+      ]
+    },
+    {
+      "color" : [
+        0.8,
+        0.8,
+        0.8
+      ],
+      "direction" : [
+        0,
+        -1,
+        1.2688052e-08
+      ],
+      "innerConeAngle" : 0.3,
+      "kind" : "spot",
+      "layer" : 1,
+      "name" : "Stage",
+      "outerConeAngle" : 0.7,
+      "positionMeters" : [
+        1,
+        1.9,
+        1
+      ]
+    }
+  ],
+  "name" : "Screen.gltf",
+  "stateGroups" : [
+    {
+      "base" : "Closed",
+      "name" : "Door",
+      "nodeIndices" : [
+        1
+      ],
+      "pivotMeters" : [
+        1,
+        0,
+        0.6
+      ],
+      "variants" : [
+        {
+          "name" : "Open",
+          "offsetMeters" : [
+            0,
+            0,
+            0
+          ],
+          "yawDegrees" : 65
+        }
+      ]
+    },
+    {
+      "base" : "Down",
+      "name" : "Shutter",
+      "nodeIndices" : [
+        2
+      ],
+      "pivotMeters" : [
+        0.972,
+        1.1,
+        0.6
+      ],
+      "variants" : [
+        {
+          "name" : "Raised",
+          "offsetMeters" : [
+            0,
+            0.18,
+            0
+          ],
+          "yawDegrees" : 0
+        },
+        {
+          "name" : "Retracted",
+          "offsetMeters" : [
+            0,
+            0,
+            0.42
+          ],
+          "yawDegrees" : 0
+        }
+      ]
+    },
+    {
+      "base" : "Parked",
+      "name" : "Screen",
+      "nodeIndices" : [
+        3
+      ],
+      "pivotMeters" : [
+        0.53,
+        0,
+        1.17
+      ],
+      "variants" : [
+        {
+          "name" : "Slid",
+          "offsetMeters" : [
+            0,
+            0,
+            -0.72
+          ],
+          "yawDegrees" : 0
+        }
+      ]
+    }
+  ],
+  "values" : {
+    "cool" : 1,
+    "epochs" : 6,
+    "exposure" : 1,
+    "height" : 1.2,
+    "layers" : 2,
+    "level" : 3,
+    "rays" : 48,
+    "warm" : 1
+  },
+  "version" : 5
+}

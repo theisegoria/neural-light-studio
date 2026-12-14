@@ -51,6 +51,8 @@ For several moving groups, try **Fit lighting corrections** before baking. This 
 
 For three groups, choose **Geometry states → Try an example → Door, shutter and sliding screen**. Click **Bake variants → Measured overlaps → Preview pose** to switch between measured combinations. The optional [three-group correction](docs/GeometryStates.md#three-overlapping-groups) reduced average held-out relative MSE from 0.09067 to 0.04695 over 128 traced poses in this room. Individual receivers still regressed. The raised shutter alone exceeded the proposed endpoint target.
 
+To check the same target under four lamps, choose **Try an example → Sliding screen with four lights → Bake variants → Endpoint results**. [Refine endpoints](docs/GeometryStates.md#optional-endpoint-refinement) retrains only existing grid nodes. Two of 11 endpoints improved and nine were unchanged. The four-light raised shutter met the proposed target. The original screen scene still missed it. Three intermediate combinations showed slightly higher error.
+
 ## Xcode
 
 Open [NeuralLightStudio.xcodeproj](NeuralLightStudio.xcodeproj) directly. Select **My Mac** on Apple silicon. XcodeGen and a development team are unnecessary for local builds.

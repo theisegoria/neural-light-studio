@@ -14,6 +14,7 @@ struct GeometryStateEditor: View {
     @State private var selection = 0
     @State private var result: GeometryBake?
     @State private var fitCorrections = false
+    @State private var refineEndpoints = false
     @State private var issue: String?
     @State private var job: Task<Void,Never>?
     @State private var run = UUID()
@@ -46,6 +47,7 @@ struct GeometryStateEditor: View {
                 Menu("Try an example") {
                     Button("Try door and shutter") { loadExample("Shutters") }
                     Button("Door, shutter and sliding screen") { loadExample("Screen") }
+                    Button("Sliding screen with four lights") { loadExample("ScreenRig") }
                 }.fixedSize().disabled(fetching || job != nil)
             }.padding(16)
             Divider()
@@ -57,6 +59,8 @@ struct GeometryStateEditor: View {
                             Text("Import a glTF scene with at least two mesh nodes or try the example. Keep at least one receiver stationary.")
                                 .foregroundStyle(.secondary)
                         } else {
+                            Toggle("Refine endpoints",isOn:$refineEndpoints)
+                                .help("Try a second fit for each variant without adding grid nodes. Check held-out error before export.")
                             Toggle("Fit lighting corrections",isOn:$fitCorrections)
                                 .help("Trace midpoints, pairs and triples. Export a separate correction file.")
                             groupPicker
@@ -115,6 +119,7 @@ struct GeometryStateEditor: View {
         }.frame(width:880,height:600)
         .task { await loadNodes(source) }
         .onChange(of:fitCorrections) { cancel(); result = nil; output = nil; issue = nil }
+        .onChange(of:refineEndpoints) { cancel(); result = nil; output = nil; issue = nil }
         .onChange(of:groups) { cancel(); result = nil; output = nil; issue = nil }
         .onDisappear { cancel() }
     }
@@ -177,7 +182,10 @@ struct GeometryStateEditor: View {
             Task {
                 await loadNodes(example)
                 changedSample = source.input != initial.input
-                if name == "Screen" && source == example { fitCorrections = true }
+                if source == example {
+                    fitCorrections = name != "Shutters"
+                    refineEndpoints = name == "ScreenRig"
+                }
             }
         } catch { issue = error.localizedDescription }
     }
@@ -190,14 +198,14 @@ struct GeometryStateEditor: View {
 
     private func fit() {
         cancel()
-        let id = run, p = draft, corrected = fitCorrections
+        let id = run, p = draft, corrected = fitCorrections, refine = refineEndpoints
         result = nil
         issue = nil
         output = nil
         completed = 0
         job = Task {
             let task = Task.detached(priority:.userInitiated) {
-                try GeometryBake(p,corrections:corrected) { done,_ in
+                try GeometryBake(p,corrections:corrected,refineEndpoints:refine) { done,_ in
                     Task { @MainActor in if run == id { completed = done } }
                 }
             }
@@ -308,6 +316,7 @@ private struct GeometryStage: View {
     @State private var latent = false
     @State private var corrected = false
     @State private var showOverlaps = false
+    @State private var showEndpoints = false
     @State private var revision = 0
     @State private var mesh: Mesh?
     @State private var camera = Camera()
@@ -387,6 +396,12 @@ private struct GeometryStage: View {
             HStack {
                 Text("Overlap samples")
                 Text(verbatim:String(bake.overlapCount)).monospacedDigit()
+                if !bake.endpointComparisons.isEmpty {
+                    Button("Endpoint results") { showEndpoints = true }
+                        .popover(isPresented:$showEndpoints) {
+                            EndpointResults(rows:bake.endpointComparisons)
+                        }
+                }
                 if !bake.measuredOverlaps.isEmpty {
                     Button("Measured overlaps") { showOverlaps = true }
                         .popover(isPresented:$showOverlaps) {
@@ -412,6 +427,42 @@ private struct GeometryStage: View {
                 revision += 1
             } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
         }
+    }
+}
+
+private struct EndpointResults: View {
+    let rows: [GeometryBake.EndpointComparison]
+
+    var body: some View {
+        VStack(alignment:.leading,spacing:10) {
+            Text("Endpoint results").font(.headline)
+            Text("Held-out relative MSE over each full box. Pass zero keeps the original fit.")
+                .foregroundStyle(.secondary)
+            ScrollView {
+                VStack(alignment:.leading,spacing:12) {
+                    ForEach(rows.indices,id:\.self) { index in
+                        let row = rows[index]
+                        VStack(alignment:.leading,spacing:4) {
+                            Text(verbatim:row.name).font(.headline)
+                            LabeledContent("Selected pass",value:String(row.selectedPass))
+                            LabeledContent("Receivers",value:String(row.receivers))
+                            LabeledContent("Original",value:row.initial.formatted(.number.precision(.significantDigits(1...5))))
+                            LabeledContent("Final",value:row.final.formatted(.number.precision(.significantDigits(1...5))))
+                            LabeledContent("Dedicated bake",value:row.dedicated.formatted(.number.precision(.significantDigits(1...5))))
+                            if row.final > row.initial {
+                                Label("Error increased",systemImage:"arrow.up.right").foregroundStyle(.orange)
+                            }
+                            if row.meetsTarget {
+                                Label("Within endpoint target",systemImage:"checkmark.circle")
+                            } else {
+                                Label("Endpoint error above target",systemImage:"exclamationmark.triangle").foregroundStyle(.orange)
+                            }
+                        }.monospacedDigit()
+                        Divider()
+                    }
+                }
+            }
+        }.frame(width:380,height:380).padding()
     }
 }
 

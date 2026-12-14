@@ -11,6 +11,16 @@ int nl_train(const float *rows, int count, int side, int layers, int passes, uin
    Only the three latent grids are optimized. Decoder weights remain identical. */
 int nl_fit_grids(const float *rows, int count, int side, int layers, int passes, unsigned char *payload, NLEpoch progress);
 
+/* Optional polish of a validated state patch. Both payloads omit their
+   64-byte header. Supply only training rows in stable receiver order. */
+typedef struct {
+    int fit_count, check_count, selected_pass;
+    double before_mse, after_mse;
+} NLRefinement;
+int nl_refine_grids_rgb(const float *rows, int count, int side, int layers, int passes,
+                        uint32_t mask, const unsigned char *base, unsigned char *payload,
+                        NLRefinement *report, NLEpoch progress);
+
 /* Independent CPU reference. Each face has 12 floats (A, B, C, albedo). Each
    query has six (center, normal). Global IDs keep subsampled rays identical.
    Output uses the same 6 + 3*layers row layout as the Metal sampler. */

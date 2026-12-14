@@ -9,6 +9,8 @@ struct GeometryStudy: Codable, Sendable {
         let affectedLayers: [Int]
         let fitted, dedicated, baseOnly: ReferenceError?
         let boxFitted, boxDedicated: ReferenceError?
+        let boxUnrefined: ReferenceError?
+        let refinement: EndpointRefinement?
         let meetsProposedLimit: Bool?
         let skipped: String?
     }
@@ -40,6 +42,21 @@ public struct GeometryBake: Sendable {
         public let receivers, worsened: Int
     }
     public let measuredOverlaps: [MeasuredOverlap]
+    public struct EndpointComparison: Sendable {
+        public let name: String
+        public let initial, final, dedicated: Double
+        public let receivers, selectedPass: Int
+        public let meetsTarget: Bool
+    }
+    public var endpointComparisons: [EndpointComparison] {
+        report.endpoints.compactMap { e in
+            guard let refinement = e.refinement, let initial = e.boxUnrefined?.relativeMSE,
+                  let final = e.boxFitted?.relativeMSE, let dedicated = e.boxDedicated?.relativeMSE,
+                  let meetsTarget = e.meetsProposedLimit else { return nil }
+            return EndpointComparison(name:e.group+" / "+e.variant, initial:initial, final:final, dedicated:dedicated,
+                receivers:e.heldOutInBox, selectedPass:refinement.selectedPass, meetsTarget:meetsTarget)
+        }
+    }
     public var correctionVersion: Int? { report.corrections?.version }
     let geometry: StateGeometry
     let field: StateField
@@ -56,7 +73,7 @@ public struct GeometryBake: Sendable {
     public var overlapCount: Int { report.overlap?.affected ?? 0 }
     public var baseBytes: Int { report.baseBytes }
 
-    public init(_ project: Project,study: Bool = true,corrections:Bool = false,
+    public init(_ project: Project,study: Bool = true,corrections:Bool = false,refineEndpoints:Bool = false,
                 progress: @Sendable (Int,Int) -> Void = { _,_ in }) throws {
         guard let power = Int(exactly:project["level"]), (2...4).contains(power),
               let layers = Int(exactly:project["layers"]), (1...32).contains(layers),
@@ -131,13 +148,20 @@ public struct GeometryBake: Sendable {
                 var patch = Data(), reason: String?
                 var adjusted: ReferenceError?, dedicated: ReferenceError?, fixed: ReferenceError?
                 var boxFitted: ReferenceError?, boxDedicated: ReferenceError?
+                var boxUnrefined: ReferenceError?, refinement: EndpointRefinement?
                 var inBox = 0
                 let local = held.indices.filter { cells.contains(cell(held[$0])) }
                 if cells.isEmpty {
                     reason = "No stationary training receiver crossed the 2% threshold."
                 } else {
                     let training = rows(variant,train.filter { cells.contains(cell($0)) })
-                    let fitted = try DoorPatch.fit(base:base,cells:cells,rows:training,epochs:epochs*3)
+                    let ordinary = try DoorPatch.fit(base:base,cells:cells,rows:training,epochs:epochs*3)
+                    let fitted: DoorPatch
+                    if refineEndpoints && ordinary.prepared.bytes != base.bytes {
+                        (fitted,refinement) = try ordinary.refined(cells:cells,rows:training,mask:mask,epochs:epochs)
+                    } else {
+                        fitted = ordinary
+                    }
                     if fitted.prepared.bytes == base.bytes {
                         reason = "Quantisation retained the original latent values."
                     } else {
@@ -160,17 +184,21 @@ public struct GeometryBake: Sendable {
                             let separate = try fit(variant)
                             let changed = gains.indices.map { (mask & (UInt32(1)<<$0)) != 0 ? gains[$0] : 0 }
                             let rest = zip(gains,changed).map(-)
-                            func patched(_ id: Int) -> V3 {
+                            func prediction(_ id:Int,_ patch:DoorPatch) -> V3 {
                                 guard cells.contains(cell(held[id])) else { return basePredicted[id] }
                                 let i = held[id], p = world(i), n = faces[i].normal
-                                return fitted.prepared.decode(p,n,changed)+base.decode(p,n,rest)
+                                return patch.prepared.decode(p,n,changed)+base.decode(p,n,rest)
                             }
+                            func patched(_ id:Int) -> V3 { prediction(id,fitted) }
                             func independent(_ id: Int) -> V3 {
                                 let i = held[id]
                                 return separate.decode(world(i),faces[i].normal,gains)
                             }
                             let boxTruth = box.map { truth[$0] }
                             boxFitted = ReferenceError(box.map(patched),reference:boxTruth)
+                            if refinement != nil {
+                                boxUnrefined = ReferenceError(box.map { prediction($0,ordinary) },reference:boxTruth)
+                            }
                             boxDedicated = ReferenceError(box.map(independent),reference:boxTruth)
                             if !local.isEmpty {
                                 let expected = local.map { truth[$0] }
@@ -191,6 +219,7 @@ public struct GeometryBake: Sendable {
                     heldOutInBox:inBox,patchBytes:patch.count,lowerCell:lower,upperExclusive:upper,
                     affectedLayers:gains.indices.filter { mask & (UInt32(1)<<$0) != 0 },
                     fitted:adjusted,dedicated:dedicated,baseOnly:fixed,boxFitted:boxFitted,boxDedicated:boxDedicated,
+                    boxUnrefined:boxUnrefined,refinement:refinement,
                     meetsProposedLimit:passed,skipped:reason))
                 progress(slot+1,variants)
             }

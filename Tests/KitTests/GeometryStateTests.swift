@@ -377,6 +377,61 @@ private func compareStateShader(_ name:String,selections:[[Float]]) throws {
     }
 }
 
+@Test func endpointRefinementKeepsTrainingIndependentAndGridStorageBounded() throws {
+    let project = try stateExample("Screen")
+    let baseline = try GeometryBake(project,study:false)
+    let trained = try GeometryBake(project,study:false,refineEndpoints:true)
+    let measured = try GeometryBake(project,refineEndpoints:true)
+    #expect(trained.bytes == measured.bytes)
+    #expect(measured.bytes.count <= baseline.bytes.count)
+    #expect(measured.endpointComparisons.count == 4 && trained.endpointComparisons.isEmpty)
+    #expect(baseline.report.endpoints.allSatisfy { $0.refinement == nil && $0.boxUnrefined == nil })
+    let header = measured.baseBytes
+    let offset = 64 + Int(measured.bytes.withUnsafeBytes { $0.loadUnaligned(fromByteOffset:32,as:UInt32.self) })
+    #expect(measured.field.prepared.prefix(header) == baseline.field.prepared.prefix(header))
+    for (i,row) in measured.report.endpoints.enumerated() {
+        let stats = try #require(row.refinement)
+        #expect(stats.checkCount == (stats.fitCount+stats.checkCount+4)/5)
+        #expect(stats.fitCount+stats.checkCount <= measured.geometry.queries.count-measured.report.heldOut)
+        #expect(stats.beforeMSE.isFinite && stats.afterMSE <= stats.beforeMSE)
+        #expect((0...stats.passes).contains(stats.selectedPass) && stats.passes <= 18)
+        #expect((stats.beforeMSE == stats.afterMSE) == (stats.selectedPass == 0))
+        #expect(row.patchBytes <= baseline.patchSizes[i] && row.boxUnrefined != nil)
+        let actual = try #require(row.boxFitted?.relativeMSE)
+        let independent = try #require(row.boxDedicated?.relativeMSE)
+        #expect(row.meetsProposedLimit == (actual <= 1.1*independent))
+        let start = (i+1)*header
+        #expect(measured.field.prepared[start+offset..<start+header] == baseline.field.prepared[offset..<header])
+        for node in stride(from:64,to:offset,by:8) {
+            let sample = (start+node)..<(start+node+8)
+            if baseline.field.prepared[sample] == baseline.field.prepared[node..<node+8] {
+                #expect(measured.field.prepared[sample] == baseline.field.prepared[sample])
+            }
+        }
+    }
+}
+
+@Test func endpointRefinementKeepsNoOpsAndRejectsDuplicateFlags() throws {
+    var project = try stateExample()
+    project["epochs"] = 1
+    project["rays"] = 8
+    project["level"] = 2
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:false)
+    defer { try? FileManager.default.removeItem(at:directory) }
+    let file = directory.appendingPathComponent("Source.nlightproject"), out = directory.appendingPathComponent("States")
+    try project.encoded().write(to:file)
+    let args = ["state-bake",file.path,"--out",out.path,"--refine-endpoints"]
+    #expect(throws:StudioError.self) { try Engine.run(args+["--refine-endpoints"]) }
+    #expect(throws:StudioError.self) { try Engine.run(args+["--unknown"]) }
+    let result = try Engine.run(args+["--corrections"])
+    #expect(result.contains("box relative MSE"))
+    let bake = try GeometryBake(project,study:false,corrections:true,refineEndpoints:true)
+    #expect(bake.report.endpoints[3].refinement == nil && bake.patchSizes[3] == 0)
+    #expect(try Data(contentsOf:out.appendingPathComponent("States.nlight")) == bake.bytes)
+    #expect(try Data(contentsOf:out.appendingPathComponent("States.nlrc")) == bake.correctionBytes)
+}
+
 @Test func stateDirectoryIsAnOptionalRevisionThatPlainReadersReject() throws {
     var p = try stateExample()
     p["rays"] = 8

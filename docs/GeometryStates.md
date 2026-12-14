@@ -35,6 +35,46 @@ Names fit 31 UTF-8 bytes. A file supports up to 64 non-base variants in total. P
 
 ## How to read Report.json
 
+### Optional endpoint refinement
+
+**Refine endpoints** in the geometry editor or `state-bake --refine-endpoints` requests one additional native fit after the ordinary latent patch. The field, companion schemas and endpoint target remain unchanged. The ordinary bake is the default. Refinement can be combined with **Fit lighting corrections** or `--corrections`. Fit a fresh companion for the final field.
+
+Each patch starts at the ordinary quantised solution. The extra fit uses only its active training receivers. Hold every fifth one (starting at zero) aside to choose a checkpoint. These receivers participated in ordinary training. They are separate from the external held-out set of every seventh stationary receiver starting at three. Skip refinement with fewer than five training rows. No held-out values or preview gains enter checkpoint selection.
+
+For the remaining rows, optimise linear RGB for the affected lamps using the same frozen decoder, quantised forward pass and Adam updates. A negative logit with positive target can still recover. Clamp the exponential argument to 0…16 for the derivative and cap individual gradients at magnitude 16. Use a grid learning rate of 0.003 with linear decay, two extra passes per configured base epoch and a maximum of 18. Freeze every node absent from the ordinary patch. Retain only the checkpoint with the lowest mean squared linear error across affected lamps on the reserved training rows. Ties keep the earlier solution, including the unrefined input.
+
+The extra fit stores no new runtime data. `refinement` in each fitted report row records the split, selected pass and before/after training-check scores. Pass zero retains the ordinary patch. `boxUnrefined` gives the ordinary held-out error over the same full box as `boxFitted`. The independent dedicated bake and its proposed 1.1× test are unchanged.
+
+In **Geometry states**, choose **Try an example → Sliding screen with four lights**, then **Bake variants → Endpoint results**. Each endpoint row shows the selected pass, receiver count and errors in the original, final and dedicated bakes. The panel flags an increased error separately from a missed target. **Measured overlaps** compares ordered and corrected decoding at full weight. Compare intermediate pose results between exports in `Report.json`.
+
+For the equivalent command-line study, build the Release CLI first. In the mounted distribution use `cli="$PWD/Command Line/neural-light"`.
+
+```sh
+cli=.build/release/neural-light
+out=$(mktemp -d "${TMPDIR:-/tmp}/refine.XXXXXXXX")
+for name in Shutters Screen ScreenRig; do
+    "$cli" state-bake "Examples/$name.nlightproject" --out "$out/$name" --corrections
+    "$cli" state-bake "Examples/$name.nlightproject" --out "$out/$name-refined" \
+        --corrections --refine-endpoints
+done
+```
+
+The [ScreenRig project](../Examples/ScreenRig.nlightproject) uses the [four-light rig](../Examples/Lights.gltf) on two layers with 48 rays. The door swings 65°, the shutter rises 18 cm or slides 42 cm and the screen travels 72 cm. It reuses the [Screen room](../Examples/Screen.gltf). These fixtures share geometry and do not establish generalisation to another building.
+
+| Raised endpoint | Selected pass | Original | Final | Dedicated | Final / dedicated | Within 1.1× |
+|---|---:|---:|---:|---:|---:|---|
+| Shutters | 0 | 0.004584 | 0.004584 | 0.004642 | 0.987 | Yes |
+| Screen | 11 | 0.026539 | 0.023393 | 0.013666 | 1.712 | **No** |
+| ScreenRig | 12 | 0.012043 | 0.009416 | 0.009470 | 0.994 | Yes |
+
+These Release results use all 448 held-out receivers in the box for each raised pose. The four-light result crossed the target. The original Screen miss remains. Across the 11 nonempty endpoints, two improved and nine stayed unchanged. The idle shutter in Shutters still emits no patch. The 55 single-variant pose comparisons improved in eight cases and were unchanged in 47.
+
+Across 460 checks of the final corrected decode, 157 improved, 300 stayed unchanged and three worsened. All three regressions were in ScreenRig at full door travel, 25% shutter lift and 25%, 50% or 75% screen travel. The largest increase in relative MSE was 0.000061. The unchanged sidecar budget is 4,312 bytes for both screen examples and the resulting Shutters sidecar still uses 2,912 bytes. Repeating both the Screen and Shutters bakes reproduced their field and correction bytes exactly. Keep both files from a single export together.
+
+The C99 and Metal decoders also read the two refined screen fields directly. Five poses on a 1,024-point grid across the floor and partition gave 10,240 corrected queries in total. Peak RGB distance was below 0.000000394. These are numeric comparisons on synthetic inputs. They do not establish visual quality in a game.
+
+### Ordinary fitting and evaluation
+
 The CPU tracer uses the same stationary queries for every pose. Every seventh receiver is held out. For each variant the trainer keeps cells where at least one training lamp changes by more than 2% of its local RGB norm, using 0.001 as the floor. It fits the latent grids for three times the base epoch count while the decoder stays fixed. The export stores the base once. Independent full models trained for comparison are discarded. No model per combination is required.
 
 The table gives relative mean squared error on **every held-out receiver in the bounding box** for a Release build of the example. The proposal allows up to 1.10 times the error of a separate full bake. The report also separates active cells from the whole box. For Ajar, 443 of the 448 receivers are active.
