@@ -138,3 +138,18 @@ Run `swift test -j 2 --skip Metal` for the [CPU checks](../Tests/KitTests/SceneL
 - Import, naming, the sidecar, project versions 4 and 5 and command-line undo.
 
 Three further tests in that file need a GPU. `spotAndDirectionalLightsMatchOnCPUAndMetal` compares the Metal sampler with the CPU tracer on a rig with all three light types, per layer and per light, to a peak difference below 0.0001. `explicitLightsMatchOnCPUAndMetal` does the same for point lights. `exportWritesLayerNamesBesideTheFieldOnMetal` checks the sidecar written by a full export.
+
+### Measured sampler agreement
+
+The 14 December 2026 run of the `NeuralLightStudioTests` scheme passed all 98 tests on Apple silicon with macOS 27.2.1, using the Debug configuration. The sample room used 16 rays per query. The mixed rig sampled every 23rd surface patch. The seven point lights used the first 128 patches.
+
+| Rig | Compared results | Peak absolute channel difference |
+| --- | --- | ---: |
+| Point, spot and directional, three layers | CPU and Metal | 1.4305115 × 10⁻⁶ |
+| Same rig, one layer per light | CPU and Metal | 1.4603138 × 10⁻⁶ |
+| Seven point lights, three layers | CPU and Metal | 4.172325 × 10⁻⁷ |
+| Seven point lights, one layer per light | Built-in and explicit rings on Metal | 1.1920929 × 10⁻⁷ |
+
+In the export check, renaming the second layer to “Window” kept the field bytes identical. The sidecar contained both names and its layer count matched the decoded field. These measurements cover the sampler and file export. They do not measure a camera capture or the visual quality of a trained reconstruction.
+
+Run the three checks independently with `swift test -j 2 --filter 'spotAndDirectionalLightsMatchOnCPUAndMetal|explicitLightsMatchOnCPUAndMetal|exportWritesLayerNamesBesideTheFieldOnMetal'`.
