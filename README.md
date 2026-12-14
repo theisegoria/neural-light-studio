@@ -18,6 +18,10 @@ Choose **Door** (⌘6) to train the procedural room, scrub the opening angle and
 
 Drag to orbit, use the zoom slider to inspect details, and double-click to reset the camera. Save the project to preserve the inputs. Export creates a separate runtime artifact.
 
+## Pair Light Reference with this Mac
+
+The [Light Reference](iOS) companion captures bracketed room photos, lamp placements and camera poses. Open **File → Pair iPhone…** in Neural Light Studio. Choose **Library → Macs → Scan Pairing Code** on the phone, then **Send to Mac** for one capture. After approval, return to a saved project with history and choose **File → Import Received Capture…**. AirDrop and Files still work through **File → Import Capture…**. See [local transfer](docs/PhoneLink.md) and [photo comparison](docs/Engine.md#photo-comparison-exploratory).
+
 ## Compare at equal file size
 
 In Compare, choose **Show leak set** to mark held-out receivers with blocked interpolation paths. **Profile GPU** measures the field and three SH decoders, and **Export comparison** saves the actual four equal-size files, decoder sources and per-sample visibility data. See the [comparison guide](docs/Engine.md#equal-size-comparison) for the CLI and room measurements.

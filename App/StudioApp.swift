@@ -12,6 +12,9 @@ import StudioKit
         } makeDocument: { configuration, _ in StudioDocument(configuration: configuration) }
         .defaultSize(width: 1000, height: 640)
         .commands { InspectorCommands(); StudioCommands(); CaptureCommands() }
+        Window("Pair iPhone", id: "pair-iphone") { PairPhoneWindow() }
+            .windowResizability(.contentSize)
+            .restorationBehavior(.disabled)
         Settings {
             Form {
                 Toggle("Show viewport metrics", isOn: $showMetrics)

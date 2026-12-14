@@ -171,8 +171,8 @@ public struct CaptureBundle: Sendable {
                   file.sha256.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else {
                 throw CaptureError("Invalid size, role or hash for \(file.path).")
             }
+            guard file.bytes <= Self.maximumBytes - total else { throw CaptureError("The capture is larger than 1 GiB.") }
             total += file.bytes
-            guard total <= Self.maximumBytes else { throw CaptureError("The capture is larger than 1 GiB.") }
         }
         for file in manifest.files {
             let target = url.appendingPathComponent(file.path)

@@ -20,6 +20,12 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_studiocompanion._tcp</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Light Reference finds the Neural Light Studio Mac you pair and sends only captures you select.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>

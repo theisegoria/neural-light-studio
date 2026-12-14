@@ -1,11 +1,13 @@
 import SwiftUI
 
 @main struct LightReferenceApp: App {
+    @State private var link = PhoneLink()
     @State private var model = AppModel.launch()
 
     var body: some Scene {
         WindowGroup {
             RootView()
+                .environment(link)
                 .environment(model)
         }
     }

@@ -61,3 +61,14 @@ The Mac app was built but not run when this list was written.
 | 32 | File > Import Capture… copies a capture to `captures/` beside a saved project with history and lists it under references. | Import the sample capture. | Unverified |
 | 33 | The menu item explains what to do for an unsaved project and for a project without history. | Try both. | Unverified |
 | 34 | A damaged capture is refused and nothing is copied. | Change one byte of a file in a copy of the sample. | Unverified |
+
+## Local transfer
+
+| # | Check | How | Result |
+| --- | --- | --- | --- |
+| 35 | Scan Pairing Code shows the right Mac and asks for local network access. | Open File → Pair iPhone in Neural Light Studio, then Library → Macs → Scan Pairing Code on the same Wi-Fi. | Unverified |
+| 36 | Exactly one approved capture arrives. | Choose Send to Mac. Match its identifier and size on the Mac, accept once, then open File → Import Received Capture and import into a saved project with history. | Unverified |
+| 37 | Decline, timeout or disconnect makes no new capture available. | Try each with a fresh code and a new capture. Check the inbox in Finder. | Unverified |
+| 38 | Forget Mac removes the remembered Mac and disables delivery. | Forget it in Settings → Macs, then reopen the app. Pair again to send. | Unverified |
+| 39 | An expired code or code for a different studio is refused. | Scan a code after five minutes, then one from another studio. | Unverified |
+| 40 | Denied permissions leave Share usable. | Deny camera access or local network access, then share an existing capture with Files. | Unverified |

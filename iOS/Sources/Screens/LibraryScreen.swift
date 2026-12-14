@@ -22,10 +22,12 @@ struct LibraryScreen: View {
                             Spacer()
                             // The bundle is a folder with a declared package type, so the
                             // share sheet sends it whole through AirDrop or Files.
-                            ShareLink("Send", item: capture.url)
+                            ShareLink("Share", item: capture.url)
                                 .accessibilityIdentifier("send-" + capture.id)
                         }
                         .buttonStyle(.bordered)
+                        NavigationLink("Send to Mac") { MacsScreen(capture: capture.url) }
+                            .accessibilityIdentifier("local-send-" + capture.id)
                     }
                     .accessibilityIdentifier("capture-row")
                     .swipeActions { Button("Delete", role: .destructive) { model.store.delete(capture) } }
@@ -64,6 +66,9 @@ struct SettingsScreen: View {
                 }
                 Text("The RAW brackets are always kept at full size beside the merged image.")
                     .font(.footnote).foregroundStyle(.secondary)
+            }
+            Section("Transfer") {
+                NavigationLink("Macs") { MacsScreen() }
             }
             Section("Storage") {
                 LabeledContent("Captures", value: "\(model.store.captures.count)")

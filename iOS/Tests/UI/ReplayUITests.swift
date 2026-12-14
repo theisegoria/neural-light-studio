@@ -95,6 +95,7 @@ final class ReplayUITests: XCTestCase {
         see(app, id: "capture-row")
         tap(app, id: "macs")
         see(app, id: "no-macs")
+        see(app, id: "scan-pairing-code")
         app.navigationBars.buttons.firstMatch.tap()
         tap(app, id: "settings")
         see(app, id: "storage-used")

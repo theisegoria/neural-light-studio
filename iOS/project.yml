@@ -34,6 +34,10 @@ targets:
     dependencies:
       - package: NeuralLightStudio
         product: CompanionFormat
+      - package: NeuralLightStudio
+        product: CompanionLink
+      - package: NeuralLightStudio
+        product: CaptureTransfer
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.theisegoria.neurallightstudio.capture

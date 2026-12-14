@@ -52,7 +52,9 @@ targets:
         buildPhase: resources
     dependencies:
       - target: NeuralLightStudioKit
-      - target: CompanionFormat
+      - target: NeuralLightStudioCompanionFormat
+      - target: NeuralLightStudioCompanionLink
+      - target: NeuralLightStudioCaptureTransfer
       - target: NeuralLightStudioCLI
         embed: true
         codeSign: true
@@ -67,7 +69,7 @@ targets:
         PRODUCT_NAME: "Neural Light Studio"
         INFOPLIST_FILE: App/Info.plist
         GENERATE_INFOPLIST_FILE: NO
-        OTHER_SWIFT_FLAGS: "$(inherited) -module-alias StudioKit=NeuralLightStudioKit"
+        OTHER_SWIFT_FLAGS: "$(inherited) -module-alias StudioKit=NeuralLightStudioKit -module-alias CompanionFormat=NeuralLightStudioCompanionFormat -module-alias CompanionLink=NeuralLightStudioCompanionLink -module-alias CaptureTransfer=NeuralLightStudioCaptureTransfer"
     scheme:
       testTargets: [NeuralLightStudioTests]
       gatherCoverageData: false
@@ -78,15 +80,16 @@ targets:
       - path: Sources/Kit
       - path: Sources/Baker
     dependencies:
-      - target: CompanionFormat
+      - target: NeuralLightStudioCompanionFormat
         link: false
     settings:
       base:
+        OTHER_SWIFT_FLAGS: "$(inherited) -module-alias CompanionFormat=NeuralLightStudioCompanionFormat"
         SKIP_INSTALL: YES
         PRODUCT_MODULE_NAME: NeuralLightStudioKit
         DEFINES_MODULE: YES
         SWIFT_INSTALL_OBJC_HEADER: NO
-  CompanionFormat:
+  NeuralLightStudioCompanionFormat:
     type: library.static
     platform: macOS
     sources:
@@ -94,21 +97,48 @@ targets:
     settings:
       base:
         SKIP_INSTALL: YES
-        PRODUCT_MODULE_NAME: CompanionFormat
+        PRODUCT_MODULE_NAME: NeuralLightStudioCompanionFormat
         DEFINES_MODULE: YES
         SWIFT_INSTALL_OBJC_HEADER: NO
-  CompanionFixtures:
+  NeuralLightStudioCompanionFixtures:
     type: library.static
     platform: macOS
     sources:
       - path: Sources/CompanionFixtures
     dependencies:
-      - target: CompanionFormat
+      - target: NeuralLightStudioCompanionFormat
         link: false
     settings:
       base:
+        OTHER_SWIFT_FLAGS: "$(inherited) -module-alias CompanionFormat=NeuralLightStudioCompanionFormat"
         SKIP_INSTALL: YES
-        PRODUCT_MODULE_NAME: CompanionFixtures
+        PRODUCT_MODULE_NAME: NeuralLightStudioCompanionFixtures
+        DEFINES_MODULE: YES
+        SWIFT_INSTALL_OBJC_HEADER: NO
+  NeuralLightStudioCompanionLink:
+    type: library.static
+    platform: macOS
+    sources: [Sources/CompanionLink]
+    settings:
+      base:
+        SKIP_INSTALL: YES
+        PRODUCT_MODULE_NAME: NeuralLightStudioCompanionLink
+        DEFINES_MODULE: YES
+        SWIFT_INSTALL_OBJC_HEADER: NO
+  NeuralLightStudioCaptureTransfer:
+    type: library.static
+    platform: macOS
+    sources: [Sources/CaptureTransfer]
+    dependencies:
+      - target: NeuralLightStudioCompanionFormat
+        link: false
+      - target: NeuralLightStudioCompanionLink
+        link: false
+    settings:
+      base:
+        OTHER_SWIFT_FLAGS: "$(inherited) -module-alias CompanionFormat=NeuralLightStudioCompanionFormat -module-alias CompanionLink=NeuralLightStudioCompanionLink"
+        SKIP_INSTALL: YES
+        PRODUCT_MODULE_NAME: NeuralLightStudioCaptureTransfer
         DEFINES_MODULE: YES
         SWIFT_INSTALL_OBJC_HEADER: NO
   NeuralLightStudioCLI:
@@ -118,7 +148,7 @@ targets:
     sources: [Sources/CLI]
     dependencies:
       - target: NeuralLightStudioKit
-      - target: CompanionFormat
+      - target: NeuralLightStudioCompanionFormat
     settings:
       base:
         PRODUCT_NAME: "neural-light"
@@ -126,7 +156,7 @@ targets:
         SKIP_INSTALL: YES
         GENERATE_INFOPLIST_FILE: YES
         CREATE_INFOPLIST_SECTION_IN_BINARY: YES
-        OTHER_SWIFT_FLAGS: "$(inherited) -module-alias StudioKit=NeuralLightStudioKit"
+        OTHER_SWIFT_FLAGS: "$(inherited) -module-alias StudioKit=NeuralLightStudioKit -module-alias CompanionFormat=NeuralLightStudioCompanionFormat"
     scheme:
       commandLineArguments:
         '--help': true
@@ -137,19 +167,22 @@ targets:
     platform: macOS
     sources:
       - path: Tests/KitTests
+      - path: Tests/CompanionLinkTests
       - path: Runtime
         type: folder
         buildPhase: resources
     dependencies:
       - target: NeuralLightStudioKit
-      - target: CompanionFormat
-      - target: CompanionFixtures
+      - target: NeuralLightStudioCompanionFormat
+      - target: NeuralLightStudioCompanionLink
+      - target: NeuralLightStudioCaptureTransfer
+      - target: NeuralLightStudioCompanionFixtures
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.theisegoria.neurallightstudio.tests
         GENERATE_INFOPLIST_FILE: YES
         SKIP_INSTALL: YES
-        OTHER_SWIFT_FLAGS: "$(inherited) -module-alias StudioKit=NeuralLightStudioKit"
+        OTHER_SWIFT_FLAGS: "$(inherited) -module-alias StudioKit=NeuralLightStudioKit -module-alias CompanionFormat=NeuralLightStudioCompanionFormat -module-alias CompanionLink=NeuralLightStudioCompanionLink -module-alias CaptureTransfer=NeuralLightStudioCaptureTransfer -module-alias CompanionFixtures=NeuralLightStudioCompanionFixtures"
     scheme:
       testTargets: [NeuralLightStudioTests]
       gatherCoverageData: true

@@ -13,13 +13,16 @@
 		1616A81C494F60BB7994B19B /* RoomMesh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D25CA4A2E0332872B1FAC72 /* RoomMesh.swift */; };
 		1D01FF7E46F5598EC8EA8377 /* ReplaySource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84A70891CB2E5D052EB373FC /* ReplaySource.swift */; };
 		219B528F1EE7A7BFAA347770 /* LibraryScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D8087C103E20B94CA42A7F5 /* LibraryScreen.swift */; };
+		25518802F52BD8D1DBC10479 /* CompanionLink in Frameworks */ = {isa = PBXBuildFile; productRef = E4CCCF762C289147EC4A4CE7 /* CompanionLink */; };
 		25A2D041D8D404A3B0ED9DE8 /* PlanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D581F0409BF548C566DBE6C9 /* PlanView.swift */; };
 		274660987557A9AAA70DA73F /* CaptureSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3ACC651904CA9CC407AF4B0B /* CaptureSource.swift */; };
+		2FDEA68B62FACF24A0801C3C /* CaptureTransfer in Frameworks */ = {isa = PBXBuildFile; productRef = 119EEF6CC4060249BBB25A7A /* CaptureTransfer */; };
 		3E5022BF1E800396F9152B9D /* PoseTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3B2D8D4ADA5A5508EBBBE64 /* PoseTracker.swift */; };
 		48D5BCCB375C47B5B35AEC32 /* BundleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5070C6FC11BF1B7FFABD42E4 /* BundleTests.swift */; };
 		4E01BEC6BBADB4FEAE060EC4 /* LiveSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3274CBE4D4F76A433D75194 /* LiveSource.swift */; };
 		54C1403D93A63A5777C2D09A /* FirstRunScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 799C2E7DF95280B5BC02FF90 /* FirstRunScreen.swift */; };
 		593C633B955126D54B4DB06D /* LightReferenceApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C52878C622BED6F8E1ACD23 /* LightReferenceApp.swift */; };
+		66F38F1971D298D67AA0DE5C /* PhoneLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C89B56D6414479EBAE1995F /* PhoneLink.swift */; };
 		713F2ABDEE989B9A8933FDB3 /* RoomScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 329FD0ED98736B8C40B23C02 /* RoomScreen.swift */; };
 		738139CEAF29E184FECF1BB9 /* RadianceRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67D2620761E221E48B182947 /* RadianceRenderer.swift */; };
 		757C965F7E62E74BC0828F65 /* SetupScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = C828AB9517F9CE1205807CF6 /* SetupScreen.swift */; };
@@ -57,6 +60,8 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		05341F399A027D9A6CE6055C /* DEVICE_CHECKS.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = DEVICE_CHECKS.md; sourceTree = "<group>"; };
+		15E23B11330C0CEA1C2B8F50 /* FIXTURES.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = FIXTURES.md; sourceTree = "<group>"; };
 		19BA16CD910A38808D6183EB /* RawDecoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RawDecoder.swift; sourceTree = "<group>"; };
 		1C52878C622BED6F8E1ACD23 /* LightReferenceApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LightReferenceApp.swift; sourceTree = "<group>"; };
 		1D0D774E50A01D062D8EE36B /* ShootScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShootScreen.swift; sourceTree = "<group>"; };
@@ -79,6 +84,7 @@
 		78F00882A34B73755037E22F /* ReviewScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewScreen.swift; sourceTree = "<group>"; };
 		7994D781BC1BDC652B81AE93 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		799C2E7DF95280B5BC02FF90 /* FirstRunScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstRunScreen.swift; sourceTree = "<group>"; };
+		7C89B56D6414479EBAE1995F /* PhoneLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneLink.swift; sourceTree = "<group>"; };
 		84A70891CB2E5D052EB373FC /* ReplaySource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplaySource.swift; sourceTree = "<group>"; };
 		9D8087C103E20B94CA42A7F5 /* LibraryScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryScreen.swift; sourceTree = "<group>"; };
 		A10D1C17A7DDE0BC3ACCBD79 /* LightReferenceUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = LightReferenceUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -97,6 +103,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				02893B2F9C74B014067DA9A1 /* CompanionFormat in Frameworks */,
+				25518802F52BD8D1DBC10479 /* CompanionLink in Frameworks */,
+				2FDEA68B62FACF24A0801C3C /* CaptureTransfer in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -138,6 +146,7 @@
 			isa = PBXGroup;
 			children = (
 				1C52878C622BED6F8E1ACD23 /* LightReferenceApp.swift */,
+				7C89B56D6414479EBAE1995F /* PhoneLink.swift */,
 				81294221600334FD3E567AFC /* Live */,
 				2222ED3F2DEBB0836C78C2E1 /* Model */,
 				631D72CB65627DD7F606420E /* Screens */,
@@ -259,6 +268,8 @@
 		FA75D5F0DAC49EE99BD4A4A9 /* docs */ = {
 			isa = PBXGroup;
 			children = (
+				05341F399A027D9A6CE6055C /* DEVICE_CHECKS.md */,
+				15E23B11330C0CEA1C2B8F50 /* FIXTURES.md */,
 			);
 			path = docs;
 			sourceTree = "<group>";
@@ -302,6 +313,8 @@
 			name = LightReference;
 			packageProductDependencies = (
 				040477A3423985A4551F0EB7 /* CompanionFormat */,
+				E4CCCF762C289147EC4A4CE7 /* CompanionLink */,
+				119EEF6CC4060249BBB25A7A /* CaptureTransfer */,
 			);
 			productName = LightReference;
 			productReference = 64FEB55B701E0D7B720A7FE9 /* LightReference.app */;
@@ -396,6 +409,7 @@
 				4E01BEC6BBADB4FEAE060EC4 /* LiveSource.swift in Sources */,
 				90DD12978F2EBC1AAF371C84 /* MacsScreen.swift in Sources */,
 				ED4419A5522D518E78E8C515 /* MotionMonitor.swift in Sources */,
+				66F38F1971D298D67AA0DE5C /* PhoneLink.swift in Sources */,
 				25A2D041D8D404A3B0ED9DE8 /* PlanView.swift in Sources */,
 				3E5022BF1E800396F9152B9D /* PoseTracker.swift in Sources */,
 				738139CEAF29E184FECF1BB9 /* RadianceRenderer.swift in Sources */,
@@ -735,9 +749,17 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = CompanionFormat;
 		};
+		119EEF6CC4060249BBB25A7A /* CaptureTransfer */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CaptureTransfer;
+		};
 		B887897A6758C8C91C2C2FC9 /* CompanionFormat */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = CompanionFormat;
+		};
+		E4CCCF762C289147EC4A4CE7 /* CompanionLink */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CompanionLink;
 		};
 		F6D69761A214203FD533FD5F /* CompanionFixtures */ = {
 			isa = XCSwiftPackageProductDependency;
