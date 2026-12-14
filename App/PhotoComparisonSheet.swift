@@ -279,6 +279,19 @@ private struct PhotoResults: View {
             }.frame(width: 230)
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
+                    if let check = report.calibration {
+                        if check.passed {
+                            Label("Synthetic check passed", systemImage: "checkmark.circle")
+                        } else {
+                            Label("Synthetic check outside limits", systemImage: "exclamationmark.triangle")
+                        }
+                        LabeledContent("Largest scale error",
+                                       value: check.maximumRelativeScaleError.formatted(.percent.precision(.fractionLength(3))))
+                        Text("Target below 1% scale error and 0.05 stops median error. Applies only to the synthetic lamps.")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Divider()
+                    }
                     LabeledContent("Median error (stops)", value: report.medianAbsLog2Error.formatted(.number.precision(.fractionLength(3))))
                     LabeledContent("Within one stop", value: report.shareWithinOneStop.formatted(.percent.precision(.fractionLength(1))))
                     LabeledContent("Fitted pixels", value: report.pixels.formatted())
@@ -293,6 +306,16 @@ private struct PhotoResults: View {
                             else if layer.lit { Text("Too faint") }
                             else { Text("Off") }
                         } label: { Text(verbatim: layer.name) }
+                        if let check = report.calibration, let target = check.expectedScales[layer.id],
+                           let error = check.relativeScaleErrors[layer.id] {
+                            HStack {
+                                Text("Expected")
+                                Text(target.formatted(.number.precision(.significantDigits(1...5))))
+                                Spacer()
+                                Text("Error")
+                                Text(error.formatted(.percent.precision(.fractionLength(3))))
+                            }.font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                     if !report.warnings.isEmpty {
                         Label(report.warnings.joined(separator: "\n"), systemImage: "exclamationmark.triangle")

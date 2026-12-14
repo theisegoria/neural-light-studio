@@ -222,6 +222,7 @@ private func syntheticPhoto(_ view: ViewRender, scales: [Float], noise amount: F
     #expect(report.captureId == SyntheticLightReference.manifest().captureId)
     #expect(report.maskedClipped > 0 && report.pixels > 0 && report.medianAbsLog2Error > 0.05)
     #expect(report.layers.map(\.lit) == [true,true])
+    #expect(report.calibration == nil && report.warnings.contains { $0.contains("None of the capture") })
     for name in ["report.json","error.f32","render.f32","error.png"] {
         #expect(FileManager.default.fileExists(atPath:out.appendingPathComponent(name).path))
     }
@@ -368,4 +369,195 @@ private func syntheticPhoto(_ view: ViewRender, scales: [Float], noise amount: F
     let manifest = checked.appendingPathComponent("manifest.json")
     try (Data(contentsOf: manifest) + Data("\n".utf8)).write(to: manifest)
     #expect(throws: StudioError.self) { try PhotoOptions.resolve(pin, relativeTo: file) }
+}
+
+/// This fixture uses the public room and light importers, the CPU camera path,
+/// three quantized sensor exposures and the same HDR merge as Light Reference.
+/// The fit sees neither the truth file nor the injected gains until it returns.
+private func writeLampCalibration(to folder: URL) throws {
+    let fm = FileManager.default
+    guard !fm.fileExists(atPath: folder.path) else { throw StudioError("Choose a new calibration folder.") }
+    let scratch = try workFolder("calibration")
+    defer { try? fm.removeItem(at: scratch) }
+    let room = try RoomGLTF.room(SyntheticLightReference.room())
+    let lamps = try RoomGLTF.lights(SyntheticLightReference.lamps())
+    let roomURL = scratch.appendingPathComponent("room.gltf")
+    let lampURL = scratch.appendingPathComponent("lights.gltf")
+    let shapeURL = scratch.appendingPathComponent("Shape.nlightproject")
+    let litURL = scratch.appendingPathComponent("Room.nlightproject")
+    try room.write(to: roomURL)
+    try lamps.write(to: lampURL)
+    _ = try Engine.run(["import", roomURL.path, "--out", shapeURL.path])
+    _ = try Engine.run(["lights", shapeURL.path, "--from", lampURL.path, "--out", litURL.path])
+    var project = try Project.read(Data(contentsOf: litURL))
+    project.name = "Lamp calibration"
+    project["rays"] = 16
+    let projectData = try project.encoded()
+    var camera = SyntheticLightReference.camera()
+    camera.exposureTimes = [1.0 / 32, 0.25, 2]
+    let view = try Engine.renderView(project, camera: camera, direct: true)
+    let saturated = try #require(view.hit.firstIndex(of: true))
+    let dark = try #require(view.hit.lastIndex(of: true))
+    var payloads: [(path: String, role: String, data: Data)] = [
+        (LightReferenceInfo.roomPath, CaptureBundle.Role.geometry, room),
+        (LightReferenceInfo.lightsPath, CaptureBundle.Role.lights, lamps)
+    ]
+    var manifest = SyntheticLightReference.manifest()
+    manifest.captureId = "AD34D64A-DA26-48DC-91B7-54587CC86163"
+    manifest.notes = "Synthetic lamp scale check. No physical camera or measured lux."
+    manifest.studio.notes = "01 both lamps, 02 warm only, 03 cool only. The exposures carry 2% sensor noise."
+    let truth = ["01": [2.5, 0.4], "02": [2.5, 0.0], "03": [0.0, 0.4]]
+    var noise = Noise()
+    for shot in truth.keys.sorted() {
+        let scales = try #require(truth[shot])
+        let scene = try view.image(gains: scales.map(Float.init))
+        manifest.studio.lampsOn[shot] = scales.indices.compactMap { scales[$0] == 0 ? nil : SyntheticLightReference.lampNames[$0] }
+        var brackets = [HDRMerge.Bracket]()
+        for (index, seconds) in camera.exposureTimes.enumerated() {
+            var image = try RadianceImage(width: view.width, height: view.height)
+            for i in view.hit.indices {
+                for channel in 0..<3 {
+                    let p = 4 * i + channel
+                    let sensor = scene.pixels[p] * Float(seconds) * (1 + 0.02 * noise.next())
+                    image.pixels[p] = i == saturated ? 1 : (i == dark ? 0 : (min(1, max(0, sensor)) * 65535).rounded() / 65535)
+                }
+            }
+            brackets.append(.init(image: image, exposure: seconds))
+            payloads.append((LightReferenceInfo.bracketPath(shot, index, extension: "f32"), CaptureBundle.Role.raw, try image.encoded()))
+        }
+        let merged = try HDRMerge.merge(brackets)
+        payloads.append((LightReferenceInfo.cameraPath(shot), CaptureBundle.Role.camera, try camera.encoded()))
+        payloads.append((LightReferenceInfo.radiancePath(shot), CaptureBundle.Role.hdr, try merged.encoded()))
+    }
+    let truthData = try JSONSerialization.data(withJSONObject: [
+        "format": "neurallight.synthetic-scales", "schemaVersion": 1,
+        "projectSHA256": CaptureBundle.sha256(projectData), "scalesByShot": truth
+    ], options: [.sortedKeys, .prettyPrinted])
+    payloads.append(("calibration.json", "synthetic-truth", truthData))
+    let staged = scratch.appendingPathComponent("Calibration", isDirectory: true)
+    try fm.createDirectory(at: staged, withIntermediateDirectories: false)
+    try projectData.write(to: staged.appendingPathComponent("Room.nlightproject"))
+    try CaptureBundle.write(to: staged.appendingPathComponent("Room.lightreference"), files: payloads, manifest: manifest)
+    try fm.moveItem(at: staged, to: folder)
+}
+
+@Test func pairedLampCalibrationReplaysThreeShots() throws {
+    let temp = try workFolder("paired-example")
+    defer { try? FileManager.default.removeItem(at: temp) }
+    let folder = ProcessInfo.processInfo.environment["NEURAL_LIGHT_CALIBRATION_OUT"].map {
+        URL(fileURLWithPath: $0, isDirectory: true)
+    } ?? temp.appendingPathComponent("Calibration", isDirectory: true)
+    try writeLampCalibration(to: folder)
+    let photo = folder.appendingPathComponent("Room.lightreference")
+    let project = try Project.read(Data(contentsOf: folder.appendingPathComponent("Room.nlightproject")))
+    for shot in ["01", "02", "03"] {
+        let result = try PhotoOptions(shot: shot).compare(project, capture: photo)
+        let r = result.report
+        print("Calibration \(shot) · \(r.layers.map(\.scale)) · \(r.pixels) pixels · \(r.medianAbsLog2Error) stops · warnings \(r.warnings)")
+        #expect(r.warnings.isEmpty)
+        #expect(r.maskedClipped > 0 && r.maskedBlack > 0)
+        let check = try #require(r.calibration)
+        #expect(check.passed && check.maximumRelativeScaleError < 0.01)
+        #expect(r.medianAbsLog2Error < 0.05 && r.pixels > 2000)
+    }
+}
+
+private let lampFolder = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    .appendingPathComponent("Examples/LampCalibration", isDirectory: true)
+
+@Test func pairedLampExampleFitsThePublishedBracketsAndBenchmarksEachShot() throws {
+    let temp = try workFolder("published")
+    defer { try? FileManager.default.removeItem(at: temp) }
+    let projectURL = lampFolder.appendingPathComponent("Room.nlightproject")
+    let project = try Project.read(Data(contentsOf: projectURL))
+    let bundle = try CaptureBundle(url: lampFolder.appendingPathComponent("Room.lightreference"))
+    let room = try bundle.data(LightReferenceInfo.roomPath)
+    #expect(project.input == room)
+    #expect(project.lights?.map(\.name) == ["Warm lamp", "Cool lamp"])
+    #expect(LightReferenceInfo.shots(bundle.manifest) == ["01", "02", "03"])
+    let bench = temp.appendingPathComponent("history.jsonl")
+    let truth = ["01": [2.5, 0.4], "02": [2.5, 0.0], "03": [0.0, 0.4]]
+    for shot in truth.keys.sorted() {
+        let expected = try #require(truth[shot])
+        let camera = try ShotCamera(bundle.data(LightReferenceInfo.cameraPath(shot)))
+        let brackets = try camera.exposureTimes.enumerated().map { index, seconds in
+            let path = LightReferenceInfo.bracketPath(shot, index, extension: "f32")
+            return HDRMerge.Bracket(image: try RadianceImage(bundle.data(path)), seconds: seconds, iso: camera.iso[index])
+        }
+        let merged = try HDRMerge.merge(brackets)
+        let recorded = try RadianceImage(bundle.data(LightReferenceInfo.radiancePath(shot)))
+        #expect(merged.width == 64 && merged.height == 48)
+        let peak = zip(merged.pixels, recorded.pixels).map { abs($0 - $1) }.max() ?? 1
+        #expect(peak < 1e-5)
+
+        let output = temp.appendingPathComponent(shot)
+        let json = try Engine.run(["compare-photo", projectURL.path, bundle.url.path, "--shot", shot,
+                                   "--out", output.path, "--bench", bench.path])
+        let report = try JSONDecoder().decode(PhotoComparison.self, from: Data(json.utf8))
+        let check = try #require(report.calibration)
+        #expect(check.passed && report.status == "exploratory" && report.warnings.isEmpty)
+        #expect(report.notice.contains("synthetic check"))
+        #expect(check.expectedScales == ["lamp0": expected[0], "lamp1": expected[1]])
+        #expect(report.layers.map(\.lit) == expected.map { $0 > 0 })
+        for (i, layer) in report.layers.enumerated() {
+            if expected[i] == 0 {
+                #expect(layer.scale == nil && check.relativeScaleErrors[layer.id] == nil)
+            } else {
+                let fitted = try #require(layer.scale)
+                let error = abs(fitted / expected[i] - 1)
+                #expect(error < 0.01 && check.relativeScaleErrors[layer.id] == error)
+            }
+        }
+        #expect(check.maximumRelativeScaleError == check.relativeScaleErrors.values.max())
+        #expect(report.pixels > 2000 && report.medianAbsLog2Error < 0.05 && report.shareWithinOneStop > 0.99)
+        let exported = try Data(contentsOf: output.appendingPathComponent("report.json"))
+        #expect(exported == Data(json.utf8))
+    }
+    let rows = try StudioBench.read(Data(contentsOf: bench))
+    #expect(rows.count == 12 && rows.allSatisfy { $0.threshold == nil && $0.gate == "photo-compare" })
+    let scales = rows.filter { $0.metric == "light.photo.maxRelativeScaleError" }
+    #expect(scales.map(\.item) == ["synthetic-01", "synthetic-02", "synthetic-03"])
+    #expect(scales.allSatisfy { $0.value < 0.01 && $0.unit == "fraction" })
+}
+
+@Test func pairedLampChecksRemainIndependentOfTheFitAndRejectUnrelatedInputs() throws {
+    let temp = try workFolder("truth")
+    defer { try? FileManager.default.removeItem(at: temp) }
+    let project = try Project.read(Data(contentsOf: lampFolder.appendingPathComponent("Room.nlightproject")))
+    let bundle = try CaptureBundle(url: lampFolder.appendingPathComponent("Room.lightreference"))
+    let fit = try PhotoOptions().compare(project, capture: bundle.url)
+    let reference = try #require(fit.report.calibration)
+    #expect(reference.passed)
+    // Changing the targets cannot feed the fit. The estimator must retain its
+    // original images and coefficients and flag the deliberately wrong value.
+    let wrong = try JSONSerialization.data(withJSONObject: [
+        "format": "neurallight.synthetic-scales", "schemaVersion": 1,
+        "projectSHA256": CaptureBundle.sha256(try project.encoded()), "scalesByShot": ["01": [1.0, 0.4]]
+    ])
+    let files = try bundle.manifest.files.map { f in
+        (path: f.path, role: f.role, data: f.path == "calibration.json" ? wrong : try bundle.data(f.path))
+    }
+    let changed = try CaptureBundle.write(to: temp.appendingPathComponent("Wrong.lightreference"),
+                                          files: files, manifest: bundle.manifest)
+    let rerun = try PhotoOptions().compare(project, capture: changed.url)
+    let scored = try #require(rerun.report.calibration)
+    #expect(!scored.passed && scored.maximumRelativeScaleError > 1)
+    #expect(rerun.fitted == fit.fitted && rerun.error == fit.error)
+    #expect(rerun.report.layers.map(\.scale) == fit.report.layers.map(\.scale))
+
+    var real = bundle.manifest
+    real.clock.source = "ARFrame.timestamp"
+    let unverified = try CaptureBundle.write(to: temp.appendingPathComponent("Photo.lightreference"),
+                                             files: files, manifest: real)
+    var edited = project
+    edited["rays"] = 8
+    for (options, p, capture) in [(PhotoOptions(width: 32), project, bundle.url),
+                                  (PhotoOptions(direct: false), project, bundle.url),
+                                  (PhotoOptions(), edited, bundle.url),
+                                  (PhotoOptions(), project, unverified.url)] {
+        let report = try options.compare(p, capture: capture).report
+        #expect(report.calibration == nil && report.status == "exploratory")
+        #expect(!report.warnings.isEmpty)
+    }
 }

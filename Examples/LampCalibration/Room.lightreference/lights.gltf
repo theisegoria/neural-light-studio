@@ -1,0 +1,72 @@
+{
+  "asset" : {
+    "generator" : "Light Reference",
+    "version" : "2.0"
+  },
+  "extensions" : {
+    "KHR_lights_punctual" : {
+      "lights" : [
+        {
+          "color" : [
+            1,
+            0.78,
+            0.51
+          ],
+          "intensity" : 1,
+          "name" : "Warm lamp",
+          "type" : "point"
+        },
+        {
+          "color" : [
+            0.57,
+            0.81,
+            1
+          ],
+          "intensity" : 1,
+          "name" : "Cool lamp",
+          "type" : "point"
+        }
+      ]
+    }
+  },
+  "extensionsUsed" : [
+    "KHR_lights_punctual"
+  ],
+  "nodes" : [
+    {
+      "extensions" : {
+        "KHR_lights_punctual" : {
+          "light" : 0
+        }
+      },
+      "name" : "Warm lamp",
+      "translation" : [
+        1.58,
+        1.82,
+        0.96
+      ]
+    },
+    {
+      "extensions" : {
+        "KHR_lights_punctual" : {
+          "light" : 1
+        }
+      },
+      "name" : "Cool lamp",
+      "translation" : [
+        0.42,
+        1.82,
+        0.96
+      ]
+    }
+  ],
+  "scene" : 0,
+  "scenes" : [
+    {
+      "nodes" : [
+        0,
+        1
+      ]
+    }
+  ]
+}

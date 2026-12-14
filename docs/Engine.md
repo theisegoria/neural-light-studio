@@ -114,7 +114,44 @@ neural-light compare-photo Room.nlightproject captures/Room.lightreference --sho
 
 `compare-photo` renders the same view once per light layer, then fits one positive scale per layer so the render matches the photo. The fit is least squares on the logarithm of each colour channel, over pixels that are valid in the photo, hit the scene, and are white in the optional `--mask` image (mark glossy and emissive surfaces black). Layers whose lamps the capture records as off are left out. It reports the fitted scales, the median absolute log2 error in stops, the share of pixels within one stop, and writes an error image with `--out`. `--bench` appends three `studio.bench` records with gate `photo-compare` and no threshold. `--align points.json` applies a rotation and translation fitted from three or more point pairs, `{"pairs": [{"capture": [x,y,z], "room": [x,y,z]}]}`, for a project whose room was not built from the capture's own scan.
 
-The comparison is exploratory and its output says so. The bake models one diffuse bounce with a falloff that is not physical, in relative units, and the photo's camera has its own response. A large error measures the distance between that model and a room. It is not a failure of the bake, and no number here is a pass mark.
+The comparison is exploratory and its output says so. The bake models one diffuse bounce with a non-physical falloff in relative units, and the photo's camera has its own response. A large error measures the distance between that model and a room. A real photograph has no pass mark.
+
+### Recover known lamp scales
+
+Open [Room.nlightproject](../Examples/LampCalibration/Room.nlightproject) and choose **Compare → Compare Reference Photo… → Choose Capture…**. Open [Room.lightreference](../Examples/LampCalibration/Room.lightreference) directly. Use **Direct light**, **64 px** or wider and the CPU reference with no mask or alignment file. Compare each shot. **Save Comparison…** writes the report and three images to a fresh folder.
+
+Run the same check with `neural-light` on your PATH, from the folder containing `Examples`.
+
+```sh
+room=Examples/LampCalibration
+base=${TMPDIR:-/tmp}
+out=$(mktemp -d "${base%/}/LampCheck.XXXXXXXX") && (
+  set -e
+  for shot in 01 02 03; do
+    neural-light compare-photo "$room/Room.nlightproject" "$room/Room.lightreference" \
+      --shot "$shot" --out "$out/$shot" --bench "$out/metrics.jsonl"
+  done
+  echo "$out"
+)
+```
+
+The sample uses a two-metre room and two named point lights imported from the capture's glTF assets, one per layer. The CPU reference traces 16 rays per query and adds direct visibility. A fixed camera samples 64 × 48 pixels. The generator multiplies the rendered layers by known gains, perturbs the sensor response by up to 2% per channel and rounds each exposure to 16 bits. It forces one saturated pixel and one dark pixel. The same HDR merger as Light Reference combines three brackets at 1/32, 1/4 and 2 seconds at ISO 100. All nine synthetic brackets are included.
+
+The Mac Debug app's embedded CLI and standalone CLI produced identical JSON for each shot on 15 December 2026. Every fitted pixel was within one stop.
+
+| Shot | Warm target → fit | Cool target → fit | Fitted pixels | Largest relative error | Median absolute error (stops) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 01 | 2.5 → 2.499094 | 0.4 → 0.399883 | 2,779 | 0.036223% | 0.009811 |
+| 02 | 2.5 → 2.499596 | Off | 2,767 | 0.016169% | 0.009882 |
+| 03 | Off | 0.4 → 0.399966 | 2,620 | 0.008572% | 0.010383 |
+
+Only after the fit does the reader check `calibration.json`, a hashed `synthetic-truth` payload. Version 1 lists the canonical project SHA-256 and expected gains by shot in layer order. Zero means off. Each lit layer must contain one named lamp and report a scale. The optional `calibration` result records the expected gains, absolute relative errors, maximum error and both test limits. The synthetic check passes below 1% maximum relative gain error **and** 0.05 stops median error. The benchmark adds `light.photo.maxRelativeScaleError` as a fraction with no threshold.
+
+Editing the project, reducing the resolution, selecting a neural field, disabling direct light or changing the mask or alignment leaves the fit available for exploration and skips the controlled check. Keep the original [brightness ramp](../iOS/Fixtures/Sample.lightreference) for testing unmatched names with [Sample.nlightproject](../Examples/Sample.nlightproject). It deliberately fits all layers with a warning.
+
+To regenerate from source, set `NEURAL_LIGHT_CALIBRATION_OUT` to an **unused absolute directory** under an existing folder and run `swift test -j 3 --filter pairedLampCalibrationReplaysThreeShots`. Without that variable the test uses temporary storage. Run `swift test -j 3 --filter pairedLamp` to also verify the shipped brackets and the deliberately incorrect targets. Changing the expected gain must leave the fitted image and coefficients identical while failing the synthetic check.
+
+The renderer generates both sides of this control, so it cannot test the physical falloff, camera response or real-room appearance. Those need a stationary camera, each real lamp separately and both together, an aligned room scan and a comparison against a trained field. See the [device checklist](../iOS/docs/DEVICE_CHECKS.md).
 
 ### Compare in the Mac app
 

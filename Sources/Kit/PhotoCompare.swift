@@ -18,7 +18,7 @@ public struct PhotoComparison: Codable, Sendable {
         public let scale: Double?
     }
     public let status: String
-    public let notice: String
+    public internal(set) var notice: String
     public let captureId, shot: String
     public let width, height: Int
     /// Pixels that passed every mask and entered the fit.
@@ -30,7 +30,21 @@ public struct PhotoComparison: Codable, Sendable {
     public let shareWithinOneStop: Double
     public let direct: Bool
     public let indirectSource: String
-    public let warnings: [String]
+    public internal(set) var warnings: [String]
+    /// Only a matched synthetic fixture can report recovery of known gains.
+    /// Real room comparisons always remain exploratory.
+    public internal(set) var calibration: SyntheticCheck?
+
+    public struct SyntheticCheck: Codable, Sendable {
+        /// All layer IDs, with zero for a lamp that was switched off.
+        public let expectedScales: [String: Double]
+        /// One error per active lamp. Dividing by an off lamp is undefined.
+        public let relativeScaleErrors: [String: Double]
+        public let maximumRelativeScaleError: Double
+        public let relativeScaleLimit: Double
+        public let medianStopLimit: Double
+        public let passed: Bool
+    }
 
     static let noticeText = "Exploratory. One diffuse bounce, a non-physical falloff and relative units: this measures the model against a room, and sets no pass mark."
 }

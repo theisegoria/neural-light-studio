@@ -1,0 +1,182 @@
+{
+  "app" : {
+    "build" : "1",
+    "name" : "Light Reference",
+    "version" : "0.1.0"
+  },
+  "captureId" : "AD34D64A-DA26-48DC-91B7-54587CC86163",
+  "clock" : {
+    "source" : "synthetic",
+    "unit" : "s"
+  },
+  "createdAt" : "2026-12-14T00:00:00Z",
+  "device" : {
+    "capabilities" : [
+
+    ],
+    "model" : "Synthetic1,1",
+    "systemVersion" : "27.0"
+  },
+  "files" : [
+    {
+      "bytes" : 8430,
+      "path" : "room.gltf",
+      "role" : "geometry",
+      "sha256" : "40784edd8d39be9898b2af56dde1e19da94d26a1599e7c6aa2492f164d782b33"
+    },
+    {
+      "bytes" : 1140,
+      "path" : "lights.gltf",
+      "role" : "lights",
+      "sha256" : "aa9fe475d885570f85f3e1c5589e5f801e01464d48ecc7ce200dd104b3740e83"
+    },
+    {
+      "bytes" : 49296,
+      "path" : "shots/01/bracket-0.f32",
+      "role" : "raw",
+      "sha256" : "b6b35f1b8a19e7b7f909b76ca600d1b5e6403a37767c0068e76623d49715065c"
+    },
+    {
+      "bytes" : 49296,
+      "path" : "shots/01/bracket-1.f32",
+      "role" : "raw",
+      "sha256" : "b0769f815acbffc8d1a9439181f0a19cbf6b43c52682fc5a3a5fd8b43fcd079a"
+    },
+    {
+      "bytes" : 49296,
+      "path" : "shots/01/bracket-2.f32",
+      "role" : "raw",
+      "sha256" : "27a9836faf6b4446f9f0c94cead3c5497fb1fca2619bfdeaca006e543b56f176"
+    },
+    {
+      "bytes" : 478,
+      "path" : "shots/01/camera.json",
+      "role" : "camera",
+      "sha256" : "ac9fd3c192a85d54efae3c1a94f60d78b51728de54a1a61aad30fe8d9ab55106"
+    },
+    {
+      "bytes" : 49296,
+      "path" : "shots/01/radiance.f32",
+      "role" : "hdr",
+      "sha256" : "0c846191d6aa80cbd5b139c1d451add1a87ca4533e30209ecd35585f85bc8378"
+    },
+    {
+      "bytes" : 49296,
+      "path" : "shots/02/bracket-0.f32",
+      "role" : "raw",
+      "sha256" : "42408e5a33df66b0876b851de45ad729329d48deb2cc39dfda44af4cf4d32978"
+    },
+    {
+      "bytes" : 49296,
+      "path" : "shots/02/bracket-1.f32",
+      "role" : "raw",
+      "sha256" : "fb4f26595d87a48a07b48cf3a49196bf8b8d28c4d1090a92983b69c368ce1ef2"
+    },
+    {
+      "bytes" : 49296,
+      "path" : "shots/02/bracket-2.f32",
+      "role" : "raw",
+      "sha256" : "c062472ee6f3f6afa73bc3cd2882998f72e3c6c65625da182e724a774f1e101c"
+    },
+    {
+      "bytes" : 478,
+      "path" : "shots/02/camera.json",
+      "role" : "camera",
+      "sha256" : "ac9fd3c192a85d54efae3c1a94f60d78b51728de54a1a61aad30fe8d9ab55106"
+    },
+    {
+      "bytes" : 49296,
+      "path" : "shots/02/radiance.f32",
+      "role" : "hdr",
+      "sha256" : "d944c66927f9911b53987992046983e93f2cf9506f5ed2e986a0aa9e84d57675"
+    },
+    {
+      "bytes" : 49296,
+      "path" : "shots/03/bracket-0.f32",
+      "role" : "raw",
+      "sha256" : "ab865fc79ffce8ae1481e33cf09040d9093f8210a1216a7ca76ec26fcd7ed754"
+    },
+    {
+      "bytes" : 49296,
+      "path" : "shots/03/bracket-1.f32",
+      "role" : "raw",
+      "sha256" : "45b276d2fa08feed2b3b616541f71e528e5fcc0be635610cf345b9489c4b435b"
+    },
+    {
+      "bytes" : 49296,
+      "path" : "shots/03/bracket-2.f32",
+      "role" : "raw",
+      "sha256" : "b9e68f881216c41a8793a8d1ad840a1c5de1d0d2ce68db44eb3942cd2136af62"
+    },
+    {
+      "bytes" : 478,
+      "path" : "shots/03/camera.json",
+      "role" : "camera",
+      "sha256" : "ac9fd3c192a85d54efae3c1a94f60d78b51728de54a1a61aad30fe8d9ab55106"
+    },
+    {
+      "bytes" : 49296,
+      "path" : "shots/03/radiance.f32",
+      "role" : "hdr",
+      "sha256" : "2c1e31284cf8a98cb61247bc5d3a1ce9daa334ec45693f95119f6c471f9d0ccf"
+    },
+    {
+      "bytes" : 334,
+      "path" : "calibration.json",
+      "role" : "synthetic-truth",
+      "sha256" : "6b0f1847f1c0dcaee8e2d3deeebe7afce3f759fdc1484fe767bcaf1d5af9fd89"
+    }
+  ],
+  "format" : "io.github.theisegoria.lightreference",
+  "formatVersion" : 1,
+  "notes" : "Synthetic lamp scale check. No physical camera or measured lux.",
+  "studio" : {
+    "lampsOn" : {
+      "01" : [
+        "Warm lamp",
+        "Cool lamp"
+      ],
+      "02" : [
+        "Warm lamp"
+      ],
+      "03" : [
+        "Cool lamp"
+      ]
+    },
+    "linear" : true,
+    "notes" : "01 both lamps, 02 warm only, 03 cool only. The exposures carry 2% sensor noise.",
+    "surfaceColors" : {
+      "ceiling" : [
+        0.57890606,
+        0.57890606,
+        0.57890606
+      ],
+      "floor" : [
+        0.57890606,
+        0.57890606,
+        0.57890606
+      ],
+      "table" : [
+        0.57890606,
+        0.57890606,
+        0.57890606
+      ],
+      "wall" : [
+        0.57890606,
+        0.57890606,
+        0.57890606
+      ],
+      "wall-green" : [
+        0.0028788275,
+        0.26840952,
+        0.15618186
+      ],
+      "wall-red" : [
+        0.68141925,
+        0.017744506,
+        0.0050041866
+      ]
+    },
+    "units" : "relative"
+  }
+}

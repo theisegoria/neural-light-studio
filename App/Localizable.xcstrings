@@ -1,6 +1,11 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Synthetic check passed": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Synthetic check passed"}},"ja":{"stringUnit":{"state":"needs_review","value":"合成データの検証に合格"}}}},
+    "Synthetic check outside limits": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Synthetic check outside limits"}},"ja":{"stringUnit":{"state":"needs_review","value":"合成データの検証が許容範囲外"}}}},
+    "Largest scale error": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Largest scale error"}},"ja":{"stringUnit":{"state":"needs_review","value":"最大スケール誤差"}}}},
+    "Target below 1% scale error and 0.05 stops median error. Applies only to the synthetic lamps.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Target below 1% scale error and 0.05 stops median error. Applies only to the synthetic lamps."}},"ja":{"stringUnit":{"state":"needs_review","value":"合成光源のみを対象とし、スケール誤差 1% 未満、誤差の中央値 0.05 段未満を目標とします。"}}}},
+    "Expected": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Expected"}},"ja":{"stringUnit":{"state":"needs_review","value":"期待値"}}}},
     "Cancel Comparison": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Cancel Comparison"}},"ja":{"stringUnit":{"state":"needs_review","value":"比較をキャンセル"}}}},
     "Done": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Done"}},"ja":{"stringUnit":{"state":"needs_review","value":"完了"}}}},
     "Compare Reference Photo…": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Compare Reference Photo…"}},"ja":{"stringUnit":{"state":"needs_review","value":"参照写真と比較…"}}}},

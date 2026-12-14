@@ -18,6 +18,17 @@ Choose **Door** (⌘6) to train the procedural room, scrub the opening angle and
 
 Drag to orbit, use the zoom slider to inspect details, and double-click to reset the camera. Save the project to preserve the inputs. Export creates a separate runtime artifact.
 
+## Check two lamps against known scales
+
+Open [Room.nlightproject](Examples/LampCalibration/Room.nlightproject). In **Compare → Compare Reference Photo…**, click **Choose Capture…** and select [Room.lightreference](Examples/LampCalibration/Room.lightreference). Leave **Direct light** on, use **64 px** or wider and click **Compare**. Shot 01 lights both lamps. Choose 02 or 03 to switch one off. The inspector shows the known scale beside each fitted value and highlights the largest error.
+
+```sh
+room=Examples/LampCalibration
+neural-light compare-photo "$room/Room.nlightproject" "$room/Room.lightreference" --shot 01
+```
+
+The [three-shot synthetic check](docs/Engine.md#recover-known-lamp-scales) recovered the injected gains within 0.04% in the sample room. This checks the fitter with a known renderer. Camera accuracy and real-room appearance still need an iPhone trial.
+
 ## Pair Light Reference with this Mac
 
 The [Light Reference](iOS) companion captures bracketed room photos, lamp placements and camera poses. Open **File → Pair iPhone…** in Neural Light Studio. Choose **Library → Macs → Scan Pairing Code** on the phone, then **Send to Mac** for one capture. After approval, return to a saved project with history and choose **File → Import Received Capture…**. AirDrop and Files still work through **File → Import Capture…**. See [local transfer](docs/PhoneLink.md) and [photo comparison](docs/Engine.md#photo-comparison-exploratory).

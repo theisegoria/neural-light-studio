@@ -1,0 +1,19 @@
+{
+  "format" : "neurallight.synthetic-scales",
+  "projectSHA256" : "72aa4a4538fa56b249a3bd3674052320068d41a77754416542fdc704a2d3d8ca",
+  "scalesByShot" : {
+    "01" : [
+      2.5,
+      0.40000000000000002
+    ],
+    "02" : [
+      2.5,
+      0
+    ],
+    "03" : [
+      0,
+      0.40000000000000002
+    ]
+  },
+  "schemaVersion" : 1
+}

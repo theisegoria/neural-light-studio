@@ -140,10 +140,67 @@ public struct PhotoOptions: Equatable, Sendable {
         try Task.checkCancellation()
         let view = try Engine.renderView(project, camera: camera, direct: direct, field: model, alignment: transform)
         try Task.checkCancellation()
-        return try PhotoCompare.compare(project: project, photo: photo, render: view,
-                                        lampsOn: bundle.manifest.studio.lampsOn[selected], matte: matte,
-                                        captureId: bundle.manifest.captureId, shot: selected, direct: direct,
-                                        indirectSource: model == nil ? "cpu-reference" : "neural-field", warnings: warnings)
+        let result = try PhotoCompare.compare(project: project, photo: photo, render: view,
+                                              lampsOn: bundle.manifest.studio.lampsOn[selected], matte: matte,
+                                              captureId: bundle.manifest.captureId, shot: selected, direct: direct,
+                                              indirectSource: model == nil ? "cpu-reference" : "neural-field", warnings: warnings)
+        // Read ground truth strictly after rendering and fitting. It cannot
+        // influence the lamp selection, optimization or fitted image.
+        guard let entry = bundle.manifest.file("calibration.json"), entry.role == "synthetic-truth" else { return result }
+        var report = result.report
+        if !direct || model != nil || matte != nil || transform != nil || photo.width != full.width {
+            report.warnings.append("For the synthetic check use direct light, the CPU reference and full resolution without a mask or alignment.")
+        } else if entry.bytes <= 16_384,
+                  let truth = try? JSONDecoder().decode(PhotoTruth.self, from: bundle.data(entry.path)),
+                  let check = try truth.check(project, manifest: bundle.manifest, report: report) {
+            report.calibration = check
+            report.notice = "Exploratory. This synthetic check measures recovery of injected lamp scales. It does not establish camera accuracy or real-room lighting quality."
+        } else {
+            report.warnings.append("The synthetic reference does not match this project, shot or lamp assignment. No scale check was applied.")
+        }
+        return PhotoCompare.Result(report: report, error: result.error, fitted: result.fitted)
+    }
+}
+
+/// A declared synthetic control. These limits describe the scale estimator
+/// recovering injected values, never a tolerance for camera photographs.
+private struct PhotoTruth: Decodable {
+    let format: String
+    let schemaVersion: Int
+    let projectSHA256: String
+    let scalesByShot: [String: [Double]]
+
+    func check(_ project: Project, manifest: CaptureManifest,
+               report: PhotoComparison) throws -> PhotoComparison.SyntheticCheck? {
+        guard format == "neurallight.synthetic-scales", schemaVersion == 1,
+              manifest.clock.source == "synthetic", manifest.studio.linear == true,
+              projectSHA256 == CaptureBundle.sha256(try project.encoded()),
+              let lights = project.lights, lights.count == report.layers.count,
+              let on = manifest.studio.lampsOn[report.shot],
+              let truth = scalesByShot[report.shot], truth.count == report.layers.count,
+              report.warnings.isEmpty else { return nil }
+        var expected = [String: Double](), errors = [String: Double]()
+        var active = Set<String>()
+        for (i, layer) in report.layers.enumerated() {
+            let value = truth[i]
+            let lamps = lights.filter { $0.layer == i }
+            guard lamps.count == 1, let lamp = lamps.first else { return nil }
+            expected[layer.id] = value
+            if value == 0 {
+                guard !layer.lit, layer.scale == nil else { return nil }
+                continue
+            }
+            guard (0.0001...10_000).contains(value), layer.lit,
+                  let scale = layer.scale, scale.isFinite, scale > 0 else { return nil }
+            active.insert(lamp.name)
+            errors[layer.id] = abs(scale / value - 1)
+        }
+        guard active == Set(on), active.count == on.count,
+              let peak = errors.values.max(), peak.isFinite else { return nil }
+        let gainLimit = 0.01, stopLimit = 0.05
+        return .init(expectedScales: expected, relativeScaleErrors: errors,
+                     maximumRelativeScaleError: peak, relativeScaleLimit: gainLimit, medianStopLimit: stopLimit,
+                     passed: peak < gainLimit && report.medianAbsLog2Error < stopLimit)
     }
 }
 
@@ -232,14 +289,18 @@ enum PhotoBench {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime,.withFractionalSeconds]
         let stamp = formatter.string(from:date)
-        let rows: [(String,Double,String,String)] = [
+        var rows: [(String,Double,String,String)] = [
             ("light.photo.medianAbsLog2",report.medianAbsLog2Error,"stops","lower"),
             ("light.photo.withinOneStop",report.shareWithinOneStop,"fraction","higher"),
             ("light.photo.pixels",Double(report.pixels),"pixels","higher")]
+        if let check = report.calibration {
+            rows.append(("light.photo.maxRelativeScaleError",check.maximumRelativeScaleError,"fraction","lower"))
+        }
+        let item = report.calibration == nil ? "light-reference" : "synthetic-" + report.shot
         return try rows.map { name,value,unit,better in
             let record = StudioBench.Record(runID:runID,format:"studio.bench",schemaVersion:1,tool:Studio.cli,toolVersion:"0.1.0",
                 gitCommit:commit,dirty:dirty,date:stamp,machine:machine,gate:"photo-compare",metric:name,value:value,
-                unit:unit,better:better,item:"light-reference",threshold:nil,seed:0,hash:nil)
+                unit:unit,better:better,item:item,threshold:nil,seed:0,hash:nil)
             try record.validate()
             return record
         }
