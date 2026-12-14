@@ -118,3 +118,24 @@ private func rewriteManifest(_ bundle: URL, _ change: (inout [String: Any]) -> V
     broken.pose.removeLast()
     #expect(throws: CaptureError.self) { try broken.encoded() }
 }
+
+@Test func lightReferenceRefusesLinkedBundlesAndIntermediateFolders() throws {
+    let source = try scratch("original")
+    let root = source.deletingLastPathComponent()
+    let fm = FileManager.default
+    defer { try? fm.removeItem(at: root) }
+    let capture = try SyntheticLightReference.write(to: source)
+    let alias = root.appendingPathComponent("Alias.lightreference")
+    try fm.createSymbolicLink(at: alias, withDestinationURL: source)
+    #expect(throws: CaptureError.self) { try CaptureBundle(url: alias) }
+
+    let shots = source.appendingPathComponent("shots")
+    let moved = root.appendingPathComponent("moved")
+    try fm.moveItem(at: shots, to: moved)
+    try fm.createSymbolicLink(at: shots, withDestinationURL: moved)
+    #expect(throws: CaptureError.self) { try CaptureBundle(url: source) }
+    #expect(throws: CaptureError.self) { try capture.data(LightReferenceInfo.cameraPath("01")) }
+    let target = root.appendingPathComponent("copied.lightreference")
+    #expect(throws: CaptureError.self) { try capture.copy(to: target) }
+    #expect(!fm.fileExists(atPath: target.path))
+}

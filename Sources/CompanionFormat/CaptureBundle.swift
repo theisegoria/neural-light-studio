@@ -131,6 +131,27 @@ public struct CaptureBundle: Sendable {
         }
     }
 
+    private static func checkDirectory(_ url: URL) throws {
+        let values = try url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard values.isDirectory == true, values.isSymbolicLink == false else {
+            throw CaptureError("Capture folders cannot be symbolic links.")
+        }
+    }
+
+    /// A regular file at the end of a path can still be outside the package
+    /// when the path includes an intermediate link. Check each parent too.
+    private static func checkedFile(_ path: String, in bundle: URL) throws -> URL {
+        try checkDirectory(bundle)
+        var parent = bundle
+        for part in path.split(separator: "/").dropLast() {
+            parent.appendPathComponent(String(part), isDirectory: true)
+            try checkDirectory(parent)
+        }
+        let target = bundle.appendingPathComponent(path)
+        _ = try regularFileSize(target)
+        return target
+    }
+
     /// Reads and fully checks a bundle. Any failed check rejects the whole bundle.
     public init(url: URL) throws {
         let fm = FileManager.default
@@ -138,6 +159,7 @@ public struct CaptureBundle: Sendable {
         guard fm.fileExists(atPath: url.path, isDirectory: &directory), directory.boolValue else {
             throw CaptureError("A capture bundle is a folder with a manifest.json.")
         }
+        try Self.checkDirectory(url)
         let manifestURL = url.appendingPathComponent(Self.manifestName)
         guard let size = try? Self.regularFileSize(manifestURL), size <= Self.maximumManifestBytes else {
             throw CaptureError("The capture bundle has no readable manifest.json.")
@@ -175,8 +197,8 @@ public struct CaptureBundle: Sendable {
             total += file.bytes
         }
         for file in manifest.files {
-            let target = url.appendingPathComponent(file.path)
-            guard let bytes = try? Self.regularFileSize(target), bytes == file.bytes else {
+            guard let target = try? Self.checkedFile(file.path, in: url),
+                  try Self.regularFileSize(target) == file.bytes else {
                 throw CaptureError("Missing file or wrong size: \(file.path)")
             }
             guard try Self.sha256(of: target).digest == file.sha256 else {
@@ -198,7 +220,7 @@ public struct CaptureBundle: Sendable {
 
     public func data(_ path: String) throws -> Data {
         guard manifest.file(path) != nil else { throw CaptureError("The capture has no file \(path).") }
-        return try Data(contentsOf: url.appendingPathComponent(path))
+        return try Data(contentsOf: Self.checkedFile(path, in: url))
     }
 
     /// Hashes the payload files already in `directory` and writes the manifest last.
@@ -209,7 +231,7 @@ public struct CaptureBundle: Sendable {
         var manifest = template
         manifest.files = try entries.map { entry in
             guard isSafe(path: entry.path) else { throw CaptureError("Unsafe capture path: \(entry.path)") }
-            let (bytes, digest) = try sha256(of: directory.appendingPathComponent(entry.path))
+            let (bytes, digest) = try sha256(of: checkedFile(entry.path, in: directory))
             return CaptureManifest.File(path: entry.path, role: entry.role, bytes: bytes, sha256: digest)
         }
         try manifest.encoded().write(to: directory.appendingPathComponent(manifestName), options: .atomic)
@@ -248,7 +270,7 @@ public struct CaptureBundle: Sendable {
             for path in [Self.manifestName] + manifest.files.map(\.path) {
                 let target = stage.appendingPathComponent(path)
                 try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try fm.copyItem(at: url.appendingPathComponent(path), to: target)
+                try fm.copyItem(at: Self.checkedFile(path, in: url), to: target)
             }
             _ = try CaptureBundle(url: stage)
             try fm.moveItem(at: stage, to: destination)
