@@ -75,6 +75,7 @@ public enum PhotoCompare {
         var theta = [Double](repeating:ratios[ratios.count/2],count:count)
         var current = cost(theta), damping = 1e-3
         for _ in 0..<200 {
+            try Task.checkCancellation()
             var normal = [[Double]](repeating:[Double](repeating:0,count:count),count:count)
             var gradient = [Double](repeating:0,count:count)
             let scale = theta.map(exp)

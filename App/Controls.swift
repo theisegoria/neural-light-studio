@@ -8,6 +8,7 @@ struct Controls: View {
     @Binding var baseline: Int
     @Binding var markers: Bool
     @Binding var cpuReference: Bool
+    @State private var comparingPhoto = false
     @Environment(\.undoManager) private var undo
 
     private var project: Project { document.project }
@@ -98,6 +99,8 @@ struct Controls: View {
                 if workspace != "Export" { row("level") }
                 if workspace == "Compare" {
                     Divider()
+                    Button("Compare Reference Photo…", systemImage: "camera.aperture") { comparingPhoto = true }
+                        .sheet(isPresented: $comparingPhoto) { PhotoComparisonSheet(document: document) }
                     heading("Baseline")
                     Picker("Baseline",selection:$baseline) {
                         Text("SH 1").tag(4)

@@ -340,3 +340,32 @@ private func syntheticPhoto(_ view: ViewRender, scales: [Float], noise amount: F
     #expect(RoomScan.baseColor(sample:SIMD3(0.4,0.2,0.1),card:SIMD3(0.2,0.2,0.2)) == SIMD3(0.36,0.18,0.09))
     #expect(RoomScan.baseColor(sample:SIMD3(1,1,1),card:.zero) == nil)
 }
+
+@Test func photoInspectorMatchesAllFourCLIOutputs() throws {
+    let folder = try workFolder("inspector")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let file = folder.appendingPathComponent("Room.nlightproject")
+    let project = quickProject()
+    try project.encoded().write(to: file)
+    let source = try SyntheticLightReference.write(to: folder.appendingPathComponent("Room.lightreference"))
+    let pin = try HistoryReference.make(file: source.url, relativeTo: file, kind: "capture", role: "room")
+    let checked = try PhotoOptions.resolve(pin, relativeTo: file)
+    #expect(checked.standardizedFileURL.path == source.url.standardizedFileURL.path)
+    let command = folder.appendingPathComponent("command")
+    let inspector = folder.appendingPathComponent("inspector")
+    _ = try Engine.run(["compare-photo", file.path, source.url.path, "--shot", "01", "--width", "32", "--out", command.path])
+    let result = try PhotoOptions(shot: "01", width: 32).compare(project, capture: checked)
+    try result.export(to: inspector)
+    for name in ["report.json", "error.png", "render.f32", "error.f32"] {
+        let expected = try Data(contentsOf: command.appendingPathComponent(name))
+        let saved = try Data(contentsOf: inspector.appendingPathComponent(name))
+        #expect(expected == saved)
+    }
+    #expect(throws: StudioError.self) { try result.export(to: inspector) }
+    #expect(try result.errorImagePNG() == Data(contentsOf: inspector.appendingPathComponent("error.png")))
+    #expect(throws: StudioError.self) { try PhotoOptions(width: 2049).compare(project, capture: checked) }
+    #expect(throws: StudioError.self) { try PhotoOptions(shot: "77").compare(project, capture: checked) }
+    let manifest = checked.appendingPathComponent("manifest.json")
+    try (Data(contentsOf: manifest) + Data("\n".utf8)).write(to: manifest)
+    #expect(throws: StudioError.self) { try PhotoOptions.resolve(pin, relativeTo: file) }
+}

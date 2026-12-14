@@ -82,7 +82,7 @@ private struct CaptureImportModifier: ViewModifier {
                 }
                 document.addReference(result.reference)
                 if document.history?.references.contains(result.reference) == true {
-                    imported = String(localized: "\(result.shots) shots copied to \(result.reference.path). Compare one with neural-light compare-photo.")
+                    imported = String(localized: "\(result.shots) shots copied to \(result.reference.path). Open Compare → Compare Reference Photo to measure a shot.")
                 }
             } catch { document.historyIssue = error.localizedDescription }
         }

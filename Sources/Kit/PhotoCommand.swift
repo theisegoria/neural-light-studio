@@ -31,7 +31,7 @@ enum PhotoCommand {
         return width
     }
 
-    private static func json<T: Encodable>(_ value: T) throws -> String {
+    fileprivate static func json<T: Encodable>(_ value: T) throws -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted,.sortedKeys,.withoutEscapingSlashes]
         return String(decoding:try encoder.encode(value),as:UTF8.self)
@@ -62,43 +62,16 @@ enum PhotoCommand {
             let o = try options(args.dropFirst(3),values:["--shot","--mask","--field","--width","--align","--out","--bench"],
                                 switches:["--no-direct"])
             let project = try Project.read(Data(contentsOf:URL(fileURLWithPath:args[1])))
-            let bundle = try CaptureBundle(url:URL(fileURLWithPath:args[2]))
-            let shots = LightReferenceInfo.shots(bundle.manifest)
-            let shot = o["--shot"] ?? shots[0]
-            guard shots.contains(shot) else { throw StudioError("The capture has shots \(shots.joined(separator:", ")).") }
-            let outFolder = o["--out"].map { URL(fileURLWithPath:$0) }
-            if let outFolder, FileManager.default.fileExists(atPath:outFolder.path) { throw StudioError("Choose a new output folder.") }
-            let full = try RadianceImage(bundle.data(LightReferenceInfo.radiancePath(shot)))
-            var camera = try ShotCamera(bundle.data(LightReferenceInfo.cameraPath(shot)))
-            guard camera.hasPose else {
-                throw StudioError("Shot \(shot) records no camera pose, so it cannot be compared with a render.")
-            }
-            let photo = try full.downsampled(maxWidth:width(o["--width"],default:192))
-            camera = camera.scaled(width:full.width,height:full.height).scaled(width:photo.width,height:photo.height)
-            var warnings = [String]()
-            if bundle.manifest.studio.linear == false { warnings.append("The capture says its photos are not linear.") }
-            var alignment: simd_float4x4?
-            if let path = o["--align"] {
-                let fit = try RigidAlignment.read(URL(fileURLWithPath:path))
-                alignment = fit.transform
-                warnings.append(String(format:"Aligned from picked points, RMS %.3f m.",fit.rmsMeters))
-            }
-            let field = try o["--field"].map { try Data(contentsOf:URL(fileURLWithPath:$0)) }
-            let direct = o["--no-direct"] == nil
-            let view = try Engine.renderView(project,camera:camera,direct:direct,field:field,alignment:alignment)
-            let matte = try o["--mask"].map { try PhotoCompare.matteMask(URL(fileURLWithPath:$0),width:photo.width,height:photo.height) }
-            let result = try PhotoCompare.compare(project:project,photo:photo,render:view,
-                                                  lampsOn:bundle.manifest.studio.lampsOn[shot],matte:matte,
-                                                  captureId:bundle.manifest.captureId,shot:shot,direct:direct,
-                                                  indirectSource:field == nil ? "cpu-reference" : "neural-field",warnings:warnings)
+            let output = o["--out"].map { URL(fileURLWithPath: $0) }
+            if let output, FileManager.default.fileExists(atPath: output.path) { throw StudioError("Choose a new output folder.") }
+            let options = PhotoOptions(shot: o["--shot"], width: try width(o["--width"], default: 192),
+                                       direct: o["--no-direct"] == nil,
+                                       mask: o["--mask"].map { URL(fileURLWithPath: $0) },
+                                       field: o["--field"].map { URL(fileURLWithPath: $0) },
+                                       alignment: o["--align"].map { URL(fileURLWithPath: $0) })
+            let result = try options.compare(project, capture: URL(fileURLWithPath: args[2]))
             let text = try json(result.report)
-            if let outFolder {
-                try FileManager.default.createDirectory(at:outFolder,withIntermediateDirectories:false)
-                try Data(text.utf8).write(to:outFolder.appendingPathComponent("report.json"))
-                try result.error.encoded().write(to:outFolder.appendingPathComponent("error.f32"))
-                try result.fitted.encoded().write(to:outFolder.appendingPathComponent("render.f32"))
-                try PhotoCompare.errorPNG(result.error).write(to:outFolder.appendingPathComponent("error.png"))
-            }
+            if let output { try result.export(to: output) }
             if let bench = o["--bench"] { try PhotoBench.append(result.report,to:URL(fileURLWithPath:bench)) }
             return text
 
@@ -111,6 +84,85 @@ enum PhotoCommand {
             return try json(imported)
         default: throw StudioError(Engine.help)
         }
+    }
+}
+
+/// Shared input for the Compare inspector and the compare-photo command.
+public struct PhotoOptions: Equatable, Sendable {
+    public var shot: String?
+    public var width: Int
+    public var direct: Bool
+    public var mask, field, alignment: URL?
+
+    public init(shot: String? = nil, width: Int = 192, direct: Bool = true,
+                mask: URL? = nil, field: URL? = nil, alignment: URL? = nil) {
+        self.shot = shot
+        self.width = width
+        self.direct = direct
+        self.mask = mask
+        self.field = field
+        self.alignment = alignment
+    }
+
+    /// Resolve a saved reference only while the project pin still matches it.
+    public static func resolve(_ reference: HistoryReference, relativeTo project: URL) throws -> URL {
+        guard reference.kind == "capture", reference.status(relativeTo: project) == "current" else {
+            throw StudioError("The photo capture is missing or changed. Check its reference in Project History.")
+        }
+        return project.deletingLastPathComponent().appendingPathComponent(reference.path, isDirectory: true)
+    }
+
+    public func compare(_ project: Project, capture url: URL) throws -> PhotoCompare.Result {
+        guard (8...2048).contains(width) else { throw StudioError("Use a width of 8 to 2,048 pixels.") }
+        try Task.checkCancellation()
+        let bundle = try CaptureBundle(url: url)
+        let shots = LightReferenceInfo.shots(bundle.manifest)
+        guard let selected = shot ?? shots.first, shots.contains(selected) else {
+            throw StudioError("The capture has shots \(shots.joined(separator: ", ")).")
+        }
+        let full = try RadianceImage(bundle.data(LightReferenceInfo.radiancePath(selected)))
+        var camera = try ShotCamera(bundle.data(LightReferenceInfo.cameraPath(selected)))
+        guard camera.hasPose else {
+            throw StudioError("Shot \(selected) records no camera pose, so it cannot be compared with a render.")
+        }
+        let photo = try full.downsampled(maxWidth: width)
+        camera = camera.scaled(width: full.width, height: full.height).scaled(width: photo.width, height: photo.height)
+        var warnings = [String]()
+        if bundle.manifest.studio.linear == false { warnings.append("The capture says its photos are not linear.") }
+        var transform: simd_float4x4?
+        if let alignment {
+            let fit = try RigidAlignment.read(alignment)
+            transform = fit.transform
+            warnings.append(String(format: "Aligned from picked points, RMS %.3f m.", fit.rmsMeters))
+        }
+        let model = try field.map { try Data(contentsOf: $0) }
+        let matte = try mask.map { try PhotoCompare.matteMask($0, width: photo.width, height: photo.height) }
+        try Task.checkCancellation()
+        let view = try Engine.renderView(project, camera: camera, direct: direct, field: model, alignment: transform)
+        try Task.checkCancellation()
+        return try PhotoCompare.compare(project: project, photo: photo, render: view,
+                                        lampsOn: bundle.manifest.studio.lampsOn[selected], matte: matte,
+                                        captureId: bundle.manifest.captureId, shot: selected, direct: direct,
+                                        indirectSource: model == nil ? "cpu-reference" : "neural-field", warnings: warnings)
+    }
+}
+
+extension PhotoCompare.Result {
+    public func errorImagePNG() throws -> Data { try PhotoCompare.errorPNG(error) }
+
+    /// Save a complete result in a fresh directory. A failed write never exposes
+    /// a half-populated report or replaces an earlier comparison.
+    public func export(to folder: URL) throws {
+        let fm = FileManager.default
+        guard !fm.fileExists(atPath: folder.path) else { throw StudioError("Choose a new output folder.") }
+        let stage = folder.deletingLastPathComponent().appendingPathComponent(".photo-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: stage, withIntermediateDirectories: false)
+        defer { try? fm.removeItem(at: stage) }
+        try Data(PhotoCommand.json(report).utf8).write(to: stage.appendingPathComponent("report.json"))
+        try error.encoded().write(to: stage.appendingPathComponent("error.f32"))
+        try fitted.encoded().write(to: stage.appendingPathComponent("render.f32"))
+        try errorImagePNG().write(to: stage.appendingPathComponent("error.png"))
+        try fm.moveItem(at: stage, to: folder)
     }
 }
 

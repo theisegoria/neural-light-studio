@@ -129,6 +129,7 @@ extension Engine {
                 var gains = [Float](repeating:0,count:layers)
                 gains[k] = 1
                 for (j,pixel) in pixels.enumerated() {
+                    if j.isMultiple(of: 1024) { try Task.checkCancellation() }
                     radiance[k][pixel] = simd_max(.zero,model.decode(scene.origin+points[j]*scene.extent,normals[j],gains))
                 }
             }

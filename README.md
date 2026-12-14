@@ -22,6 +22,8 @@ Drag to orbit, use the zoom slider to inspect details, and double-click to reset
 
 The [Light Reference](iOS) companion captures bracketed room photos, lamp placements and camera poses. Open **File → Pair iPhone…** in Neural Light Studio. Choose **Library → Macs → Scan Pairing Code** on the phone, then **Send to Mac** for one capture. After approval, return to a saved project with history and choose **File → Import Received Capture…**. AirDrop and Files still work through **File → Import Capture…**. See [local transfer](docs/PhoneLink.md) and [photo comparison](docs/Engine.md#photo-comparison-exploratory).
 
+Open **Compare → Compare Reference Photo…** to inspect a shot, see the fitted layer scales and error map, and save the same four files as `neural-light compare-photo`. See the [inspector guide](docs/Engine.md#compare-in-the-mac-app).
+
 ## Compare at equal file size
 
 In Compare, choose **Show leak set** to mark held-out receivers with blocked interpolation paths. **Profile GPU** measures the field and three SH decoders, and **Export comparison** saves the actual four equal-size files, decoder sources and per-sample visibility data. See the [comparison guide](docs/Engine.md#equal-size-comparison) for the CLI and room measurements.
