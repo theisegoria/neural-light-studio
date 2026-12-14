@@ -91,7 +91,7 @@ public enum StudioBench {
 
     public static let usage = """
     bench [--gate cpu|gpu] [--out history.jsonl]
-    bench report <history.jsonl or project directory>... --out <new folder> [--aliases <map.json>] [--fail-on-regression]
+    bench report <history.jsonl or project directory>... --out <new folder> [--aliases <map.json>] [--confirm-with <repeats.jsonl>] [--fail-on-regression | --fail-on-confirmed]
     """
 
     private static func command(_ path: String, _ args: [String]) -> String? {
@@ -161,22 +161,76 @@ public enum StudioBench {
         return ordered[(ordered.count-1)/2]/2 + ordered[ordered.count/2]/2
     }
 
-    static func status(_ current: Record, history: [Record]) -> String {
-        if let limit = current.threshold {
-            if current.better == "lower" && current.value > limit { return "regression" }
-            if current.better == "higher" && current.value < limit { return "regression" }
+    /// Repeats never enter the five observations behind the original alert.
+    struct Reference {
+        static let repeatCount = 4
+        let baseline, noise: Double
+        let lowerIsBetter: Bool
+
+        init(_ five: [Double], lowerIsBetter: Bool) {
+            let center = median(five)
+            baseline = center
+            noise = max(abs(center)*0.01,1.4826*median(five.map { abs($0-center) }))
+            self.lowerIsBetter = lowerIsBetter
         }
+
+        func exceeds(_ value: Double, units: Double) -> Bool {
+            let worse = lowerIsBetter ? value-baseline : baseline-value
+            return worse > units*noise
+        }
+
+        /// The first observation must cross the original strict three-unit
+        /// boundary. All four later runs must independently exceed two units.
+        func followUp(_ value: Double, repeats: [Double]) -> Confirmation {
+            guard exceeds(value,units:3) else { return .notRequired }
+            guard repeats.count == Self.repeatCount else { return .pending }
+            return repeats.allSatisfy { exceeds($0,units:2) } ? .confirmed : .notReproduced
+        }
+    }
+
+    enum Confirmation: String {
+        case immediate, pending, confirmed
+        case notRequired = "not required"
+        case notReproduced = "not reproduced"
+    }
+
+    struct Decision {
+        let raw: String
+        let confirmation: Confirmation
+        let reference: Reference?
+
+        init(_ raw: String, _ confirmation: Confirmation = .notRequired, reference: Reference? = nil) {
+            self.raw = raw
+            self.confirmation = confirmation
+            self.reference = reference
+        }
+    }
+
+    static func decide(_ current: Record, history: [Record], repeats: [Record]) -> Decision {
+        func failedLimit(_ record: Record) -> Bool {
+            guard let limit = record.threshold else { return false }
+            return (record.better == "lower" && record.value > limit) ||
+                   (record.better == "higher" && record.value < limit)
+        }
+        if failedLimit(current) { return Decision("regression",.immediate) }
         let previous = history.lazy.filter {
             !$0.dirty && $0.gitCommit != "unknown" && $0.group == current.group
         }.suffix(5)
-        guard let last = previous.last else { return "baseline needed" }
-        if current.better == "exact" { return last.hash == current.hash ? "stable" : "regression" }
-        guard previous.count == 5 else { return "collecting" }
-        let baseline = median(previous.map(\.value))
-        let mad = median(previous.map { abs($0.value-baseline) })
-        let noise = max(abs(baseline)*0.01,1.4826*mad)
-        let worse = current.better == "lower" ? current.value-baseline : baseline-current.value
-        return worse > 3*noise ? "regression" : "stable"
+        let hardRepeat = repeats.contains { failedLimit($0) || (current.better == "exact" && $0.hash != current.hash) }
+        let fallback: Confirmation = hardRepeat ? .immediate : .notRequired
+        guard let last = previous.last else { return Decision("baseline needed",fallback) }
+        if current.better == "exact" {
+            return last.hash == current.hash ? Decision("stable",fallback) : Decision("regression",.immediate)
+        }
+        guard previous.count == 5 else { return Decision("collecting",fallback) }
+        let reference = Reference(previous.map(\.value),lowerIsBetter:current.better == "lower")
+        let verdict = reference.exceeds(current.value,units:3) ? "regression" : "stable"
+        let evidence = hardRepeat ? .immediate : reference.followUp(current.value,repeats:repeats.map(\.value))
+        return Decision(verdict,evidence,reference:reference)
+    }
+
+    static func status(_ current: Record, history: [Record]) -> String {
+        decide(current,history:history,repeats:[]).raw
     }
 
     static func read(_ data: Data) throws -> [Record] {
@@ -188,11 +242,7 @@ public enum StudioBench {
         }
     }
 
-    static func board(_ input: [Record], aliases: [String:String] = [:]) throws -> (markdown: String, html: String, regressions: Int, count: Int) {
-        guard !input.isEmpty else { throw StudioError("Supply at least one measured run.") }
-        guard aliases.allSatisfy({ !$0.key.isEmpty && !$0.value.isEmpty && aliases[$0.value] == nil }) else {
-            throw StudioError("Aliases must map old names directly to final metric names.")
-        }
+    private static func observations(_ input: [Record], aliases: [String:String]) throws -> [Record] {
         var unique = [[String]:Record]()
         for var row in input {
             row.metric = aliases[row.metric] ?? row.metric
@@ -203,31 +253,87 @@ public enum StudioBench {
             }
             unique[identity] = row
         }
-        let grouped = Dictionary(grouping:unique.values,by:\.group)
-        let latestRun = Dictionary(grouping:unique.values,by:\.seriesID).mapValues { records in
+        return Array(unique.values)
+    }
+
+    struct Board {
+        let markdown, html: String
+        let regressions, count, confirmed, pending, repeatCount: Int
+    }
+
+    /// Reject stale or unrelated evidence. An incomplete metric remains pending
+    /// even when other metrics in the same four runs have all their samples.
+    private static func checkRepeats(_ repeats: [Record], against original: [Record],
+                                     latest: [[String]:UUID]) throws {
+        let ids = Set(original.map(\.runID))
+        let candidates = Dictionary(uniqueKeysWithValues:original.compactMap { row in
+            latest[row.seriesID] == row.runID ? (row.group,row) : nil
+        })
+        var runs = [UUID:Record](), perSeries = [[String]:Set<UUID>]()
+        for row in repeats {
+            guard !ids.contains(row.runID), let target = candidates[row.group],
+                  !row.dirty, !target.dirty, row.gitCommit != "unknown", row.gitCommit == target.gitCommit,
+                  row.date > target.date, row.toolVersion == target.toolVersion, row.item == target.item,
+                  row.threshold == target.threshold else {
+                throw StudioError("Use newer independent runs of the same clean revision and measurement settings as the latest observation.")
+            }
+            if let other = runs[row.runID], other.seriesID != row.seriesID || other.date != row.date ||
+                other.gitCommit != row.gitCommit || other.toolVersion != row.toolVersion {
+                throw StudioError("Inconsistent metadata for one repeat run.")
+            }
+            runs[row.runID] = row
+            perSeries[row.seriesID,default:[]].insert(row.runID)
+            guard perSeries[row.seriesID]!.count <= Reference.repeatCount else {
+                throw StudioError("Supply at most four repeat runs per tool, machine, gate and seed.")
+            }
+        }
+    }
+
+    static func board(_ input: [Record], aliases: [String:String] = [:], repeats: [Record]? = nil) throws -> Board {
+        guard !input.isEmpty else { throw StudioError("Supply at least one measured run.") }
+        guard aliases.allSatisfy({ !$0.key.isEmpty && !$0.value.isEmpty && aliases[$0.value] == nil }) else {
+            throw StudioError("Aliases must map old names directly to final metric names.")
+        }
+        let unique = try observations(input,aliases:aliases)
+        let grouped = Dictionary(grouping:unique,by:\.group)
+        let latestRun = Dictionary(grouping:unique,by:\.seriesID).mapValues { records in
             records.max { ($0.date,$0.runID.uuidString) < ($1.date,$1.runID.uuidString) }!.runID
         }
+        let independent = try observations(repeats ?? [],aliases:aliases)
+        if repeats != nil { try checkRepeats(independent,against:unique,latest:latestRun) }
+        let byGroup = Dictionary(grouping:independent,by:\.group)
         func escaped(_ s: String) -> String {
             s.replacingOccurrences(of:"&",with:"&amp;").replacingOccurrences(of:"<",with:"&lt;")
                 .replacingOccurrences(of:">",with:"&gt;").replacingOccurrences(of:"|",with:"&#124;")
         }
         func number(_ n: Double) -> String { String(format:"%.6g",locale:Locale(identifier:"en_US_POSIX"),n) }
+        let note = "Status uses the original history only. A numeric alert exceeds three noise units. Four later measurements must each exceed two units against the same reference. Hash changes and limit violations are immediate."
+        let heading = repeats == nil ? "" : " Confirmation |"
         var md = "# Studio benchmarks\n\n"
-        md += "| Machine | Tool | Gate | Metric | Latest | Limit | Runs | Status |\n|---|---|---|---|---:|---:|---:|---|\n"
+        if repeats != nil { md += note+"\n\n" }
+        md += "| Machine | Tool | Gate | Metric | Latest | Limit | Runs | Status |"+heading+"\n|---|---|---|---|---:|---:|---:|---|"+(repeats == nil ? "" : "---|")+"\n"
+        let htmlNote = repeats == nil ? "" : "<p>\(note)</p>"
+        let htmlHeading = repeats == nil ? "" : "<th>Confirmation</th>"
         var html = """
         <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
         <title>Studio benchmarks</title>
         <style>body{font:15px system-ui;margin:3vw;background:#10191d;color:#edf7f6}table{border-collapse:collapse;width:100%}td,th{padding:12px;text-align:left;border-bottom:1px solid #30434a;font-variant-numeric:tabular-nums}th{color:#a9cacc}svg{width:120px;height:35px}tr.bad{color:#ffb086}h1{letter-spacing:-.04em}small{color:#aec7ca}</style>
         <h1>Studio benchmarks</h1><p>Each row uses one machine, build configuration, gate and seed. Trends show up to 30 runs.</p>
-        <table><thead><tr><th>Machine</th><th>Tool</th><th>Gate</th><th>Metric</th><th>Latest</th><th>Limit</th><th>Runs</th><th>Status</th><th>History</th></tr></thead><tbody>
+        \(htmlNote)<table><thead><tr><th>Machine</th><th>Tool</th><th>Gate</th><th>Metric</th><th>Latest</th><th>Limit</th><th>Runs</th><th>Status</th>\(htmlHeading)<th>History</th></tr></thead><tbody>
         """
-        var failures = 0
+        var failures = 0, confirmed = 0, pending = 0
         for key in grouped.keys.sorted(by: { $0.lexicographicallyPrecedes($1) }) {
             let series = grouped[key]!.sorted { ($0.date,$0.runID.uuidString) < ($1.date,$1.runID.uuidString) }
             let row = series.last!
-            let verdict = latestRun[row.seriesID] == row.runID ? status(row,history:Array(series.dropLast())) : "missing"
-            let fail = verdict == "regression"
+            let samples = (byGroup[key] ?? []).sorted { ($0.date,$0.runID.uuidString) < ($1.date,$1.runID.uuidString) }
+            let decision = latestRun[row.seriesID] == row.runID ?
+                decide(row,history:Array(series.dropLast()),repeats:samples) : Decision("missing")
+            let fail = decision.raw == "regression" || decision.confirmation == .immediate
             if fail { failures += 1 }
+            if repeats != nil {
+                if decision.confirmation == .confirmed || decision.confirmation == .immediate { confirmed += 1 }
+                if decision.confirmation == .pending { pending += 1 }
+            }
             let values = series.suffix(30).map(\.value)
             let lo = values.min()!, hi = values.max()!
             let points = values.enumerated().map { i,v -> String in
@@ -239,14 +345,89 @@ public enum StudioBench {
             let metric = "\(row.metric) · seed \(row.seed)"
             let shown = number(row.value)+" "+row.unit+(row.hash.map { " · "+String($0.prefix(12)) } ?? "")
             let provenance = "\(row.date) · \(row.gitCommit.prefix(8))" + (row.dirty ? " · working copy" : "")
-            let cells = [machine,row.tool,row.gate,metric,shown + " · " + provenance,row.threshold.map(number) ?? "—",String(series.count),verdict].map(escaped)
+            var cells = [machine,row.tool,row.gate,metric,shown + " · " + provenance,row.threshold.map(number) ?? "—",String(series.count),decision.raw].map(escaped)
+            if repeats != nil {
+                var details = decision.confirmation.rawValue
+                if let reference = decision.reference, decision.raw == "regression" {
+                    details += " · \(samples.count)/\(Reference.repeatCount) · median \(number(reference.baseline)) · noise \(number(reference.noise))"
+                }
+                if !samples.isEmpty {
+                    details += " · repeats " + samples.map { number($0.value) + ($0.hash.map { " · "+String($0.prefix(12)) } ?? "") }.joined(separator:", ")
+                }
+                cells.append(escaped(details))
+            }
             md += "| " + cells.joined(separator:" | ") + " |\n"
             let trace = "<svg viewBox=\"0 0 120 35\" role=\"img\" aria-label=\"Recent measurements\"><polyline fill=\"none\" stroke=\"#63ddbd\" stroke-width=\"2\" points=\"\(points)\"/></svg>"
             html += "<tr class=\"\(fail ? "bad" : "ok")\"><td>"+cells.joined(separator:"</td><td>")+"</td><td>"+trace+"</td></tr>\n"
         }
-        return (md,html+"</tbody></table></html>\n",failures,unique.count)
+        return Board(markdown:md,html:html+"</tbody></table></html>\n",regressions:failures,count:unique.count,
+                     confirmed:confirmed,pending:pending,repeatCount:independent.count)
     }
 
+    static func reportCommand(_ arguments: [String]) throws -> String {
+        var inputs = [URL]()
+        var output: URL?
+        var aliasFile: URL?
+        var confirmationFile: URL?
+        var fail = false, failConfirmed = false
+        var args = arguments.makeIterator()
+        var options = Set<String>()
+        while let token = args.next() {
+            guard token.hasPrefix("-") else {
+                inputs.append(URL(fileURLWithPath:token))
+                continue
+            }
+            guard options.insert(token).inserted else { throw StudioError(usage) }
+            switch token {
+            case "--fail-on-regression": fail = true
+            case "--fail-on-confirmed": failConfirmed = true
+            case "--out", "--aliases", "--confirm-with":
+                guard let path = args.next(), !path.isEmpty, !path.hasPrefix("--") else {
+                    throw StudioError(usage)
+                }
+                let url = URL(fileURLWithPath:path)
+                if token == "--out" { output = url }
+                else if token == "--aliases" { aliasFile = url }
+                else { confirmationFile = url }
+            default: throw StudioError(usage)
+            }
+        }
+        let fm = FileManager.default
+        guard let output, !inputs.isEmpty, !failConfirmed || (!fail && confirmationFile != nil) else {
+            throw StudioError(usage)
+        }
+        guard !fm.fileExists(atPath:output.path) else {
+            throw StudioError("Choose a new report folder. \(output.path) already exists.")
+        }
+        var records = [Record]()
+        var paths = Set<String>()
+        for input in inputs {
+            let url = input.hasDirectoryPath ? input.appendingPathComponent(".bench/history.jsonl") : input
+            guard paths.insert(url.resolvingSymlinksInPath().standardizedFileURL.path).inserted else { continue }
+            do { records += try read(Data(contentsOf:url)) }
+            catch { throw StudioError("Cannot read \(url.path). \(error.localizedDescription)") }
+        }
+        let aliases = try aliasFile.map { try JSONDecoder().decode([String:String].self,from:Data(contentsOf:$0)) } ?? [:]
+        let repeats = try confirmationFile.map { file in
+            guard !file.hasDirectoryPath, !paths.contains(file.resolvingSymlinksInPath().standardizedFileURL.path) else {
+                throw StudioError("Use a separate repeat history file.")
+            }
+            return try read(Data(contentsOf:file))
+        }
+        let result = try board(records,aliases:aliases,repeats:repeats)
+        try fm.createDirectory(at:output,withIntermediateDirectories:false)
+        try Data(result.markdown.utf8).write(to:output.appendingPathComponent("index.md"),options:.withoutOverwriting)
+        try Data(result.html.utf8).write(to:output.appendingPathComponent("index.html"),options:.withoutOverwriting)
+        let verdict = result.regressions == 1 ? "1 regression" : "\(result.regressions) regressions"
+        if fail && result.regressions > 0 { throw StudioError("\(verdict). See \(output.path).") }
+        let followUp = "\(result.confirmed) confirmed or immediate, \(result.pending) pending"
+        if failConfirmed && (result.confirmed > 0 || result.pending > 0) {
+            throw StudioError("\(followUp). See \(output.path).")
+        }
+        let recordsLabel = result.count == 1 ? "1 record" : "\(result.count) records"
+        if repeats != nil { return "\(recordsLabel), \(verdict), \(result.repeatCount) repeat records, \(followUp) · \(output.path)" }
+        return "\(recordsLabel), \(verdict) · \(output.path)"
+    }
     private static func save(_ data: Data, to url: URL) throws {
         guard url.isFileURL, url.pathExtension == "jsonl" else { throw StudioError("Choose a .jsonl history file.") }
         try FileManager.default.createDirectory(at:url.deletingLastPathComponent(),withIntermediateDirectories:true)
@@ -273,39 +454,18 @@ public enum StudioBench {
     }
 
     public static func run(_ arguments: [String]) throws -> String {
-        let fm = FileManager.default
+        if arguments.first == "report" { return try reportCommand(Array(arguments.dropFirst())) }
         var args = arguments
-        let report = args.first == "report"
-        if report { args.removeFirst() }
-        var gate = "cpu", aliasFile: URL?, output: URL?, fail = false, inputs = [URL](), seen = Set<String>()
+        var gate = "cpu", output: URL?, seen = Set<String>()
         while !args.isEmpty {
             let a = args.removeFirst()
-            if !a.hasPrefix("-"), report { inputs.append(URL(fileURLWithPath:a)); continue }
-            guard seen.insert(a).inserted else { throw StudioError(usage) }
-            if a == "--fail-on-regression", report { fail = true; continue }
-            guard let value = args.first, !value.hasPrefix("--") else { throw StudioError(usage) }
+            guard seen.insert(a).inserted, let value = args.first, !value.hasPrefix("--") else {
+                throw StudioError(usage)
+            }
             args.removeFirst()
             if a == "--out" { output = URL(fileURLWithPath:value) }
-            else if a == "--aliases", report { aliasFile = URL(fileURLWithPath:value) }
-            else if a == "--gate", !report, ["cpu","gpu","long"].contains(value) { gate = value }
+            else if a == "--gate", ["cpu","gpu","long"].contains(value) { gate = value }
             else { throw StudioError(usage) }
-        }
-        if report {
-            guard let output, !inputs.isEmpty, !fm.fileExists(atPath:output.path) else { throw StudioError(usage) }
-            var records = [Record]()
-            var paths = Set<String>()
-            for input in inputs {
-                let url = (input.hasDirectoryPath ? input.appendingPathComponent(".bench/history.jsonl") : input)
-                guard paths.insert(url.resolvingSymlinksInPath().standardizedFileURL.path).inserted else { continue }
-                records += try read(Data(contentsOf:url))
-            }
-            let aliases = try aliasFile.map { try JSONDecoder().decode([String:String].self,from:Data(contentsOf:$0)) } ?? [:]
-            let result = try board(records,aliases:aliases)
-            try fm.createDirectory(at:output,withIntermediateDirectories:false)
-            try Data(result.markdown.utf8).write(to:output.appendingPathComponent("index.md"),options:.withoutOverwriting)
-            try Data(result.html.utf8).write(to:output.appendingPathComponent("index.html"),options:.withoutOverwriting)
-            if fail && result.regressions > 0 { throw StudioError("\(result.regressions) regressions. See \(output.path).") }
-            return "\(result.count) records, \(result.regressions) regressions · \(output.path)"
         }
         let destination = output ?? URL(fileURLWithPath:".bench/history.jsonl")
         let (machine,revision,dirty) = try metadata()

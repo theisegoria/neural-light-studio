@@ -54,3 +54,32 @@ private func observation(_ value: Double, day: Int = 1, machine: String = "one",
     #expect(renamed.markdown.contains("collecting"))
     #expect(throws: StudioError.self) { try StudioBench.board([before],aliases:["x":"y","y":"x"]) }
 }
+
+@Test func benchmarkRepeatEvidenceUsesIndependentRuns() throws {
+    let history = (0..<5).map { _ in observation(100) } + [observation(104,day:2)]
+    let repeats = (3...6).map { observation(103,day:$0) }
+    let board = try StudioBench.board(history,repeats:repeats)
+    #expect(board.regressions == 1 && board.confirmed == 1 && board.count == 6)
+    let partial = Array(repeats.prefix(3))
+    #expect(try StudioBench.board(history,repeats:partial+partial).pending == 1)
+    let quiet = try StudioBench.board(history,repeats:partial+[observation(102,day:6)])
+    #expect(quiet.confirmed == 0 && quiet.regressions == 1 && quiet.pending == 0)
+    #expect(throws:StudioError.self) { try StudioBench.board(history,repeats:history) }
+    let hard = try StudioBench.board([observation(30,threshold:20)],repeats:[])
+    #expect(hard.confirmed == 1 && hard.pending == 0)
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:false)
+    defer { try? FileManager.default.removeItem(at:folder) }
+    func save(_ name: String, _ rows: [StudioBench.Record]) throws -> String {
+        let url = folder.appendingPathComponent(name)
+        var data = Data()
+        for record in rows { data.append(try JSONEncoder().encode(record)); data.append(10) }
+        try data.write(to:url)
+        return url.path
+    }
+    let out = folder.appendingPathComponent("report")
+    let args = try ["report",save("history.jsonl",history),"--out",out.path,
+                    "--confirm-with",save("repeats.jsonl",repeats),"--fail-on-confirmed"]
+    #expect(throws:StudioError.self) { try StudioBench.run(args) }
+    #expect(try Data(contentsOf:out.appendingPathComponent("index.md")) == Data(board.markdown.utf8))
+}
