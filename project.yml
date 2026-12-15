@@ -48,6 +48,8 @@ targets:
         buildPhase: resources
       - path: Examples/ScreenRig.nlightproject
         buildPhase: resources
+      - path: Examples/Gallery.nlightproject
+        buildPhase: resources
       - path: Resources/NeuralLightStudio.icon
         type: file
         buildPhase: resources

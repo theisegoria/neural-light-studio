@@ -37,7 +37,7 @@ Names fit 31 UTF-8 bytes. A file supports up to 64 non-base variants in total. P
 
 ### Optional endpoint refinement
 
-**Refine endpoints** in the geometry editor or `state-bake --refine-endpoints` requests one additional native fit after the ordinary latent patch. The field, companion schemas and endpoint target remain unchanged. The ordinary bake is the default. Refinement can be combined with **Fit lighting corrections** or `--corrections`. Fit a fresh companion for the final field.
+**Endpoint fit → Refine endpoints** in the geometry editor or `state-bake --refine-endpoints` requests one additional native fit after the ordinary latent patch. The field, companion schemas and endpoint target remain unchanged. The ordinary bake is the default. Refinement can be combined with **Fit lighting corrections** or `--corrections`. Fit a fresh companion for the final field.
 
 Each patch starts at the ordinary quantised solution. The extra fit uses only its active training receivers. Hold every fifth one (starting at zero) aside to choose a checkpoint. These receivers participated in ordinary training. They are separate from the external held-out set of every seventh stationary receiver starting at three. Skip refinement with fewer than five training rows. No held-out values or preview gains enter checkpoint selection.
 
@@ -72,6 +72,33 @@ These Release results use all 448 held-out receivers in the box for each raised 
 Across 460 checks of the final corrected decode, 157 improved, 300 stayed unchanged and three worsened. All three regressions were in ScreenRig at full door travel, 25% shutter lift and 25%, 50% or 75% screen travel. The largest increase in relative MSE was 0.000061. The unchanged sidecar budget is 4,312 bytes for both screen examples and the resulting Shutters sidecar still uses 2,912 bytes. Repeating both the Screen and Shutters bakes reproduced their field and correction bytes exactly. Keep both files from a single export together.
 
 The C99 and Metal decoders also read the two refined screen fields directly. Five poses on a 1,024-point grid across the floor and partition gave 10,240 corrected queries in total. Peak RGB distance was below 0.000000394. These are numeric comparisons on synthetic inputs. They do not establish visual quality in a game.
+
+### Balance endpoints
+
+Choose **Scene → Geometry states → Endpoint fit → Balance endpoints** to check how the light layers add together. This mode includes **Refine endpoints**. The ordinary fit remains the default. Choose **Try an example → Gallery with a ceiling baffle** to try it with the three-light [Gallery project](../Examples/Gallery.nlightproject). The [glTF](../Examples/Gallery.gltf) and [group recipe](../Examples/Gallery.json) are also included. Rotate the display wing by opening or reversing it and slide the baffle across the ceiling. Keep at most one variant per group active.
+
+Choose **Bake variants → Endpoint results**. Compare **Original**, **Before balance** and **Final** at the same held-out receivers. **Balance pass** appears only for eligible variants. Pass zero keeps the refined input. Any new correction file belongs to this export. Use both files together.
+
+```sh
+cli=.build/release/neural-light
+out=$(mktemp -d "${TMPDIR:-/tmp}/balance.XXXXXXXX")
+for name in Screen ScreenRig Shutters Gallery; do
+    "$cli" state-bake "Examples/$name.nlightproject" --out "$out/$name-refined" \
+        --corrections --refine-endpoints
+    "$cli" state-bake "Examples/$name.nlightproject" --out "$out/$name-balanced" \
+        --corrections --balance-endpoints
+done
+```
+
+Only endpoints with a selected refinement pass, two or more affected layers and at least 25 active training receivers qualify. The extra step uses the same training split and a frozen decoder. It leaves untouched nodes frozen. Count all light layers when computing the pass budget. Divide 262,144 by the number of training receivers times the layer count, round down and cap at 32. A zero budget skips the step.
+
+For each colour channel let $e_k$ be the prediction error in one affected layer and $N$ the number of affected layers. The loss adds $\sum_k e_k^2$ and $(\sum_k e_k)^2/N$. The first term measures the individual lights. The second penalises errors that add up when all of them are on at unit gain. Preview gains and external held-out receivers never enter the fit.
+
+Each pass accumulates the gradient in receiver order over the fit rows. Divide each node's gradient by one plus the sum of its squared interpolation weights. Normalise the resulting vector to a length of 0.5, decaying linearly through the pass budget, and add 0.6 times the preceding update. Evaluate the quantised result on the reserved training rows. Select the lowest mixed error that also keeps mean squared error across individual layers at or below its input value. Ties keep the earlier fit. This check does not guarantee an improvement at other gains, poses or receivers.
+
+In `Report.json`, `balance` holds training-check error for individual layers and their sum before and after the selected pass. `boxBeforeBalance` and `boxFitted` compare actual held-out relative MSE at project gains. The original 1.1× comparison against a dedicated bake still uses the entire box.
+
+On the original Screen fixture the raised shutter selected balance pass 31. Across 448 held-out receivers, relative MSE fell from 0.0233931 after refinement to 0.0194006. The dedicated fit scored 0.0136665. The resulting 1.420× ratio **still exceeds 1.1×**. Open, Retracted and Slid stayed unchanged. Four of 20 single poses and 80 of 208 corrected comparisons improved, with the remaining aggregate scores unchanged. The field stayed at 34,156 bytes and the correction file at 4,312 bytes. These are synthetic CPU measurements for Screen. The new Gallery fixture has geometry and packaging checks only.
 
 ### Ordinary fitting and evaluation
 

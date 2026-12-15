@@ -1,0 +1,205 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "Neural Light Studio gallery fixture"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "nodes": [
+        0,
+        1,
+        2,
+        3
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "Gallery shell",
+      "mesh": 0
+    },
+    {
+      "name": "Stone plinths",
+      "mesh": 1
+    },
+    {
+      "name": "Display wing",
+      "mesh": 2
+    },
+    {
+      "name": "Ceiling baffle",
+      "mesh": 3
+    }
+  ],
+  "meshes": [
+    {
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 0
+          },
+          "material": 0
+        }
+      ]
+    },
+    {
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 1
+          },
+          "material": 1
+        }
+      ]
+    },
+    {
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 2
+          },
+          "material": 2
+        }
+      ]
+    },
+    {
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 3
+          },
+          "material": 3
+        }
+      ]
+    }
+  ],
+  "accessors": [
+    {
+      "bufferView": 0,
+      "byteOffset": 0,
+      "componentType": 5126,
+      "type": "VEC3",
+      "count": 30,
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        3.2,
+        3.0,
+        2.8
+      ]
+    },
+    {
+      "bufferView": 0,
+      "byteOffset": 360,
+      "componentType": 5126,
+      "type": "VEC3",
+      "count": 60,
+      "min": [
+        0.45,
+        0,
+        0.36
+      ],
+      "max": [
+        2.83,
+        0.8,
+        2.4
+      ]
+    },
+    {
+      "bufferView": 0,
+      "byteOffset": 1080,
+      "componentType": 5126,
+      "type": "VEC3",
+      "count": 6,
+      "min": [
+        1.5,
+        0,
+        0.56
+      ],
+      "max": [
+        1.5,
+        2.32,
+        1.58
+      ]
+    },
+    {
+      "bufferView": 0,
+      "byteOffset": 1152,
+      "componentType": 5126,
+      "type": "VEC3",
+      "count": 6,
+      "min": [
+        1.7,
+        2.36,
+        0.47
+      ],
+      "max": [
+        2.94,
+        2.36,
+        1.53
+      ]
+    }
+  ],
+  "materials": [
+    {
+      "pbrMetallicRoughness": {
+        "baseColorFactor": [
+          0.68,
+          0.72,
+          0.76,
+          1
+        ],
+        "metallicFactor": 0
+      }
+    },
+    {
+      "pbrMetallicRoughness": {
+        "baseColorFactor": [
+          0.53,
+          0.34,
+          0.22,
+          1
+        ],
+        "metallicFactor": 0
+      }
+    },
+    {
+      "pbrMetallicRoughness": {
+        "baseColorFactor": [
+          0.12,
+          0.32,
+          0.46,
+          1
+        ],
+        "metallicFactor": 0
+      }
+    },
+    {
+      "pbrMetallicRoughness": {
+        "baseColorFactor": [
+          0.72,
+          0.48,
+          0.2,
+          1
+        ],
+        "metallicFactor": 0
+      }
+    }
+  ],
+  "buffers": [
+    {
+      "byteLength": 1224,
+      "uri": "data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAAAAAAAAAAAzMzNAzcxMQAAAAAAzMzNAAAAAAAAAAAAAAAAAzcxMQAAAAAAzMzNAzcxMQAAAAAAAAAAAAAAAAAAAAAAAAAAAzcxMQAAAAAAAAAAAzcxMQAAAQEAAAAAAAAAAAAAAAAAAAAAAzcxMQAAAQEAAAAAAAAAAAAAAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQEAAAAAAAAAAAAAAQEAzMzNAAAAAAAAAAAAAAAAAAAAAAAAAQEAzMzNAAAAAAAAAAAAzMzNAzcxMQAAAAAAAAAAAzcxMQAAAAAAzMzNAzcxMQAAAQEAzMzNAzcxMQAAAAAAAAAAAzcxMQAAAQEAzMzNAzcxMQAAAQEAAAAAAAAAAAAAAQEAAAAAAzcxMQAAAQEAAAAAAzcxMQAAAQEAzMzNAAAAAAAAAQEAAAAAAzcxMQAAAQEAzMzNAAAAAAAAAQEAzMzNAZmbmPs3MTD/sUbg+ZmbmPs3MTD8K12M/CteDP83MTD8K12M/ZmbmPs3MTD/sUbg+CteDP83MTD8K12M/CteDP83MTD/sUbg+ZmbmPgAAAAAK12M/CteDPwAAAAAK12M/CteDP83MTD8K12M/ZmbmPgAAAAAK12M/CteDP83MTD8K12M/ZmbmPs3MTD8K12M/ZmbmPgAAAADsUbg+ZmbmPs3MTD/sUbg+CteDP83MTD/sUbg+ZmbmPgAAAADsUbg+CteDP83MTD/sUbg+CteDPwAAAADsUbg+ZmbmPgAAAADsUbg+ZmbmPgAAAAAK12M/ZmbmPs3MTD8K12M/ZmbmPgAAAADsUbg+ZmbmPs3MTD8K12M/ZmbmPs3MTD/sUbg+CteDPwAAAADsUbg+CteDP83MTD/sUbg+CteDP83MTD8K12M/CteDPwAAAADsUbg+CteDP83MTD8K12M/CteDPwAAAAAK12M/H4ULQB+F6z5mZuY/H4ULQB+F6z6amRlAuB41QB+F6z6amRlAH4ULQB+F6z5mZuY/uB41QB+F6z6amRlAuB41QB+F6z5mZuY/H4ULQAAAAACamRlAuB41QAAAAACamRlAuB41QB+F6z6amRlAH4ULQAAAAACamRlAuB41QB+F6z6amRlAH4ULQB+F6z6amRlAH4ULQAAAAABmZuY/H4ULQB+F6z5mZuY/uB41QB+F6z5mZuY/H4ULQAAAAABmZuY/uB41QB+F6z5mZuY/uB41QAAAAABmZuY/H4ULQAAAAABmZuY/H4ULQAAAAACamRlAH4ULQB+F6z6amRlAH4ULQAAAAABmZuY/H4ULQB+F6z6amRlAH4ULQB+F6z5mZuY/uB41QAAAAABmZuY/uB41QB+F6z5mZuY/uB41QB+F6z6amRlAuB41QAAAAABmZuY/uB41QB+F6z6amRlAuB41QAAAAACamRlAAADAPwAAAAApXA8/AADAP+F6FEApXA8/AADAP+F6FEBxPco/AADAPwAAAAApXA8/AADAP+F6FEBxPco/AADAPwAAAABxPco/mpnZPz0KF0DXo/A+9ig8QD0KF0DXo/A+9ig8QD0KF0AK18M/mpnZPz0KF0DXo/A+9ig8QD0KF0AK18M/mpnZPz0KF0AK18M/"
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteLength": 1224
+    }
+  ]
+}

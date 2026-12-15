@@ -11,6 +11,8 @@ struct GeometryStudy: Codable, Sendable {
         let boxFitted, boxDedicated: ReferenceError?
         let boxUnrefined: ReferenceError?
         let refinement: EndpointRefinement?
+        let boxBeforeBalance: ReferenceError?
+        let balance: EndpointBalance?
         let meetsProposedLimit: Bool?
         let skipped: String?
     }
@@ -46,6 +48,8 @@ public struct GeometryBake: Sendable {
         public let name: String
         public let initial, final, dedicated: Double
         public let receivers, selectedPass: Int
+        public let balancePass: Int?
+        public let beforeBalance: Double?
         public let meetsTarget: Bool
     }
     public var endpointComparisons: [EndpointComparison] {
@@ -54,7 +58,8 @@ public struct GeometryBake: Sendable {
                   let final = e.boxFitted?.relativeMSE, let dedicated = e.boxDedicated?.relativeMSE,
                   let meetsTarget = e.meetsProposedLimit else { return nil }
             return EndpointComparison(name:e.group+" / "+e.variant, initial:initial, final:final, dedicated:dedicated,
-                receivers:e.heldOutInBox, selectedPass:refinement.selectedPass, meetsTarget:meetsTarget)
+                receivers:e.heldOutInBox, selectedPass:refinement.selectedPass, balancePass:e.balance?.selectedPass,
+                beforeBalance:e.boxBeforeBalance?.relativeMSE, meetsTarget:meetsTarget)
         }
     }
     public var correctionVersion: Int? { report.corrections?.version }
@@ -74,6 +79,7 @@ public struct GeometryBake: Sendable {
     public var baseBytes: Int { report.baseBytes }
 
     public init(_ project: Project,study: Bool = true,corrections:Bool = false,refineEndpoints:Bool = false,
+                balanceEndpoints:Bool = false,
                 progress: @Sendable (Int,Int) -> Void = { _,_ in }) throws {
         guard let power = Int(exactly:project["level"]), (2...4).contains(power),
               let layers = Int(exactly:project["layers"]), (1...32).contains(layers),
@@ -149,6 +155,7 @@ public struct GeometryBake: Sendable {
                 var adjusted: ReferenceError?, dedicated: ReferenceError?, fixed: ReferenceError?
                 var boxFitted: ReferenceError?, boxDedicated: ReferenceError?
                 var boxUnrefined: ReferenceError?, refinement: EndpointRefinement?
+                var boxBeforeBalance: ReferenceError?, balance: EndpointBalance?
                 var inBox = 0
                 let local = held.indices.filter { cells.contains(cell(held[$0])) }
                 if cells.isEmpty {
@@ -156,11 +163,17 @@ public struct GeometryBake: Sendable {
                 } else {
                     let training = rows(variant,train.filter { cells.contains(cell($0)) })
                     let ordinary = try DoorPatch.fit(base:base,cells:cells,rows:training,epochs:epochs*3)
-                    let fitted: DoorPatch
-                    if refineEndpoints && ordinary.prepared.bytes != base.bytes {
-                        (fitted,refinement) = try ordinary.refined(cells:cells,rows:training,mask:mask,epochs:epochs)
+                    let refined: DoorPatch
+                    if (refineEndpoints || balanceEndpoints) && ordinary.prepared.bytes != base.bytes {
+                        (refined,refinement) = try ordinary.refined(cells:cells,rows:training,mask:mask,epochs:epochs)
                     } else {
-                        fitted = ordinary
+                        refined = ordinary
+                    }
+                    let fitted: DoorPatch
+                    if balanceEndpoints, let refinement, refinement.selectedPass > 0 {
+                        (fitted,balance) = try refined.balanced(cells:cells,rows:training,mask:mask)
+                    } else {
+                        fitted = refined
                     }
                     if fitted.prepared.bytes == base.bytes {
                         reason = "Quantisation retained the original latent values."
@@ -199,6 +212,9 @@ public struct GeometryBake: Sendable {
                             if refinement != nil {
                                 boxUnrefined = ReferenceError(box.map { prediction($0,ordinary) },reference:boxTruth)
                             }
+                            if balance != nil {
+                                boxBeforeBalance = ReferenceError(box.map { prediction($0,refined) },reference:boxTruth)
+                            }
                             boxDedicated = ReferenceError(box.map(independent),reference:boxTruth)
                             if !local.isEmpty {
                                 let expected = local.map { truth[$0] }
@@ -220,6 +236,7 @@ public struct GeometryBake: Sendable {
                     affectedLayers:gains.indices.filter { mask & (UInt32(1)<<$0) != 0 },
                     fitted:adjusted,dedicated:dedicated,baseOnly:fixed,boxFitted:boxFitted,boxDedicated:boxDedicated,
                     boxUnrefined:boxUnrefined,refinement:refinement,
+                    boxBeforeBalance:boxBeforeBalance,balance:balance,
                     meetsProposedLimit:passed,skipped:reason))
                 progress(slot+1,variants)
             }

@@ -21,6 +21,17 @@ int nl_refine_grids_rgb(const float *rows, int count, int side, int layers, int 
                         uint32_t mask, const unsigned char *base, unsigned char *payload,
                         NLRefinement *report, NLEpoch progress);
 
+/* Optional, bounded second stage for a refined multi-layer endpoint.
+   The same training split checks each layer and their sum at unit gain. */
+typedef struct {
+    NLRefinement individual;
+    double before_mix_mse, after_mix_mse;
+} NLBalance;
+int nl_balance_passes(int count, int layers);
+int nl_balance_grids_rgb(const float *rows, int count, int side, int layers,
+                         uint32_t mask, const unsigned char *base, unsigned char *payload,
+                         NLBalance *report, NLEpoch progress);
+
 /* Independent CPU reference. Each face has 12 floats (A, B, C, albedo). Each
    query has six (center, normal). Global IDs keep subsampled rays identical.
    Output uses the same 6 + 3*layers row layout as the Metal sampler. */

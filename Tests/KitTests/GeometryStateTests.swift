@@ -3,6 +3,7 @@ import Metal
 import simd
 import Testing
 @testable import StudioKit
+import Baker
 import LightRuntime
 
 private let stateRoot = URL(fileURLWithPath:#filePath).deletingLastPathComponent()
@@ -424,12 +425,95 @@ private func compareStateShader(_ name:String,selections:[[Float]]) throws {
     let args = ["state-bake",file.path,"--out",out.path,"--refine-endpoints"]
     #expect(throws:StudioError.self) { try Engine.run(args+["--refine-endpoints"]) }
     #expect(throws:StudioError.self) { try Engine.run(args+["--unknown"]) }
+    #expect(throws:StudioError.self) { try Engine.run(args+["--balance-endpoints"]) }
+    let balance = Array(args.dropLast())+["--balance-endpoints"]
+    #expect(throws:StudioError.self) { try Engine.run(balance+["--balance-endpoints"]) }
+    #expect(!FileManager.default.fileExists(atPath:out.path))
     let result = try Engine.run(args+["--corrections"])
     #expect(result.contains("box relative MSE"))
     let bake = try GeometryBake(project,study:false,corrections:true,refineEndpoints:true)
     #expect(bake.report.endpoints[3].refinement == nil && bake.patchSizes[3] == 0)
     #expect(try Data(contentsOf:out.appendingPathComponent("States.nlight")) == bake.bytes)
     #expect(try Data(contentsOf:out.appendingPathComponent("States.nlrc")) == bake.correctionBytes)
+}
+
+@Test func endpointBalanceChecksBudgetAndLayerMaskBeforeFitting() {
+    #expect(nl_balance_passes(25,2) == 32)
+    #expect(nl_balance_passes(24,2) == 0)
+    #expect(nl_balance_passes(128,1) == 0)
+    #expect(nl_balance_passes(8192,32) == 1)
+    #expect(nl_balance_passes(8193,32) == 0)
+    #expect(nl_balance_passes(.max,.max) == 0)
+    for layers:Int32 in [2,3,8,16,32] {
+        for count:Int32 in [25,999,8192,65000] {
+            let n = nl_balance_passes(count,layers)
+            #expect((0...32).contains(n) && n*layers*count <= 262144)
+        }
+    }
+    var report = NLBalance()
+    let rows = [Float](repeating:0,count:25*12)
+    let base = [UInt8](repeating:0,count:16384)
+    var output = base
+    for mask:UInt32 in [0,1,2,5,.max] {
+        let status = nl_balance_grids_rgb(rows,25,4,2,mask,base,&output,&report,nil)
+        #expect(status == 0 && output == base)
+    }
+    // Nothing can improve on an exact black solution. Ties retain pass zero.
+    let status = nl_balance_grids_rgb(rows,25,4,2,3,base,&output,&report,nil)
+    #expect(status == 1)
+    #expect(report.individual.selected_pass == 0 && output == base)
+    #expect(report.before_mix_mse == 0 && report.after_mix_mse == 0)
+}
+
+@Test func endpointBalanceUsesTrainingOnlyAndPreservesMaskDecoderAndInactiveNodes() throws {
+    var project = try stateExample("Screen")
+    var groups = try #require(project.stateGroups)
+    // Keep all three moving nodes out of the stationary query set. Only
+    // train the shutter to keep this test inexpensive.
+    groups[0].variants = [LightVariant(name:"Idle")]
+    groups[1].variants = [groups[1].variants[0]]
+    groups[2].variants = [LightVariant(name:"Idle")]
+    project.stateGroups = groups
+    let earlier = try GeometryBake(project,refineEndpoints:true)
+    let balanced = try GeometryBake(project,balanceEndpoints:true)
+    project["warm"] = 2.25
+    project["cool"] = 0.1
+    let trainingOnly = try GeometryBake(project,study:false,balanceEndpoints:true)
+    #expect(balanced.bytes == trainingOnly.bytes)
+    #expect(balanced.bytes.count <= earlier.bytes.count && trainingOnly.endpointComparisons.isEmpty)
+    #expect(balanced.patchSizes[0] == 0 && balanced.patchSizes[2] == 0)
+    #expect(balanced.report.endpoints[0].balance == nil && balanced.report.endpoints[2].balance == nil)
+    let original = earlier.report.endpoints[1], updated = balanced.report.endpoints[1]
+    let stats = try #require(updated.balance)
+    #expect(updated.boxBeforeBalance?.relativeMSE == original.boxFitted?.relativeMSE)
+    #expect(updated.boxDedicated?.relativeMSE == original.boxDedicated?.relativeMSE)
+    #expect(updated.changedCells == original.changedCells && updated.affectedLayers == original.affectedLayers)
+    #expect(stats.beforeIndividualMSE == updated.refinement?.afterMSE)
+    #expect(stats.afterIndividualMSE <= stats.beforeIndividualMSE && stats.afterMixMSE < stats.beforeMixMSE)
+    #expect((1...stats.passes).contains(stats.selectedPass) && stats.passes <= 32)
+    let field = balanced.field.prepared, previous = earlier.field.prepared, size = balanced.baseBytes
+    let start = 2*size
+    let gridEnd = 64+Int(field.withUnsafeBytes { $0.loadUnaligned(fromByteOffset:32,as:UInt32.self) })
+    #expect(field.prefix(size) == previous.prefix(size))
+    #expect(field[(start+gridEnd)..<(start+size)] == previous[(start+gridEnd)..<(start+size)])
+    for index in stride(from:64,to:gridEnd,by:8) {
+        let range = (start+index)..<(start+index+8)
+        if previous[range] == previous[index..<(index+8)] { #expect(field[range] == previous[range]) }
+    }
+}
+
+@Test func galleryProjectEmbedsThePublishedGeometryAndGroups() throws {
+    let project = try stateExample("Gallery")
+    let files = stateRoot.appendingPathComponent("Examples")
+    let gltf = try Data(contentsOf:files.appendingPathComponent("Gallery.gltf"))
+    let recipe = try Data(contentsOf:files.appendingPathComponent("Gallery.json"))
+    #expect(project.input == gltf)
+    #expect(try JSONDecoder().decode([LightStateGroup].self,from:recipe) == project.stateGroups)
+    #expect(try project.meshNodes().map(\.name) == ["Gallery shell","Stone plinths","Display wing","Ceiling baffle"])
+    let state = try StateGeometry(project)
+    #expect(state.queries.count == 5880)
+    #expect(throws:StudioError.self) { try state.scene([1,1,0]) }
+    #expect(try state.scene([0,1,1]).surfaces.count == 34)
 }
 
 @Test func stateDirectoryIsAnOptionalRevisionThatPlainReadersReject() throws {

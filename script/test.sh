@@ -59,6 +59,7 @@ awk 'NF!=3 {exit 1} NR==1 {for(i=1;i<=3;i++) rgb[i]=$i}
 if "$work/decoder" "$model" 1 1 0 0 2>/dev/null; then echo "Accepted conflicting variants"; exit 1; fi
 cmp Examples/Screen.nlightproject "$app/Contents/Resources/Screen.nlightproject"
 cmp Examples/ScreenRig.nlightproject "$app/Contents/Resources/ScreenRig.nlightproject"
+cmp Examples/Gallery.nlightproject "$app/Contents/Resources/Gallery.nlightproject"
 "$cli" import Examples/Screen.gltf --out "$work/ScreenBase.nlightproject"
 "$cli" states "$work/ScreenBase.nlightproject" --groups Examples/Screen.json --out "$work/Screen.nlightproject"
 cmp "$work/Screen.nlightproject" Examples/Screen.nlightproject

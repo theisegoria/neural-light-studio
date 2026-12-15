@@ -8,6 +8,11 @@ struct EndpointRefinement: Codable, Sendable {
     let beforeMSE, afterMSE: Double
 }
 
+struct EndpointBalance: Codable, Sendable {
+    let passes, selectedPass: Int
+    let beforeIndividualMSE, afterIndividualMSE, beforeMixMSE, afterMixMSE: Double
+}
+
 /// A validated, immutable pair. Reconstructing the second field is a load-time
 /// operation. Sampling needs neither heap allocation nor a sparse lookup table.
 struct DoorPatch: Sendable {
@@ -75,6 +80,39 @@ struct DoorPatch: Sendable {
         guard report.selected_pass != 0 else { return (self,study) }
         let result = try Self.pack(base:base,cells:cells,side:side,output:output)
         guard result.bytes.count <= bytes.count else { throw StudioError("Refinement exceeded the patch budget.") }
+        return (result,study)
+    }
+
+    /// The first fit already determined which nodes and layers may change.
+    /// Keep both that support and its receiver split for the unit-gain mix.
+    func balanced(cells:Set<Int>,rows:[Float],mask:UInt32) throws -> (Self,EndpointBalance?) {
+        let width = 6+3*base.layers
+        guard rows.count.isMultiple(of:width), let count = Int32(exactly:rows.count/width) else {
+            throw StudioError("Invalid lighting rows for endpoint balancing.")
+        }
+        let layers = Int32(base.layers), passes = nl_balance_passes(count,layers)
+        guard passes > 0 && mask.nonzeroBitCount >= 2 else { return (self,nil) }
+        let side = Int(prepared.bytes[8])
+        var output = prepared.bytes, report = NLBalance()
+        try Task.checkCancellation()
+        let ok = base.bytes.withUnsafeBytes { original in
+            output.withUnsafeMutableBytes { payload in
+                nl_balance_grids_rgb(rows,count,Int32(side),layers,mask,
+                    original.baseAddress!.advanced(by:64).assumingMemoryBound(to:UInt8.self),
+                    payload.baseAddress!.advanced(by:64).assumingMemoryBound(to:UInt8.self),&report) { _,_,_ in
+                        Task.isCancelled ? 0 : 1
+                    }
+            }
+        }
+        try Task.checkCancellation()
+        guard ok == 1 else { throw StudioError("Could not balance this lighting patch.") }
+        let values = report.individual
+        let study = EndpointBalance(passes:Int(passes),selectedPass:Int(values.selected_pass),
+            beforeIndividualMSE:values.before_mse,afterIndividualMSE:values.after_mse,
+            beforeMixMSE:report.before_mix_mse,afterMixMSE:report.after_mix_mse)
+        guard study.selectedPass > 0 else { return (self,study) }
+        let result = try Self.pack(base:base,cells:cells,side:side,output:output)
+        guard result.bytes.count <= bytes.count else { throw StudioError("Balancing exceeded the patch budget.") }
         return (result,study)
     }
 

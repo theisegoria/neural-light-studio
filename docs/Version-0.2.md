@@ -21,6 +21,8 @@ The [current field](Engine.md) uses three quantised grids and a 39 → 32 → 32
 
 **Optional endpoint refinement.** The [linear-RGB pass](GeometryStates.md#optional-endpoint-refinement) adjusted existing latent values without enlarging any of the tested patches. Ten of 11 nonempty endpoints across the three projects met the proposed target. Screen’s raised shutter remained above it, with a ratio of 1.712. Three intermediate poses on the four-light rig had higher aggregate error.
 
+The optional [balance pass](GeometryStates.md#balance-endpoints) reduced Screen’s raised-shutter ratio to 1.420 without enlarging its field or corrections. The 1.1× goal and validation on other scenes remain open.
+
 1. In Scene, group nodes into at least two named variants. Bake the first variant of every group as the base. Trace each alternative independently, avoiding a bake for every combination. Select regions with a local irradiance change over 2%, define the near-black tolerance and align boxes to the grid.
 2. Within each box fit latent grids with frozen decoder weights. Specify the group and variant names, grid bounds, layer mask, offsets, sizes and per-channel scale and bias. Limit the initial file to 64 patches. Document and test a fixed overlap order and point-in-box convention in C and Metal. Reject malformed or overlapping byte ranges.
 3. Decode base and patched values and blend outputs by host-supplied weight. Offer a preview slider and a faster experimental single decode using blended latents. Compare the two methods at equal sample positions. The scope covers discrete variants only.

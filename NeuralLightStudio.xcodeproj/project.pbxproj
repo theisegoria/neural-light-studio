@@ -46,6 +46,7 @@
 		5CD94DEB4AAE81D975FE6241 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF3E472C64F6F32A79ACE9BD /* Theme.swift */; };
 		5DEE5D3FC37ABFA52AE50C76 /* ViewRender.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4D43B33BB138660BEED9161 /* ViewRender.swift */; };
 		5EF005961F20308BB3476FB9 /* libNeuralLightStudioCompanionFixtures.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 7CBF5B305502DE4242D858F0 /* libNeuralLightStudioCompanionFixtures.a */; };
+		61EE71807378EA1D5D68A0CB /* Gallery.nlightproject in Resources */ = {isa = PBXBuildFile; fileRef = 68E9BC325C293FA075EA644C /* Gallery.nlightproject */; };
 		66163CF0D5AAF9C1D71F0A86 /* Field.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC300957C420CE110C4D49B0 /* Field.swift */; };
 		6651EA92D7E04C948B08A641 /* CaptureTransferTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC45199DB13E6371BA7C11B3 /* CaptureTransferTests.swift */; };
 		6C1F778344C7BD2544838C5C /* LightReference.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEC00879D932213C8EE29CCA /* LightReference.swift */; };
@@ -322,11 +323,13 @@
 		64E470966B9272A41A102AF9 /* PhotoComparisonSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoComparisonSheet.swift; sourceTree = "<group>"; };
 		6550B87B370FA35AE46B2603 /* RoomGLTF.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomGLTF.swift; sourceTree = "<group>"; };
 		65C281A656094213E69030E6 /* CaptureTransfer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureTransfer.swift; sourceTree = "<group>"; };
+		68E9BC325C293FA075EA644C /* Gallery.nlightproject */ = {isa = PBXFileReference; path = Gallery.nlightproject; sourceTree = "<group>"; };
 		6E168500A58ED9DECC0DC855 /* bracket-0.f32 */ = {isa = PBXFileReference; path = "bracket-0.f32"; sourceTree = "<group>"; };
 		6EC77BDEA946BFF58E4A0A01 /* LightCurves.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LightCurves.swift; sourceTree = "<group>"; };
 		6ECC690951049F83E391D603 /* SyntheticLightReference.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyntheticLightReference.swift; sourceTree = "<group>"; };
 		6FA0C53B3FA002285D663EA3 /* camera.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = camera.json; sourceTree = "<group>"; };
 		7011214EB3267417EB9C773B /* Studio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Studio.swift; sourceTree = "<group>"; };
+		71AA1D5C97953C6207A9B855 /* Gallery.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Gallery.json; sourceTree = "<group>"; };
 		73781477D52A2101752E952A /* bracket-2.f32 */ = {isa = PBXFileReference; path = "bracket-2.f32"; sourceTree = "<group>"; };
 		742C0A65349C8959105C964D /* Sample.nlightproject */ = {isa = PBXFileReference; path = Sample.nlightproject; sourceTree = "<group>"; };
 		74DA2F085A8B8ACA9A653F40 /* CaptureImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureImport.swift; sourceTree = "<group>"; };
@@ -399,6 +402,7 @@
 		D6DDF935344785625BA7FB4B /* DoorPatchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoorPatchTests.swift; sourceTree = "<group>"; };
 		D6E5D962A251F3ADF6451F0A /* bracket-0.f32 */ = {isa = PBXFileReference; path = "bracket-0.f32"; sourceTree = "<group>"; };
 		D715A025B990CFE4C27E8A22 /* module.modulemap */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.module-map"; path = module.modulemap; sourceTree = "<group>"; };
+		D7D4979607E4EC37CFBE31A7 /* Gallery.gltf */ = {isa = PBXFileReference; path = Gallery.gltf; sourceTree = "<group>"; };
 		DE7B9ADBAF78BF3DA5571CE4 /* Lights.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = Lights.md; sourceTree = "<group>"; };
 		DF4995695E7898F8ACB32D01 /* DoorStudy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoorStudy.swift; sourceTree = "<group>"; };
 		DF6561783D9DDB2DE4B3298F /* History.nlightproject */ = {isa = PBXFileReference; path = History.nlightproject; sourceTree = "<group>"; };
@@ -747,6 +751,9 @@
 			isa = PBXGroup;
 			children = (
 				3388BDD968C9486772CA98AC /* Failure.nlightcurves */,
+				D7D4979607E4EC37CFBE31A7 /* Gallery.gltf */,
+				71AA1D5C97953C6207A9B855 /* Gallery.json */,
+				68E9BC325C293FA075EA644C /* Gallery.nlightproject */,
 				DF6561783D9DDB2DE4B3298F /* History.nlightproject */,
 				AC84C34970AACBE72D1033F5 /* Lights.gltf */,
 				852B6E452E9CE8872F664DC0 /* receiver.c */,
@@ -1067,6 +1074,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				7D2B543C70DA9AE0F6DA6681 /* Assets.xcassets in Resources */,
+				61EE71807378EA1D5D68A0CB /* Gallery.nlightproject in Resources */,
 				9A87FF5B6362242FA862134B /* Localizable.xcstrings in Resources */,
 				E541DEC08D3E4C9D799E9955 /* NeuralLightStudio.icon in Resources */,
 				92BE4A3814C28FE1C1777652 /* Runtime in Resources */,

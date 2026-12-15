@@ -1,5 +1,8 @@
 CONTRIBUTING.md
 Examples/Failure.nlightcurves
+Examples/Gallery.gltf
+Examples/Gallery.json
+Examples/Gallery.nlightproject
 Examples/History.nlightproject
 Examples/LampCalibration/Room.lightreference/calibration.json
 Examples/LampCalibration/Room.lightreference/lights.gltf

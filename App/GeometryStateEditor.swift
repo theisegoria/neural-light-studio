@@ -1,6 +1,10 @@
 import SwiftUI
 import StudioKit
 
+private enum EndpointFit: Hashable, Sendable {
+    case standard, refine, balance
+}
+
 /// Group edits stay local to the sheet until Apply. The viewport and export
 /// use the same fitted file and every new preview only changes its weights.
 struct GeometryStateEditor: View {
@@ -14,7 +18,7 @@ struct GeometryStateEditor: View {
     @State private var selection = 0
     @State private var result: GeometryBake?
     @State private var fitCorrections = false
-    @State private var refineEndpoints = false
+    @State private var endpointFit = EndpointFit.standard
     @State private var issue: String?
     @State private var job: Task<Void,Never>?
     @State private var run = UUID()
@@ -48,6 +52,7 @@ struct GeometryStateEditor: View {
                     Button("Try door and shutter") { loadExample("Shutters") }
                     Button("Door, shutter and sliding screen") { loadExample("Screen") }
                     Button("Sliding screen with four lights") { loadExample("ScreenRig") }
+                    Button("Gallery with a ceiling baffle") { loadExample("Gallery") }
                 }.fixedSize().disabled(fetching || job != nil)
             }.padding(16)
             Divider()
@@ -59,8 +64,18 @@ struct GeometryStateEditor: View {
                             Text("Import a glTF scene with at least two mesh nodes or try the example. Keep at least one receiver stationary.")
                                 .foregroundStyle(.secondary)
                         } else {
-                            Toggle("Refine endpoints",isOn:$refineEndpoints)
-                                .help("Try a second fit for each variant without adding grid nodes. Check held-out error before export.")
+                            Picker("Endpoint fit",selection:$endpointFit) {
+                                Text("Standard fit").tag(EndpointFit.standard)
+                                Text("Refine endpoints").tag(EndpointFit.refine)
+                                Text("Balance endpoints").tag(EndpointFit.balance)
+                            }.pickerStyle(.menu)
+                            if endpointFit == .refine {
+                                Text("Try a second fit for each variant without adding grid nodes. Check held-out error before export.")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            } else if endpointFit == .balance {
+                                Text("Refine first, then balance improved endpoints across light layers at unit gain. Check held-out error before export.")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
                             Toggle("Fit lighting corrections",isOn:$fitCorrections)
                                 .help("Trace midpoints, pairs and triples. Export a separate correction file.")
                             groupPicker
@@ -119,7 +134,7 @@ struct GeometryStateEditor: View {
         }.frame(width:880,height:600)
         .task { await loadNodes(source) }
         .onChange(of:fitCorrections) { cancel(); result = nil; output = nil; issue = nil }
-        .onChange(of:refineEndpoints) { cancel(); result = nil; output = nil; issue = nil }
+        .onChange(of:endpointFit) { cancel(); result = nil; output = nil; issue = nil }
         .onChange(of:groups) { cancel(); result = nil; output = nil; issue = nil }
         .onDisappear { cancel() }
     }
@@ -184,7 +199,7 @@ struct GeometryStateEditor: View {
                 changedSample = source.input != initial.input
                 if source == example {
                     fitCorrections = name != "Shutters"
-                    refineEndpoints = name == "ScreenRig"
+                    endpointFit = name == "Gallery" ? .balance : (name == "ScreenRig" ? .refine : .standard)
                 }
             }
         } catch { issue = error.localizedDescription }
@@ -198,14 +213,14 @@ struct GeometryStateEditor: View {
 
     private func fit() {
         cancel()
-        let id = run, p = draft, corrected = fitCorrections, refine = refineEndpoints
+        let id = run, p = draft, corrected = fitCorrections, fit = endpointFit
         result = nil
         issue = nil
         output = nil
         completed = 0
         job = Task {
             let task = Task.detached(priority:.userInitiated) {
-                try GeometryBake(p,corrections:corrected,refineEndpoints:refine) { done,_ in
+                try GeometryBake(p,corrections:corrected,refineEndpoints:fit == .refine,balanceEndpoints:fit == .balance) { done,_ in
                     Task { @MainActor in if run == id { completed = done } }
                 }
             }
@@ -436,7 +451,7 @@ private struct EndpointResults: View {
     var body: some View {
         VStack(alignment:.leading,spacing:10) {
             Text("Endpoint results").font(.headline)
-            Text("Held-out relative MSE over each full box. Pass zero keeps the original fit.")
+            Text("Held-out relative MSE over each full box. Pass zero keeps the input to that stage.")
                 .foregroundStyle(.secondary)
             ScrollView {
                 VStack(alignment:.leading,spacing:12) {
@@ -445,11 +460,17 @@ private struct EndpointResults: View {
                         VStack(alignment:.leading,spacing:4) {
                             Text(verbatim:row.name).font(.headline)
                             LabeledContent("Selected pass",value:String(row.selectedPass))
+                            if let pass = row.balancePass {
+                                LabeledContent("Balance pass",value:String(pass))
+                            }
                             LabeledContent("Receivers",value:String(row.receivers))
                             LabeledContent("Original",value:row.initial.formatted(.number.precision(.significantDigits(1...5))))
+                            if let before = row.beforeBalance {
+                                LabeledContent("Before balance",value:before.formatted(.number.precision(.significantDigits(1...5))))
+                            }
                             LabeledContent("Final",value:row.final.formatted(.number.precision(.significantDigits(1...5))))
                             LabeledContent("Dedicated bake",value:row.dedicated.formatted(.number.precision(.significantDigits(1...5))))
-                            if row.final > row.initial {
+                            if row.final > min(row.initial,row.beforeBalance ?? row.initial) {
                                 Label("Error increased",systemImage:"arrow.up.right").foregroundStyle(.orange)
                             }
                             if row.meetsTarget {

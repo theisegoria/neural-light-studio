@@ -1,0 +1,57 @@
+[
+  {
+    "name": "Wing",
+    "base": "Display",
+    "nodeIndices": [
+      2
+    ],
+    "pivotMeters": [
+      1.5,
+      0,
+      0.56
+    ],
+    "variants": [
+      {
+        "name": "Open",
+        "offsetMeters": [
+          0,
+          0,
+          0
+        ],
+        "yawDegrees": 75
+      },
+      {
+        "name": "Reversed",
+        "offsetMeters": [
+          0,
+          0,
+          0
+        ],
+        "yawDegrees": -55
+      }
+    ]
+  },
+  {
+    "name": "Baffle",
+    "base": "Extended",
+    "nodeIndices": [
+      3
+    ],
+    "pivotMeters": [
+      1.7,
+      2.36,
+      0.47
+    ],
+    "variants": [
+      {
+        "name": "Shifted",
+        "offsetMeters": [
+          -1.26,
+          0,
+          0
+        ],
+        "yawDegrees": 0
+      }
+    ]
+  }
+]
