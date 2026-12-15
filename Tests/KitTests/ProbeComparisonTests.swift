@@ -148,9 +148,9 @@ private let probeRoot = URL(fileURLWithPath:#filePath).deletingLastPathComponent
 }
 
 @Test func qualityReportRequiresComparableResults() throws {
-    let rows = (1...4).map { Measurement(id:"Decoder \($0)",bytes:128,heldOut:0.125,boundary:nil,
-                                       microseconds:6,leakSet:nil,meanExcessLuminance:nil) }
-    func summary(_ rows: [Measurement]) throws -> String {
+    let rows = (1...4).map { StudioKit.Measurement(id:"Decoder \($0)",bytes:128,heldOut:0.125,boundary:nil,
+                                                 microseconds:6,leakSet:nil,meanExcessLuminance:nil) }
+    func summary(_ rows: [StudioKit.Measurement]) throws -> String {
         try ProbeReport(referenceTracer:"CPU",sampleCount:100,heldOutCount:15,boundaryCount:4,
                         leakSetCount:0,finestCells:8,gains:[1],fileNames:[],methods:rows,wallSamples:[]).qualitySummary()
     }
