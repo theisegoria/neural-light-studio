@@ -208,6 +208,33 @@ struct ProbeReport: Encodable, Sendable {
     let geometry = "Base pose"
     let rule = "Held-out receiver, total blocked trilinear weight > 0.000001 on a shared centre-sampled finest grid."
 
+    /// Keep undefined errors and unmeasured timings distinct from true zeros.
+    func qualitySummary() throws -> String {
+        guard let bytes = methods.first?.bytes, bytes > 0, methods.count == 4,
+              Set(methods.map(\.id)).count == methods.count,
+              methods.allSatisfy({ $0.bytes == bytes }), leakSetCount <= heldOutCount else {
+            throw StudioError("Expected four distinct decoders at the same storage budget.")
+        }
+        func number(_ value: Double?) -> String {
+            guard let value, value.isFinite else { return "—" }
+            return String(format:"%.6g",locale:Locale(identifier:"en_US_POSIX"),value)
+        }
+        var lines = ["# Lighting quality", "",
+            "\(referenceTracer) reference · \(bytes) bytes per method · \(heldOutCount) held-out receivers · \(leakSetCount) at risk of wall leakage",
+            "", "| Decoder | Held-out relative MSE | Leak-set relative MSE | Excess Y | CPU µs for all queries | GPU ns/query | Max GPU–C RGB distance |",
+            "|---|---:|---:|---:|---:|---:|---:|"]
+        for m in methods {
+            let row = [m.id, number(m.heldOut), number(m.leakSet), number(m.meanExcessLuminance),
+                       number(m.microseconds), number(m.gpu?.nanosecondsPerPoint),
+                       number(m.gpu.map { Double($0.maxReferenceDistance) })]
+            lines.append("| " + row.joined(separator:" | ") + " |")
+        }
+        if let device = methods.first?.gpu?.device { lines += ["", "GPU measurements on " + device + "."] }
+        lines += ["", "Lower values are better. Excess Y measures overestimated luminance on the common leak set.",
+                  "A dash marks an undefined error or an unmeasured value. Decoder timing excludes scene rendering.", ""]
+        return lines.joined(separator:"\n")
+    }
+
     func encoded() throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys,.prettyPrinted,.withoutEscapingSlashes]
@@ -230,6 +257,7 @@ struct ProbePackage: Sendable {
             try bytes.write(to:temp.appendingPathComponent(name))
         }
         try study.encoded().write(to:temp.appendingPathComponent("Visibility.json"))
+        try study.qualitySummary().write(to:temp.appendingPathComponent("Quality.md"),atomically:true,encoding:.utf8)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys,.prettyPrinted]
         try encoder.encode(study.methods).write(to:temp.appendingPathComponent("Comparison.json"))

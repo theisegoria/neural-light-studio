@@ -146,3 +146,18 @@ private let probeRoot = URL(fileURLWithPath:#filePath).deletingLastPathComponent
     #expect(throws: StudioError.self) { try Engine.compareCommand(p,options:["--wrong"]) }
     #expect(throws: StudioError.self) { try Engine.compareCommand(p,options:["--cpu","--cpu"]) }
 }
+
+@Test func qualityReportRequiresComparableResults() throws {
+    let rows = (1...4).map { Measurement(id:"Decoder \($0)",bytes:128,heldOut:0.125,boundary:nil,
+                                       microseconds:6,leakSet:nil,meanExcessLuminance:nil) }
+    func summary(_ rows: [Measurement]) throws -> String {
+        try ProbeReport(referenceTracer:"CPU",sampleCount:100,heldOutCount:15,boundaryCount:4,
+                        leakSetCount:0,finestCells:8,gains:[1],fileNames:[],methods:rows,wallSamples:[]).qualitySummary()
+    }
+    let text = try summary(rows)
+    #expect(text.contains("128 bytes per method") && text.contains("0.125 | — | — | 6 | — | —"))
+    var unequal = rows
+    unequal[1].bytes = 129
+    #expect(throws:StudioError.self) { try summary(unequal) }
+    #expect(throws:StudioError.self) { try summary(Array(repeating:rows[0],count:4)) }
+}

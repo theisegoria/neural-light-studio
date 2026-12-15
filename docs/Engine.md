@@ -160,3 +160,11 @@ Select **Compare → Compare Reference Photo…**. Choose a saved project captur
 Open **Field, matte and alignment** to load a trained `.nlight`, a PNG matte or alignment points. Without these files, the studio uses its CPU reference, all eligible surfaces and the original camera coordinates. Photo and scene coordinates must agree. The first run can be slower for a large scene or many layers. The width presets limit the size of the interactive comparison. The CLI accepts 8–2,048 pixels.
 
 The error map is white at equal luminance. A brighter photo appears red and a darker photo appears blue. Full colour means at least two stops of difference. Grey pixels do not enter the fit. Read the median absolute error in stops and the fitted layer scales beside the map. No project light is changed. **Save Comparison…** creates a fresh folder with `report.json`, `error.png`, `error.f32` and `render.f32`. The CLI uses the same writer. A synthetic 32 × 24 comparison produced byte-identical files from the inspector’s model and the command line. Use `--bench` on the command line to record a benchmark.
+
+### Reproduce both quality reports
+
+After building the release CLI, run `./script/quality.sh build/quality-review` with a fresh destination.
+The room and shutters folders each contain a readable `Quality.md`, the raw per-receiver evidence
+in `Visibility.json`, and the exact four decoder inputs. The app’s comparison export writes the same
+summary. GPU columns are blanked with a dash when timing is disabled. Comparing different storage budgets
+or repeated methods fails the export before the destination is published.
