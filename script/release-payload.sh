@@ -48,3 +48,53 @@ verify_bundled_runtime() {
     [[ -z "$(find "$embedded" ! -type f ! -type d -print -quit)" ]] || fail "Unexpected link or special file in bundled Runtime."
     diff -qr "$target/Runtime" "$embedded" || fail "Bundled Runtime differs from published sources."
 }
+
+# git archive expands the second field. Never pick up a parent repository or
+# use the URL of a developer's fork when packaging a downloaded source tree.
+release_revision() {
+    local list="$root/script/release-links.txt" revision
+    [[ -s "$list" && ! -L "$list" ]] || fail "Missing release link list."
+    read -r _ revision < "$list"
+    if [[ -e "$root/.git" ]]; then
+        revision="$(git -C "$root" rev-parse --verify HEAD)" || fail "Cannot identify release revision."
+    elif [[ "$revision" = '$Format:%H$' ]]; then
+        return 0
+    fi
+    [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || fail "Invalid release revision."
+    printf '%s\n' "$revision"
+}
+
+# Only adjust reviewed Markdown destinations after staging the original files.
+# Each row gives the staged guide and the source path from the repository root.
+pin_release_links() {
+    local stage="$1" revision="$2" project doc path kind relative
+    if [[ -z "$revision" ]]; then
+        printf 'Source revision unavailable. Keeping checkout links relative.\n' >&2
+        return 0
+    fi
+    [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || fail "Invalid link revision."
+    [[ -d "$stage" && ! "$stage" -ef "$root" && ! -L "$stage/docs" ]] || fail "Expected a separate release folder."
+    {
+        read -r project _
+        [[ "$project" =~ ^[a-z0-9-]+$ ]] || fail "Invalid public project name."
+        while read -r doc path; do
+            [[ "$doc" =~ ^(docs/)?[A-Za-z0-9_-][A-Za-z0-9_.-]*\.md$ &&
+                -f "$stage/$doc" && ! -L "$stage/$doc" ]] &&
+                grep -Fxq "$doc" "$root/script/release-files.txt" || fail "Invalid staged guide: $doc"
+            [[ "$path" =~ ^[A-Za-z0-9_-][A-Za-z0-9_./-]*$ && "/$path" != */.* &&
+                "$path" != *//* ]] || fail "Invalid source link: $path"
+            if [[ -e "$stage/$path" ]]; then continue; fi
+            if [[ -d "$root/$path" ]]; then kind=tree
+            elif [[ -f "$root/$path" ]]; then kind=blob
+            else fail "Missing source link: $path"; fi
+            if [[ -e "$root/.git" ]]; then
+                [[ "$(git -C "$root" cat-file -t "$revision:$path")" = "$kind" ]] ||
+                    fail "Source link unavailable at $revision: $path"
+            fi
+            relative="$path"
+            if [[ "$doc" = docs/* ]]; then relative="../$path"; fi
+            # Escape literal dots. A closing parenthesis or fragment must follow.
+            sed -i '' -E "s@]\\(${relative//./\\.}([#)])@](https://github.com/theisegoria/$project/$kind/$revision/$path\\1@g" "$stage/$doc"
+        done
+    } < "$root/script/release-links.txt"
+}

@@ -66,6 +66,7 @@ project="$root/$scheme.xcodeproj"
 sample="Examples/Sample.$ext"
 source "$root/script/release-payload.sh"
 read_release_files
+revision="$(release_revision)"
 [[ -d "$project" && -d "$root/Runtime" ]] || fail "Missing Xcode project or Runtime directory."
 for input in Package.swift "$sample" LICENSE NOTICE THIRD_PARTY_NOTICES.md README.md; do
     [[ -s "$root/$input" && ! -L "$root/$input" ]] || fail "Missing or unsafe $input."
@@ -124,6 +125,7 @@ done
 
 stage_release_files "$stage"
 verify_bundled_runtime "$app" "$stage"
+pin_release_links "$stage" "$revision"
 ln -s /Applications "$stage/Applications"
 cat > "$stage/Read Me.txt" <<GUIDE
 $name $version

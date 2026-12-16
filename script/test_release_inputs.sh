@@ -11,6 +11,25 @@ cleanup() {
 }
 trap cleanup EXIT
 read_release_files
+# Keep the byte-for-byte copy tests below independent of the final link pass.
+stage_release_files "$work/links"
+revision="$(release_revision)"
+if [[ -z "$revision" ]]; then
+    pin_release_links "$work/links" ""
+    cmp "$root/README.md" "$work/links/README.md"
+else
+    if (root="$work/links"; pin_release_links "$root" "$revision") >/dev/null 2>&1; then
+        fail "Accepted source as release folder."
+    fi
+    read -r project _ < "$root/script/release-links.txt"
+    base="https://github.com/theisegoria/$project"
+    guide="$work/links/docs/Release.md"
+    printf '\n[source](../script/release-files.txt#L1) [local](Benchmarks.md) [other](../script/release.sh)\n' >> "$guide"
+    pin_release_links "$work/links" "$revision"
+    grep -Fqx "[source]($base/blob/$revision/script/release-files.txt#L1) [local](Benchmarks.md) [other](../script/release.sh)" "$guide"
+    grep -Fq "]($base/tree/$revision/" "$work/links/README.md"
+    cmp "$root/$sample" "$work/links/$sample"
+fi
 stage_release_files "$work/checkout"
 mkdir "$work/checkout/script"
 cp "$root/script/release-files.txt" "$work/checkout/script/"

@@ -47,6 +47,7 @@ version="$(plutil -extract CFBundleShortVersionString raw "$root/App/Info.plist"
 sample="Examples/Sample.$ext"
 source "$root/script/release-payload.sh"
 read_release_files
+revision="$(release_revision)"
 for file in "$scheme.xcodeproj/project.pbxproj" Package.swift "$sample" LICENSE NOTICE THIRD_PARTY_NOTICES.md README.md; do
     [[ -s "$root/$file" && ! -L "$root/$file" ]] || fail "Missing or unsafe $file."
 done
@@ -66,6 +67,16 @@ fi
 image="$out/$stem.dmg"
 [[ ! -e "$image" && ! -e "$image.sha256" ]] || fail "Release already exists. Select an empty output directory."
 if [[ -z "$run" ]]; then run="$(mktemp -d "$out/$scheme-archive.XXXXXXXX")"; fi
+if [[ "$mode" = --resume ]]; then
+    # Older runs did not save a revision. Never label them with today's HEAD.
+    if [[ -f "$run/source-revision" ]]; then
+        [[ "$(cat "$run/source-revision")" = "$revision" ]] || fail "Resume from the original source revision."
+    else
+        revision=""
+    fi
+else
+    printf '%s\n' "$revision" > "$run/source-revision"
+fi
 printf 'Archive run: %s\n' "$run"
 archive="$run/$scheme.xcarchive"
 work="$(mktemp -d "$run/.work.XXXXXXXX")"
@@ -96,6 +107,7 @@ archived="$archive/Products/Applications/$name.app"
 [[ "$(plutil -extract CFBundleShortVersionString raw "$archived/Contents/Info.plist")" = "$version" ]] || fail "Archive version mismatch."
 stage_release_files "$stage"
 verify_bundled_runtime "$archived" "$stage"
+pin_release_links "$stage" "$revision"
 codesign --verify --deep --strict "$archived"
 app="$archived"
 if [[ "$mode" = --signed || "$mode" = --notarize ]]; then

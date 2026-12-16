@@ -1,0 +1,15 @@
+neural-light-studio $Format:%H$
+README.md NeuralLightStudio.xcodeproj
+README.md Tests
+THIRD_PARTY_NOTICES.md Resources/IconArtwork/README.md
+docs/Benchmarks.md Sources/Kit/BenchMeasurements.swift
+docs/Benchmarks.md Sources/Kit/StudioBench.swift
+docs/CPUReference.md Sources/Baker/Reference.cpp
+docs/CPUReference.md Sources/Kit/Sampling.swift
+docs/CPUReference.md Tests/KitTests/CPUReferenceTests.swift
+docs/CPUReference.md Tests/KitTests/DoorPatchTests.swift
+docs/Curves.md Tests/KitTests/CurveTests.swift
+docs/Lights.md Tests/KitTests/SceneLightTests.swift
+docs/PhoneLink.md Sources/CompanionLink/LinkProtocol.swift
+docs/Release.md script/release-files.txt
+docs/Version-0.2.md script/studio-link-1.0.sha256
