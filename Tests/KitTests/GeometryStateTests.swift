@@ -123,8 +123,17 @@ private func stateExample(_ name:String = "Shutters") throws -> Project {
     ])
 }
 
-private func compareStateShader(_ name:String,selections:[[Float]]) throws {
-    let p = try stateExample(name), bake = try GeometryBake(p,study:false,corrections:true)
+@Test func conditionedStateShaderMatchesCAtEndpointsAndBetweenPoses() throws {
+    try compareStateShader("Screen",selections:[
+        [0,0,0,0],[0,1,0,0],[1,0,0,0],[0,0,1,0],[0,0,0,1],
+        [0.25,0.5,0,0.75],[1,0,1,1],[1,1,0,1]
+    ],condition:true)
+}
+
+private func compareStateShader(_ name:String,selections:[[Float]],condition:Bool = false) throws {
+    let p = try stateExample(name)
+    let bake = try GeometryBake(p,study:false,corrections:true,conditionDecoder:condition)
+    if condition { try #require(bake.decoderPose != nil) }
     let extra = try #require(bake.correctionBytes)
     let gpu = try #require(MTLCreateSystemDefaultDevice())
     let source = stateRoot.appendingPathComponent("Runtime/nlight_decode.metal")
@@ -177,7 +186,8 @@ private func compareStateShader(_ name:String,selections:[[Float]]) throws {
             }
         }
     }
-    print("\(name) C99 / Metal · \(count*selections.count*3) samples · peak RGB distance \(peak)")
+    let mode = condition ? " conditioned" : ""
+    print("\(name)\(mode) C99 / Metal · \(count*selections.count*3) samples · peak RGB distance \(peak)")
     #expect(peak < 0.0001)
 }
 
@@ -428,6 +438,9 @@ private func compareStateShader(_ name:String,selections:[[Float]]) throws {
     #expect(throws:StudioError.self) { try Engine.run(args+["--balance-endpoints"]) }
     let balance = Array(args.dropLast())+["--balance-endpoints"]
     #expect(throws:StudioError.self) { try Engine.run(balance+["--balance-endpoints"]) }
+    #expect(throws:StudioError.self) { try Engine.run(balance+["--condition-decoder"]) }
+    #expect(throws:StudioError.self) { try Engine.run(args+["--condition-decoder"]) }
+    #expect(throws:StudioError.self) { try Engine.run(Array(args.dropLast())+["--condition-decoder","--condition-decoder"]) }
     #expect(!FileManager.default.fileExists(atPath:out.path))
     let result = try Engine.run(args+["--corrections"])
     #expect(result.contains("box relative MSE"))
@@ -435,6 +448,99 @@ private func compareStateShader(_ name:String,selections:[[Float]]) throws {
     #expect(bake.report.endpoints[3].refinement == nil && bake.patchSizes[3] == 0)
     #expect(try Data(contentsOf:out.appendingPathComponent("States.nlight")) == bake.bytes)
     #expect(try Data(contentsOf:out.appendingPathComponent("States.nlrc")) == bake.correctionBytes)
+}
+
+@Test func decoderConditioningRanksOnlyTrainingRowsAndSharesOneFrozenDecoder() throws {
+    var project = try stateExample("Screen")
+    project["epochs"] = 1
+    project["rays"] = 8
+    project["level"] = 2
+    let measured = try GeometryBake(project,conditionDecoder:true)
+    let study = try #require(measured.report.conditioning)
+    let geometry = measured.geometry
+    let indices = geometry.queries.indices.filter { $0%7 != 3 }
+    #expect(study.trainingReceivers == indices.count)
+    #expect(measured.baseFittedMSE != nil && measured.baseDedicatedMSE != nil)
+    let zero = [Float](repeating:0,count:measured.endpointNames.count)
+    func trace(_ weights:[Float]) throws -> [Float] {
+        try CPUReference.sample(geometry.scene(weights),geometry.queries,rays:8,layers:2,indices:indices)
+    }
+    let base = try trace(zero)
+    let expected = try zero.indices.map { slot in
+        var pose = zero
+        pose[slot] = 1
+        let raw = try trace(pose)
+        var sum = 0.0
+        for i in raw.indices where i%12 >= 6 {
+            let delta = Double(raw[i]) - Double(base[i])
+            sum += delta * delta
+        }
+        return sum
+    }
+    #expect(expected.count == study.squaredChanges.count)
+    for (actual,target) in zip(study.squaredChanges,expected) {
+        #expect(abs(actual-target) < 1e-5*max(target,1))
+    }
+    #expect(study.selectedRow == expected.firstIndex(of:expected.max()!))
+    #expect(measured.decoderPose == measured.endpointNames[1])
+    let data = measured.field.prepared, size = measured.baseBytes
+    let weights = 64+Int(data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset:32,as:UInt32.self) })
+    for slot in zero.indices {
+        let start = (slot+1)*size
+        #expect(data[(start+weights)..<(start+size)] == data[weights..<size])
+    }
+    project["warm"] = 2
+    project["cool"] = 0
+    let unmeasured = try GeometryBake(project,study:false,conditionDecoder:true)
+    #expect(unmeasured.bytes == measured.bytes)
+    #expect(unmeasured.baseFittedMSE == nil && unmeasured.baseMeetsTarget == nil)
+    #expect(unmeasured.decoderPose == measured.decoderPose)
+}
+
+@Test func decoderConditioningPreservesTheOrdinaryFieldForIdleGroups() throws {
+    var project = try stateExample("Shutters")
+    project["epochs"] = 1
+    project["rays"] = 4
+    project["level"] = 2
+    var groups = try #require(project.stateGroups)
+    for i in groups.indices { groups[i].variants = [LightVariant(name:"Idle")] }
+    project.stateGroups = groups
+    let original = try GeometryBake(project)
+    let conditioned = try GeometryBake(project,conditionDecoder:true)
+    #expect(original.report.conditioning == nil && original.bytes == conditioned.bytes)
+    #expect(conditioned.decoderPose == nil && conditioned.patchSizes.allSatisfy { $0 == 0 })
+    #expect(conditioned.requestedConditioning && !original.requestedConditioning)
+    #expect(conditioned.baseFittedMSE == conditioned.baseDedicatedMSE)
+    #expect(conditioned.report.conditioning?.squaredChanges == [0,0])
+}
+
+@Test func decoderConditioningCLIReportsTheSelectedPoseAndCompanionSeparately() throws {
+    var project = try stateExample("Screen")
+    project["epochs"] = 1
+    project["rays"] = 8
+    project["level"] = 2
+    #expect(throws:StudioError.self) { try GeometryBake(project,balanceEndpoints:true,conditionDecoder:true) }
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:false)
+    defer { try? FileManager.default.removeItem(at:directory) }
+    let file = directory.appendingPathComponent("Scene.nlightproject")
+    let out = directory.appendingPathComponent("Export")
+    try project.encoded().write(to:file)
+    let result = try Engine.run(["state-bake",file.path,"--out",out.path,"--condition-decoder","--corrections"])
+    let lines = result.split(separator:"\n")
+    let report = try JSONDecoder().decode(GeometryStudy.self,from:Data(contentsOf:out.appendingPathComponent("Report.json")))
+    let conditioning = try #require(report.conditioning)
+    let selected = try #require(conditioning.selectedRow)
+    let row = report.endpoints[selected]
+    let companion = try Data(contentsOf:out.appendingPathComponent("States.nlrc"))
+    let field = try Data(contentsOf:out.appendingPathComponent("States.nlight"))
+    try #require(lines.count >= 2)
+    #expect(lines[0].contains("\(field.count) bytes + \(companion.count) B corrections"))
+    #expect(lines[1].hasPrefix("Decoder pose · \(row.group) / \(row.variant) · base relative MSE"))
+    #expect(!lines[1].contains("corrections"))
+    #expect(conditioning.meetsProposedLimit != nil)
+    let earlier = try GeometryBake(project,study:false,corrections:true,conditionDecoder:true)
+    #expect(earlier.bytes == field && earlier.correctionBytes == companion)
 }
 
 @Test func endpointBalanceChecksBudgetAndLayerMaskBeforeFitting() {

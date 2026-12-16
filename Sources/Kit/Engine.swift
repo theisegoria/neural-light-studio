@@ -124,7 +124,7 @@ public enum Engine {
       door-decode <folder> <weight> x y z nx ny nz
       state-nodes <project>
       states <project> --groups <groups.json> --out <new-project>
-      state-bake <project> --out <new-folder> [--corrections] [--refine-endpoints | --balance-endpoints]
+      state-bake <project> --out <new-folder> [--corrections] [--refine-endpoints | --balance-endpoints | --condition-decoder]
         Balance refines first, then checks the unit-gain mix on improved multi-layer endpoints.
       state-decode <file.nlight> w1,w2,... x y z nx ny nz [--latent | --corrections States.nlrc]
       probes <project> --out probes.f32

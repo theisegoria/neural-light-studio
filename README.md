@@ -53,7 +53,9 @@ For three groups, choose **Geometry states → Try an example → Door, shutter 
 
 To check the same target under four lamps, choose **Try an example → Sliding screen with four lights → Bake variants → Endpoint results**. [Refine endpoints](docs/GeometryStates.md#optional-endpoint-refinement) retrains only existing grid nodes. Two of 11 endpoints improved and nine were unchanged. The four-light raised shutter met the proposed target. The original screen scene still missed it. Three intermediate combinations showed slightly higher error.
 
-Choose **Endpoint fit → [Balance endpoints](docs/GeometryStates.md#balance-endpoints)** to check the sum of the light layers after refinement. This lowered the original screen’s raised-shutter error from 1.712× to 1.420× the dedicated bake. The 1.1× target remains open. Try the [Gallery](Examples/Gallery.nlightproject) example to rotate a display wing and slide a ceiling baffle.
+Choose **Endpoint fit → [Balance endpoints](docs/GeometryStates.md#balance-endpoints)** to check the sum of the light layers after refinement. This lowered the original screen’s raised-shutter error from 1.712× to 1.420× the dedicated bake. Try the [Gallery](Examples/Gallery.nlightproject) example to rotate a display wing and slide a ceiling baffle.
+
+When moving a surface changes most of the light in a room, try **Endpoint fit → [Condition decoder](docs/GeometryStates.md#condition-decoder)**. This trains the base pose and one alternative together. On Screen, the raised shutter reached 0.925× the dedicated error with the same file size. All 14 active endpoints in four examples met the proposed 1.1× target. Some intermediate poses became less accurate. Compare your own poses before exporting.
 
 ## Xcode
 

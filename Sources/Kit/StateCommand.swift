@@ -28,16 +28,28 @@ enum StateCommand {
         case "state-bake" where args.count >= 4 && args[2] == "--out":
             let options = Set(args.dropFirst(4))
             let refine = options.contains("--refine-endpoints"), balance = options.contains("--balance-endpoints")
-            guard options.count == args.count-4, !(refine && balance),
-                  options.isSubset(of:["--corrections","--refine-endpoints","--balance-endpoints"]) else {
+            let condition = options.contains("--condition-decoder")
+            guard options.count == args.count-4, options.subtracting(["--corrections"]).count <= 1,
+                  options.isSubset(of:["--corrections","--refine-endpoints","--balance-endpoints","--condition-decoder"]) else {
                 throw StudioError(Engine.help)
             }
             let bake = try GeometryBake(Project.read(data),corrections:options.contains("--corrections"),
-                                        refineEndpoints:refine,balanceEndpoints:balance)
+                                        refineEndpoints:refine,balanceEndpoints:balance,conditionDecoder:condition)
             try bake.export(to:URL(fileURLWithPath:args[3]))
             var output = "\(bake.endpointNames.count) variants · \(bake.overlapCount) overlap samples · \(bake.baseBytes) → \(bake.bytes.count) bytes"
             if let extra = bake.correctionBytes, let version = bake.correctionVersion {
                 output += " + \(extra.count) B corrections (NLRC v\(version))"
+            }
+            if condition {
+                output += "\nDecoder pose · " + (bake.decoderPose ?? "Base (no qualifying change)")
+                if let fitted = bake.baseFittedMSE, let dedicated = bake.baseDedicatedMSE {
+                    output += String(format:" · base relative MSE %.6g · dedicated %.6g",fitted,dedicated)
+                } else {
+                    output += " · base relative MSE unavailable at these gains"
+                }
+                if bake.baseMeetsTarget == false { output += "\nBase exceeds the proposed endpoint error target." }
+            }
+            if bake.correctionBytes != nil {
                 func metric(_ value: Double?) -> String { value.map { String(format:"%.6g",$0) } ?? "—" }
                 for result in bake.measuredOverlaps {
                     output += "\n\(result.name) · held-out relative MSE \(metric(result.orderedMSE)) → \(metric(result.correctedMSE)) · \(result.worsened)/\(result.receivers) worse"

@@ -2,7 +2,7 @@ import SwiftUI
 import StudioKit
 
 private enum EndpointFit: Hashable, Sendable {
-    case standard, refine, balance
+    case standard, refine, balance, condition
 }
 
 /// Group edits stay local to the sheet until Apply. The viewport and export
@@ -36,6 +36,7 @@ struct GeometryStateEditor: View {
     }
 
     private var count: Int { groups.reduce(0) { $0+$1.variants.count } }
+    private var fitSteps: Int { endpointFit == .condition ? count * 2 : count }
     private var draft: Project {
         var p = source
         p.stateGroups = groups.isEmpty ? nil : groups
@@ -68,12 +69,16 @@ struct GeometryStateEditor: View {
                                 Text("Standard fit").tag(EndpointFit.standard)
                                 Text("Refine endpoints").tag(EndpointFit.refine)
                                 Text("Balance endpoints").tag(EndpointFit.balance)
+                                Text("Condition decoder").tag(EndpointFit.condition)
                             }.pickerStyle(.menu)
                             if endpointFit == .refine {
                                 Text("Try a second fit for each variant without adding grid nodes. Check held-out error before export.")
                                     .font(.caption).foregroundStyle(.secondary)
                             } else if endpointFit == .balance {
                                 Text("Refine first, then balance improved endpoints across light layers at unit gain. Check held-out error before export.")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            } else if endpointFit == .condition {
+                                Text("Train with the base and the pose that changes lighting most. This traces each variant again. Check every pose before export.")
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             Toggle("Fit lighting corrections",isOn:$fitCorrections)
@@ -93,10 +98,12 @@ struct GeometryStateEditor: View {
                         GeometryStage(bake:result,groups:result.groups)
                     } else if job != nil {
                         Spacer()
-                        if completed >= count {
+                        if completed >= fitSteps {
                             ProgressView("Checking held-out poses…")
+                        } else if endpointFit == .condition && completed < count {
+                            ProgressView("Comparing lighting changes…",value:Double(completed),total:Double(fitSteps))
                         } else {
-                            ProgressView("Tracing geometry and fitting patches…",value:Double(completed),total:Double(max(1,count)))
+                            ProgressView("Tracing geometry and fitting patches…",value:Double(completed),total:Double(max(1,fitSteps)))
                         }
                         Spacer()
                     } else {
@@ -220,8 +227,9 @@ struct GeometryStateEditor: View {
         completed = 0
         job = Task {
             let task = Task.detached(priority:.userInitiated) {
-                try GeometryBake(p,corrections:corrected,refineEndpoints:fit == .refine,balanceEndpoints:fit == .balance) { done,_ in
-                    Task { @MainActor in if run == id { completed = done } }
+                try GeometryBake(p,corrections:corrected,refineEndpoints:fit == .refine,
+                                 balanceEndpoints:fit == .balance,conditionDecoder:fit == .condition) { done,_ in
+                    Task { @MainActor in if run == id { completed = max(completed,done) } }
                 }
             }
             do {
@@ -411,10 +419,10 @@ private struct GeometryStage: View {
             HStack {
                 Text("Overlap samples")
                 Text(verbatim:String(bake.overlapCount)).monospacedDigit()
-                if !bake.endpointComparisons.isEmpty {
+                if bake.requestedConditioning || !bake.endpointComparisons.isEmpty {
                     Button("Endpoint results") { showEndpoints = true }
                         .popover(isPresented:$showEndpoints) {
-                            EndpointResults(rows:bake.endpointComparisons)
+                            EndpointResults(bake:bake)
                         }
                 }
                 if !bake.measuredOverlaps.isEmpty {
@@ -446,17 +454,35 @@ private struct GeometryStage: View {
 }
 
 private struct EndpointResults: View {
-    let rows: [GeometryBake.EndpointComparison]
+    let bake: GeometryBake
 
     var body: some View {
+        let rows = bake.endpointComparisons
         VStack(alignment:.leading,spacing:10) {
             Text("Endpoint results").font(.headline)
             Text("Held-out relative MSE over each full box. Pass zero keeps the input to that stage.")
                 .foregroundStyle(.secondary)
             ScrollView {
                 VStack(alignment:.leading,spacing:12) {
-                    ForEach(rows.indices,id:\.self) { index in
-                        let row = rows[index]
+                    if bake.requestedConditioning {
+                        if let pose = bake.decoderPose {
+                            LabeledContent("Decoder pose",value:pose)
+                        } else {
+                            Text("No pose changed lighting enough for joint training. Kept the standard base.")
+                                .foregroundStyle(.secondary)
+                        }
+                        if let fitted = bake.baseFittedMSE, let dedicated = bake.baseDedicatedMSE {
+                            LabeledContent("Base pose",value:fitted.formatted(.number.precision(.significantDigits(1...5))))
+                            LabeledContent("Dedicated bake",value:dedicated.formatted(.number.precision(.significantDigits(1...5))))
+                            if bake.baseMeetsTarget == false {
+                                Label("Base error above target",systemImage:"exclamationmark.triangle").foregroundStyle(.orange)
+                            }
+                        } else {
+                            Text("Base relative error is unavailable at these gains.").foregroundStyle(.secondary)
+                        }
+                        Divider()
+                    }
+                    ForEach(rows) { row in
                         VStack(alignment:.leading,spacing:4) {
                             Text(verbatim:row.name).font(.headline)
                             LabeledContent("Selected pass",value:String(row.selectedPass))

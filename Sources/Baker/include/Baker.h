@@ -7,6 +7,11 @@ extern "C" {
 typedef int (*NLEpoch)(void *, int, float);
 int nl_train(const float *rows, int count, int side, int layers, int passes, uint32_t seed, unsigned char *result, NLEpoch progress, void *context);
 
+/* Matching training rows for the base and one alternate pose. The shared
+   decoder and base grids use the same output layout as nl_train. */
+int nl_train_conditioned(const float *rows, const float *condition, int count, int side, int layers,
+                         int passes, unsigned char *result, NLEpoch progress);
+
 /* Warm start from a validated NLGT payload (after its 64-byte header).
    Only the three latent grids are optimized. Decoder weights remain identical. */
 int nl_fit_grids(const float *rows, int count, int side, int layers, int passes, unsigned char *payload, NLEpoch progress);

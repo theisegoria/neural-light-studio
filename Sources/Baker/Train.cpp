@@ -66,23 +66,27 @@ template<bool linear=false,bool balance=false>
 static int train(bool frozen, const float *rows, int count, int side, int layers,
                  int passes, uint32_t seed, unsigned char *result, NLEpoch progress, void *context,
                  uint32_t mask=0, const unsigned char *base=nullptr, NLRefinement *report=nullptr,
-                 NLBalance *scores=nullptr) {
+                 NLBalance *scores=nullptr, const float *condition=nullptr) {
     if (!rows || !result || count<1 || layers<1 || layers>32 || passes<1 ||
         side<4 || side>128 || (side & (side-1))) return 0;
-    const int cells=(int)nl_grid_bytes(side), nw=nl_weights(layers), total=nw+cells, outputs=layers*3;
+    const int cells=(int)nl_grid_bytes(side), nw=nl_weights(layers), outputs=layers*3;
+    // Joint pretraining keeps two sets of latent grids but only one decoder.
+    // The second grid is scratch space and is never written to the asset.
+    const int grids=condition ? 2*cells:cells, total=nw+grids;
     std::vector<float> params(total), grad(total), mean(total), var(balance?0:total);
     std::vector<float> support(balance?cells/8:0);
-    float *g=params.data(), *w=g+cells, *dw=grad.data()+cells;
+    float *g=params.data(), *w=g+grids, *dw=grad.data()+grids;
     std::mt19937 rng(seed);
     std::uniform_real_distribution<float> rand(-1.f,1.f);
     for(int i=0;i<cells;i++) g[i]=rand(rng)*0.08f;
+    if(condition) std::copy_n(g,cells,g+cells);
     for(int i=0;i<nw;i++) w[i]=rand(rng)*(i>=2336 ? 0.12f:0.27f);
 
     if (frozen) {
         for (int i=0;i<cells;i++) g[i]=result[i]/127.5f-1;
         memcpy(w,result+cells,nw*sizeof(float));
     }
-    std::vector<int> order(count);
+    std::vector<int> order(condition ? 2*count:count);
     std::iota(order.begin(),order.end(),0);
     std::vector<unsigned char> editable;
     std::vector<float> scratch;
@@ -115,9 +119,11 @@ static int train(bool frozen, const float *rows, int count, int side, int layers
         double loss=0;
         if(!balance) std::shuffle(order.begin(),order.end(),rng);
         for(int sample=0;sample<fitCount;++sample) {
-            const float *row=rows+order[sample]*(6+outputs);
+            const int index=order[sample];
+            const bool other=index>=count;
+            const float *row=other ? condition+(index-count)*(6+outputs):rows+index*(6+outputs);
             float x[39]={}, a[32], b[32], y[96], da[32]={}, db[32]={}, dx[39]={}, dy[96];
-            unsigned ids[24],offset=0; float blend[24];
+            unsigned ids[24],offset=other ? cells:0; float blend[24];
             for(int l=0;l<3;++l) {
                 int r=side>>l;
                 nl_corners(r,row,ids+8*l,blend+8*l);
@@ -173,9 +179,9 @@ static int train(bool frozen, const float *rows, int count, int side, int layers
                     float v=grad[i]/32.f;
                     mean[i]=0.9f*mean[i]+0.1f*v;
                     var[i]=0.999f*var[i]+0.001f*v*v;
-                    const float rate=linear ? 0.003f:(i<cells?0.006f:0.0015f);
+                    const float rate=linear ? 0.003f:(i<grids?0.006f:0.0015f);
                     params[i]-=rate*decay*mean[i]/(sqrtf(var[i])+1e-7f);
-                    if (i<cells) params[i]=std::max(-1.f,std::min(1.f,params[i]));
+                    if (i<grids) params[i]=std::max(-1.f,std::min(1.f,params[i]));
                     grad[i]=0;
                 }
             }
@@ -210,6 +216,14 @@ static int train(bool frozen, const float *rows, int count, int side, int layers
 extern "C" int nl_train(const float *rows, int count, int side, int layers,
                         int passes, uint32_t seed, unsigned char *result, NLEpoch progress, void *context) {
     return train(false,rows,count,side,layers,passes,seed,result,progress,context);
+}
+extern "C" int nl_train_conditioned(const float *rows,const float *condition,int count,int side,int layers,
+                                     int passes,unsigned char *result,NLEpoch progress) {
+    if(!condition || count>65000 || side>16 || passes>50) return 0;
+    try {
+        return train(false,rows,count,side,layers,passes,1729,result,progress,nullptr,
+                     0,nullptr,nullptr,nullptr,condition);
+    } catch(...) { return 0; }
 }
 extern "C" int nl_fit_grids(const float *rows, int count, int side, int layers,
                             int passes, unsigned char *payload, NLEpoch progress) {

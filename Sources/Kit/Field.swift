@@ -20,7 +20,8 @@ struct Field: Sendable {
         bytes = data
     }
 
-    init(scene: BakeScene, rows: [Float], side: Int, layers: Int, epochs: Int, progress: @escaping @Sendable (Int,Float) -> Void = { _,_ in }) throws {
+    init(scene: BakeScene, rows: [Float], side: Int, layers: Int, epochs: Int, condition: [Float]? = nil,
+         progress: @escaping @Sendable (Int,Float) -> Void = { _,_ in }) throws {
         let width = 6+3*layers
         let samples = rows.count / width
         guard samples > 0, rows.count == samples*width else { throw StudioError("No samples for training.") }
@@ -35,6 +36,19 @@ struct Field: Sendable {
         header.weight_count = nl_weights(header.layers)
         var data = withUnsafeBytes(of: header) { Data($0) }
         data.append(Data(count: Int(header.grid_bytes + 4*header.weight_count)))
+        if let condition {
+            guard condition.count == rows.count else { throw StudioError("Mismatched decoder training rows.") }
+            let complete = data.withUnsafeMutableBytes { buffer in
+                nl_train_conditioned(rows,condition,Int32(samples),Int32(side),Int32(layers),Int32(epochs),
+                    buffer.baseAddress!.advanced(by:64).assumingMemoryBound(to:UInt8.self)) { _,_,_ in
+                        Task.isCancelled ? 0 : 1
+                    }
+            }
+            try Task.checkCancellation()
+            guard complete != 0 else { throw StudioError("Could not train the shared decoder.") }
+            try self.init(data)
+            return
+        }
         let sink = EpochSink(progress)
         let complete = withExtendedLifetime(sink) {
             data.withUnsafeMutableBytes { buffer in

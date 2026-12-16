@@ -2,6 +2,13 @@ import Foundation
 import simd
 
 struct GeometryStudy: Codable, Sendable {
+    struct Conditioning: Codable, Sendable {
+        let trainingReceivers: Int
+        let squaredChanges: [Double]
+        let selectedRow: Int?
+        let baseFitted, baseDedicated: ReferenceError?
+        let meetsProposedLimit: Bool?
+    }
     struct Endpoint: Codable, Sendable {
         let group, variant: String
         let changedCells, heldOutActive, heldOutInBox, patchBytes: Int
@@ -33,6 +40,34 @@ struct GeometryStudy: Codable, Sendable {
     let poses: [Pose]
     let overlap: Overlap?
     let corrections: StateCorrections.Study?
+    let conditioning: Conditioning?
+}
+
+/// Rank single poses on the training split before fitting the shared decoder.
+/// The score is the squared RGB change over lamps, independent of preview gains.
+private struct DecoderSelection {
+    var changes = [Double]()
+    var slot: Int?
+    var selected = [Float]()
+
+    mutating func consider(_ values:[Float], base:[Float], layers:Int) throws {
+        let width = 6+3*layers
+        var score = 0.0, changed = false
+        for i in 0..<(values.count/width) {
+            if i.isMultiple(of:1024) { try Task.checkCancellation() }
+            for k in 0..<layers {
+                let a = CPUReference.layer(base,row:i,count:layers,light:k)
+                let b = CPUReference.layer(values,row:i,count:layers,light:k)
+                if simd_distance(a,b) > 0.02*max(0.001,simd_length(a)) { changed = true }
+                score += Double(simd_length_squared(b-a))
+            }
+        }
+        if changed && score > (slot.map { changes[$0] } ?? 0) {
+            slot = changes.count
+            selected = values
+        }
+        changes.append(score)
+    }
 }
 
 public struct GeometryBake: Sendable {
@@ -44,7 +79,8 @@ public struct GeometryBake: Sendable {
         public let receivers, worsened: Int
     }
     public let measuredOverlaps: [MeasuredOverlap]
-    public struct EndpointComparison: Sendable {
+    public struct EndpointComparison: Sendable, Identifiable {
+        public let id: [String]
         public let name: String
         public let initial, final, dedicated: Double
         public let receivers, selectedPass: Int
@@ -57,7 +93,7 @@ public struct GeometryBake: Sendable {
             guard let refinement = e.refinement, let initial = e.boxUnrefined?.relativeMSE,
                   let final = e.boxFitted?.relativeMSE, let dedicated = e.boxDedicated?.relativeMSE,
                   let meetsTarget = e.meetsProposedLimit else { return nil }
-            return EndpointComparison(name:e.group+" / "+e.variant, initial:initial, final:final, dedicated:dedicated,
+            return EndpointComparison(id:[e.group,e.variant],name:e.group+" / "+e.variant, initial:initial, final:final, dedicated:dedicated,
                 receivers:e.heldOutInBox, selectedPass:refinement.selectedPass, balancePass:e.balance?.selectedPass,
                 beforeBalance:e.boxBeforeBalance?.relativeMSE, meetsTarget:meetsTarget)
         }
@@ -77,10 +113,18 @@ public struct GeometryBake: Sendable {
     public var endpointChecks: [Bool?] { report.endpoints.map(\.meetsProposedLimit) }
     public var overlapCount: Int { report.overlap?.affected ?? 0 }
     public var baseBytes: Int { report.baseBytes }
+    public var requestedConditioning: Bool { report.conditioning != nil }
+    public var decoderPose: String? { report.conditioning?.selectedRow.map { endpointNames[$0] } }
+    public var baseFittedMSE: Double? { report.conditioning?.baseFitted?.relativeMSE }
+    public var baseDedicatedMSE: Double? { report.conditioning?.baseDedicated?.relativeMSE }
+    public var baseMeetsTarget: Bool? { report.conditioning?.meetsProposedLimit }
 
     public init(_ project: Project,study: Bool = true,corrections:Bool = false,refineEndpoints:Bool = false,
-                balanceEndpoints:Bool = false,
+                balanceEndpoints:Bool = false,conditionDecoder:Bool = false,
                 progress: @Sendable (Int,Int) -> Void = { _,_ in }) throws {
+        guard !conditionDecoder || (!refineEndpoints && !balanceEndpoints) else {
+            throw StudioError("Conditioning already includes refinement and balancing. Choose one endpoint fit.")
+        }
         guard let power = Int(exactly:project["level"]), (2...4).contains(power),
               let layers = Int(exactly:project["layers"]), (1...32).contains(layers),
               let rays = Int(exactly:project["rays"]), (1...256).contains(rays),
@@ -93,6 +137,8 @@ public struct GeometryBake: Sendable {
         let gains = Engine.gains(project), faces = geometry.queries
         let train = faces.indices.filter { $0%7 != 3 }, held = faces.indices.filter { $0%7 == 3 }
         let variants = geometry.groups.reduce(0) { $0+$1.variants.count }
+        let rankingSteps = conditionDecoder ? variants : 0
+        let steps = rankingSteps + variants
         let zero = [Float](repeating:0,count:variants)
         guard !train.isEmpty && !held.isEmpty else { throw StudioError("Need stationary training and validation surfaces.") }
         func sample(_ weights: [Float], _ selected: [Int]? = nil) throws -> [Float] {
@@ -116,13 +162,49 @@ public struct GeometryBake: Sendable {
         func mixed(_ raw: [Float],_ i: Int) -> V3 { CPUReference.mixed(raw,row:i,gains:gains) }
         func maskValues(_ point: V3,_ normal: V3, _ field: Field) -> V3 { field.decode(point,normal,gains) }
         let raw = try sample(zero)
-        let base = try fit(raw)
+        var selection = DecoderSelection()
+        let base: Field
+        if conditionDecoder {
+            progress(0,steps)
+            let baseRows = rows(raw,train)
+            for slot in zero.indices {
+                try Task.checkCancellation()
+                var weights = zero
+                weights[slot] = 1
+                try selection.consider(sample(weights,train),base:baseRows,layers:layers)
+                progress(slot+1,steps)
+            }
+            try Task.checkCancellation()
+            if selection.slot != nil {
+                base = try Field(scene:geometry.source,rows:baseRows,side:side,layers:layers,epochs:epochs,
+                                 condition:selection.selected)
+                selection.selected.removeAll()
+            } else {
+                base = try fit(raw)
+            }
+        } else {
+            base = try fit(raw)
+        }
         let basePredicted = held.map { maskValues(world($0),faces[$0].normal,base) }
         let baseTruth = held.map { mixed(raw,$0) }
+        var conditioning: GeometryStudy.Conditioning?
+        if conditionDecoder {
+            var fitted, dedicated: ReferenceError?
+            var passed: Bool?
+            if study {
+                let independent = try selection.slot == nil ? base : fit(raw)
+                fitted = ReferenceError(basePredicted,reference:baseTruth)
+                dedicated = ReferenceError(held.map { maskValues(world($0),faces[$0].normal,independent) },reference:baseTruth)
+                if let a = fitted?.relativeMSE, let b = dedicated?.relativeMSE { passed = a <= 1.1*b }
+            }
+            conditioning = .init(trainingReceivers:train.count,squaredChanges:selection.changes,
+                                 selectedRow:selection.slot,baseFitted:fitted,baseDedicated:dedicated,
+                                 meetsProposedLimit:passed)
+        }
         var table = [LightRow](), endpoints = [GeometryStudy.Endpoint]()
         var endpointTruth = [[V3]](), overlap = [Int:Int]()
         var simultaneous = zero
-        progress(0,variants)
+        if !conditionDecoder { progress(0,steps) }
         for (gi,g) in geometry.groups.enumerated() {
             for (vi,v) in g.variants.enumerated() {
                 try Task.checkCancellation()
@@ -164,13 +246,13 @@ public struct GeometryBake: Sendable {
                     let training = rows(variant,train.filter { cells.contains(cell($0)) })
                     let ordinary = try DoorPatch.fit(base:base,cells:cells,rows:training,epochs:epochs*3)
                     let refined: DoorPatch
-                    if (refineEndpoints || balanceEndpoints) && ordinary.prepared.bytes != base.bytes {
+                    if (refineEndpoints || balanceEndpoints || conditionDecoder) && ordinary.prepared.bytes != base.bytes {
                         (refined,refinement) = try ordinary.refined(cells:cells,rows:training,mask:mask,epochs:epochs)
                     } else {
                         refined = ordinary
                     }
                     let fitted: DoorPatch
-                    if balanceEndpoints, let refinement, refinement.selectedPass > 0 {
+                    if balanceEndpoints || conditionDecoder, let refinement, refinement.selectedPass > 0 {
                         (fitted,balance) = try refined.balanced(cells:cells,rows:training,mask:mask)
                     } else {
                         fitted = refined
@@ -238,7 +320,7 @@ public struct GeometryBake: Sendable {
                     boxUnrefined:boxUnrefined,refinement:refinement,
                     boxBeforeBalance:boxBeforeBalance,balance:balance,
                     meetsProposedLimit:passed,skipped:reason))
-                progress(slot+1,variants)
+                progress(rankingSteps+slot+1,steps)
             }
         }
         let file = try LightRow.pack(base:base,groups:geometry.groups.count,rows:table)
@@ -313,7 +395,8 @@ public struct GeometryBake: Sendable {
         exposure = exp2(Float(project["exposure"]))
         report = GeometryStudy(baseBytes:base.bytes.count,totalBytes:file.count,tableBytes:144*variants,
                                preparedBytes:state.prepared.count,heldOut:held.count,lamps:gains,
-                               endpoints:endpoints,poses:poses,overlap:crossing,corrections:correction?.study)
+                               endpoints:endpoints,poses:poses,overlap:crossing,corrections:correction?.study,
+                               conditioning:conditioning)
     }
 
     public func preview(weights: [Float], latent: Bool = false,corrected:Bool = false) throws -> Comparison {

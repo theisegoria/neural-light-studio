@@ -98,7 +98,41 @@ Each pass accumulates the gradient in receiver order over the fit rows. Divide e
 
 In `Report.json`, `balance` holds training-check error for individual layers and their sum before and after the selected pass. `boxBeforeBalance` and `boxFitted` compare actual held-out relative MSE at project gains. The original 1.1× comparison against a dedicated bake still uses the entire box.
 
-On the original Screen fixture the raised shutter selected balance pass 31. Across 448 held-out receivers, relative MSE fell from 0.0233931 after refinement to 0.0194006. The dedicated fit scored 0.0136665. The resulting 1.420× ratio **still exceeds 1.1×**. Open, Retracted and Slid stayed unchanged. Four of 20 single poses and 80 of 208 corrected comparisons improved, with the remaining aggregate scores unchanged. The field stayed at 34,156 bytes and the correction file at 4,312 bytes. These are synthetic CPU measurements for Screen. The new Gallery fixture has geometry and packaging checks only.
+On the original Screen fixture the raised shutter selected balance pass 31. Across 448 held-out receivers, relative MSE fell from 0.0233931 after refinement to 0.0194006. The dedicated fit scored 0.0136665. The resulting 1.420× ratio **still exceeds 1.1×**. Open, Retracted and Slid stayed unchanged. Four of 20 single poses and 80 of 208 corrected comparisons improved, with the remaining aggregate scores unchanged. The field stayed at 34,156 bytes and the correction file at 4,312 bytes. These are synthetic CPU measurements for Screen.
+
+### Condition decoder
+
+Choose **Scene → Geometry states → Endpoint fit → Condition decoder**. Enable **Fit lighting corrections** if you want to test overlapping poses. After **Bake variants**, open **Endpoint results** to see which variant trained with the base. Check the error for the base as well as the endpoints. Use **Export states…** to save this bake. The fit setting is local to the editor. A regular project export still uses the standard fit.
+
+~~~sh
+cli=.build/release/neural-light
+out=$(mktemp -d "${TMPDIR:-/tmp}/joint.XXXXXXXX")
+for name in Screen ScreenRig Shutters Gallery; do
+    "$cli" state-bake "Examples/$name.nlightproject" --out "$out/$name-balanced" \
+        --corrections --balance-endpoints
+    "$cli" state-bake "Examples/$name.nlightproject" --out "$out/$name-joint" \
+        --corrections --condition-decoder
+done
+~~~
+
+The extra trace scores each variant at full weight on the **training receivers only**. A variant qualifies if at least one lamp changes by more than 2% of the base RGB norm at a receiver, with a 0.001 floor. The largest sum of squared RGB changes across receivers and lamps wins. Author order breaks ties. The ranking ignores preview gains. If nothing qualifies, the ordinary base stays intact.
+
+The trainer starts two copies of the latent grids and one shared decoder. Each epoch shuffles the base and selected training rows together. Each row updates its own grids and the common weights. The second grid set is discarded. The trainer then freezes the decoder and fits the variant patches, including the usual refinement and eligible balance passes. This costs extra tracing and training time. The NLGT v3 and NLRC file layouts are unchanged. Export a fresh companion for the trained field.
+
+In `Report.json`, `conditioning.squaredChanges` follows the variant table. `selectedRow` is zero-based and absent if no pose qualifies. `baseFitted` and `baseDedicated` use all held-out stationary receivers. Each variant compares `boxFitted` with `boxDedicated` on its full bounding box. The proposed limit is 1.1 times the relative MSE of the independent bake. A zero-energy reference has no relative score. Compare separate reports to see the effect of joint training. **Original** in the panel means the patch before refinement with the current decoder.
+
+The following Release runs use the four example projects at their saved settings. Each active endpoint and each base improved over **Balance endpoints**. The idle Shutters variant emitted no patch. The maximum ratio in the table covers active endpoints only.
+
+| Scene | Selected variant | Base ratio | Endpoints within target | Maximum ratio | Field bytes | Correction bytes |
+|---|---|---:|---:|---:|---:|---:|
+| Screen | Shutter / Raised | 0.869 | 4 of 4 | 0.925 | 34,156 | 4,312 |
+| ScreenRig | Shutter / Raised | 0.600 | 4 of 4 | 0.560 | 33,940 | 4,312 |
+| Shutters | Shutter / Raised | 0.941 | 3 of 3 | 0.812 | 30,853 | 2,912 |
+| Gallery | Baffle / Shifted | 0.947 | 3 of 3 | 0.951 | 34,321 | 4,404 |
+
+Field and companion sizes matched the balanced exports in every case. On Screen's 448 held-out receivers the raised shutter improved from 0.0194006 to 0.0126398 against 0.0136665 for the dedicated bake. Across the four reports, 68 of 70 single-variant rows improved. Screen at half lift worsened from 0.061127 to 0.063022 and Shutters at three-quarters Open from 0.005487 to 0.005505. The single-variant rows include the repeated base at zero weight. Of 504 corrected comparisons, 485 improved and 19 worsened, all on Screen. The largest increase was 0.001772 or less. These are aggregate errors over synthetic receivers. They cannot establish quality in an unrelated level.
+
+The conditioned Screen test exercised the C99 and Metal decoders on 10,824 queries across eight poses, including ordered blending, latent blending and corrected output. Peak RGB distance was below 0.0000005 in this Release run.
 
 ### Ordinary fitting and evaluation
 
