@@ -12,6 +12,7 @@ struct Viewport: NSViewRepresentable {
     let mesh: Mesh
     let revision: Int
     let camera: Camera
+    var unlit = false
     let onError: @MainActor (String) -> Void
 
     func makeCoordinator() -> Renderer { Renderer() }
@@ -23,7 +24,7 @@ struct Viewport: NSViewRepresentable {
         view.depthStencilPixelFormat = .depth32Float
         view.clearColor = MTLClearColorMake(0.009, 0.013, 0.022, 1)
         do {
-            try context.coordinator.prepare(view)
+            try context.coordinator.prepare(view, unlit: unlit)
         } catch {
             let message = error.localizedDescription
             Task { @MainActor in onError(message) }
@@ -50,7 +51,7 @@ struct Viewport: NSViewRepresentable {
     private var depthState: MTLDepthStencilState?
     private var count = 0
 
-    func prepare(_ view: MTKView, multisample: Bool = true) throws {
+    func prepare(_ view: MTKView, multisample: Bool = true, unlit: Bool = false) throws {
         guard let gpu = MTLCreateSystemDefaultDevice(), let queue = gpu.makeCommandQueue(),
               let library = gpu.makeDefaultLibrary() else { throw StudioError("Metal is unavailable on this Mac.") }
         self.queue = queue
@@ -58,7 +59,7 @@ struct Viewport: NSViewRepresentable {
         view.sampleCount = multisample && gpu.supportsTextureSampleCount(4) ? 4 : 1
         let desc = MTLRenderPipelineDescriptor()
         desc.vertexFunction = library.makeFunction(name: "sceneVertex")
-        desc.fragmentFunction = library.makeFunction(name: "sceneFragment")
+        desc.fragmentFunction = library.makeFunction(name: unlit ? "inspectionFragment" : "sceneFragment")
         desc.colorAttachments[0].pixelFormat = view.colorPixelFormat
         desc.depthAttachmentPixelFormat = view.depthStencilPixelFormat
         desc.rasterSampleCount = view.sampleCount

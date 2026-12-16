@@ -27,6 +27,48 @@ cc -std=c99 -I "$out/States" Examples/state_decode.c -lm -o "$out/read"
 
 The four weights follow the inspection order of Open, Ajar, Raised and Unchanged. The last command uses the same floor receiver, upward unit normal and unit lamp gains as the first decode. All zero weights select the imported pose. Choose one nonzero weight per group at most. The host drives the weights and moves the meshes. See the [file layout and Metal bindings](NLIGHT_FORMAT.md) for buffer ownership and validation.
 
+## Inspect a pose
+
+After baking, set the variant sliders and choose **Inspect pose…**. The studio freezes those weights and traces a new CPU reference through the posed scene. Closing the sheet returns to the sliders. The measurement uses the same stationary, held-out receivers as the bake. Neither the CPU observations nor the inspection settings change the trained field.
+
+1. Choose **Ordered** to check the normal output blend or **Latent** for the alternative. **Corrected** appears when the bake contains a fitted correction file.
+2. Choose **Blocked paths** for receivers where geometry interrupts the probe interpolation stencil, or **Overlapping patches** for samples inside at least two active patch masks. **Worse than ordered** shows receivers with greater RGB error under the selected alternative. It can expose local regressions even when the overall error falls.
+3. Select a row in the ranked table. The ring marks its projected position, including behind an occluder. Drag to rotate. Double-click to reset. The map cuts away rear faces for inspection. Grey areas include the moving objects, unmeasured surfaces and samples outside the current filter.
+4. Switch between **RGB error**, **CPU reference** and **Decoded**. The last two show linear irradiance after exposure and tone mapping, with no albedo or extra directional shading. Orange means the prediction is brighter, blue means darker. ΔRGB is Euclidean distance in linear RGB. ΔY is the signed difference in luminance. Colour intensity follows the square root of ΔRGB and saturates at the 95th percentile across all methods and receivers for the pose.
+5. **Check Metal** compares each Metal kernel with its C99 result at every held-out position. The app flags peak RGB distance of 0.0001 or more. **Save pose report…** writes all methods and receivers, including node numbers, world coordinates in metres, normals, active row indices, blocked weights, predictions and reference RGB. A report can reveal scene layout and variant names. Review it before sharing.
+
+### Reuse a saved bake
+
+The same comparison is available on the command line. The last command adds the optional Metal check. If the peak difference reaches 0.0001 the command writes the report and exits with an error. Leave off `--metal` for CPU-only evaluation. Each report needs a new file name.
+
+~~~sh
+swift build -c release --product neural-light
+cli=.build/release/neural-light
+mkdir -p build
+work=$(mktemp -d "$PWD/build/pose.XXXXXXXX")
+project=Examples/Screen.nlightproject
+"$cli" state-bake "$project" --out "$work/States" --condition-decoder --corrections
+"$cli" state-compare "$project" "$work/States" 0.3,0.79,0,0.56 --out "$work/Partway.json"
+"$cli" state-compare "$project" "$work/States" 1,1,0,1 --out "$work/Open.json" --metal
+~~~
+
+Supply one weight per variant in file order and at most one nonzero weight per group. A fresh `Report.json` includes SHA-256 checks for the embedded glTF and ordered groups, the rig and grid configuration, the NLGT field and any correction companion. The command verifies them before tracing. A report made before these checks were introduced requires another bake. Changing the project’s gains, exposure or reference ray budget still permits reuse. The runtime file formats stay the same.
+
+The `neurallight.pose` JSON report records the actual weights, gains, rays and per-method statistics. Relative MSE divides summed squared RGB error by summed reference energy. A zero-energy reference has no relative score. Empty selections have no statistics. Mean excess Y averages only the positive component of the luminance difference over the entire selection, including zeros. An obstructed path indicates a possible leakage location. Judge it against the measured error and excess Y.
+
+### Measured poses
+
+These Release results use **Condition decoder** and **Fit lighting corrections** on Apple M5. Shutters and Screen use 32 rays per receiver, ScreenRig uses 48 and Gallery uses 24. The three error columns are relative MSE over all held-out receivers. The last column counts corrected samples with greater RGB error than ordered output.
+
+| Example | Variant weights | Blocked | Ordered | Latent | Corrected | Worse |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Shutters | 0.56, 0, 0.75, 0 | 27 | 0.007762 | 0.009329 | 0.005886 | 172 / 448 |
+| Screen | 1, 1, 0, 1 | 96 | 0.361175 | 0.361175 | 0.065513 | 88 / 448 |
+| ScreenRig | 0.6, 0.4, 0, 0.7 | 55 | 0.019052 | 0.026308 | 0.014814 | 182 / 448 |
+| Gallery | 0, 0.65, 0.8 | 420 | 0.021521 | 0.026444 | 0.017545 | 394 / 840 |
+
+Screen’s 96 blocked receivers still had relative MSE 0.355843 after correction. The error over the whole scene hides that concentration. The C99 and Metal decoders agreed within 0.00000058 across 6,552 comparisons. That figure checks decoder agreement only. Retraining under a different compiler configuration can change the fit, so compare methods on the same saved files.
+
 ## Author a group
 
 Use an embedded glTF with at least two mesh nodes. Select one or more mesh nodes per group and leave at least one stationary receiver. The original pose is the base for each group. The [editable group list](../Examples/Shutters.json) uses node indices from the glTF. A positive yaw applies a right-handed rotation about world Y at the specified pivot. Translation follows rotation. Pivots and offsets use metres. A weight of 0.5 previews half of the rotation and translation. Move groups earlier or later to set the order for overlapping lamps. A later replacement at full weight takes precedence.

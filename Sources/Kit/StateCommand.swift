@@ -71,6 +71,19 @@ enum StateCommand {
                 output += "\n\(bake.endpointNames[index]) exceeds the proposed endpoint error target."
             }
             return output
+        case "state-compare" where (args.count == 6 || args.count == 7 && args.last == "--metal") && args[4] == "--out":
+            let output = URL(fileURLWithPath: args[5])
+            let parts = args[3].split(separator: ",", omittingEmptySubsequences: false)
+            let weights = parts.compactMap { Float($0) }
+            guard output.pathExtension.lowercased() == "json", parts.count == weights.count,
+                  (1...64).contains(weights.count) else { throw StudioError(Engine.help) }
+            var inspection = try PoseInspection(project: Project.read(data), folder: URL(fileURLWithPath: args[2]), weights: weights)
+            if args.count == 7 { try inspection.verifyMetal() }
+            try inspection.export(to: output)
+            if inspection.report.passesMetalCheck == false {
+                throw StudioError("C99 and Metal differed by 0.0001 RGB or more. The pose report contains the measurements.")
+            }
+            return inspection.summary
         case "state-decode" where args.count == 9 || (args.count == 10 && args.last == "--latent") || (args.count == 11 && args[9] == "--corrections"):
             let state = try StateField(data)
             let components = args[2].split(separator:",",omittingEmptySubsequences:false)

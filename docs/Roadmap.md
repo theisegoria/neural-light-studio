@@ -10,6 +10,6 @@ A `.nlightproject` project is a versioned JSON document with the tool identifier
 
 These are targets for continued development. A passing demo covers only the included fixture.
 
-1. Measure held-out error and leakage near walls.
-2. Verify dynamic layer mixing and CPU to GPU parity.
+1. Expand the [held-out pose checks](GeometryStates.md#inspect-a-pose) to production scenes with more than three overlapping groups.
+2. Compare full-precision traces at several ray budgets with the current blocked-path measurements.
 3. Profile streaming and decode cost on large scenes.

@@ -20,6 +20,13 @@ vertex Surface sceneVertex(const device Vertex *vertices [[buffer(0)]], constant
     return { clip, rotateScene(in.normal, camera), in.color };
 }
 
+// Keep the measured colour independent of the orbit camera and normal.
+fragment float4 inspectionFragment(Surface in [[stage_in]]) {
+    // Let the user look through the near wall of an enclosed room.
+    if (in.normal.z <= 0.0f) discard_fragment();
+    return float4(max(in.color, 0.0f), 1);
+}
+
 fragment float4 sceneFragment(Surface in [[stage_in]]) {
     float3 n = normalize(in.normal);
     if (n.z < 0) n = -n;

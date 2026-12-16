@@ -75,8 +75,8 @@ struct BakeScene: Sendable {
             for i in 0..<pieces {
                 for j in 0..<(pieces-i) {
                     let p = f.a+u*Float(i)+v*Float(j)
-                    result.append(try Triangle(p,p+u,p+v,f.color))
-                    if i+j+1 < pieces { result.append(try Triangle(p+u,p+u+v,p+v,f.color)) }
+                    result.append(try Triangle(p,p+u,p+v,f.color,node:f.node))
+                    if i+j+1 < pieces { result.append(try Triangle(p+u,p+u+v,p+v,f.color,node:f.node)) }
                 }
             }
         }

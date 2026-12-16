@@ -340,6 +340,7 @@ private struct GeometryStage: View {
     @State private var corrected = false
     @State private var showOverlaps = false
     @State private var showEndpoints = false
+    @State private var inspectPose = false
     @State private var revision = 0
     @State private var mesh: Mesh?
     @State private var camera = Camera()
@@ -374,6 +375,10 @@ private struct GeometryStage: View {
                         .onTapGesture(count:2) { camera = Camera() }
                 } else { ProgressView() }
             }.clipShape(RoundedRectangle(cornerRadius:12)).frame(minHeight:195)
+            .overlay(alignment:.topTrailing) {
+                Button("Inspect pose…", systemImage: "scope") { inspectPose = true }
+                    .buttonStyle(.borderedProminent).controlSize(.small).padding(10)
+            }
             HStack {
                 Toggle("Blend latents",isOn:$latent)
                 if let extra = bake.correctionBytes {
@@ -438,6 +443,10 @@ private struct GeometryStage: View {
                 }
                 if let error { Text(verbatim:error).foregroundStyle(.orange) }
             }.font(.caption)
+        }
+        .sheet(isPresented: $inspectPose) {
+            PoseInspectionSheet(bake: bake, weights: weights,
+                                method: latent ? .latent : corrected ? .corrected : .ordered)
         }
         .task(id:Frame(weights:weights,latent:latent,corrected:corrected)) {
             let values = weights, alternative = latent, applyCorrections = corrected && !latent

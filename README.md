@@ -47,6 +47,8 @@ The [curve example](docs/Curves.md) previews a failing light and a gradual resto
 
 Open [Shutters.nlightproject](Examples/Shutters.nlightproject) and choose **Scene → Geometry states → Bake variants**. Swing the door and lift the shutter independently. Export one field with a shared decoder, then use the [C99 example](Examples/state_decode.c) to sample it. The [guide](docs/GeometryStates.md) covers node assignment, runtime weights, measured error and memory use. These models need the v3 reader.
 
+Move the sliders and choose **[Inspect pose…](docs/GeometryStates.md#inspect-a-pose)**. Select a receiver to locate it on the error map, isolate blocked paths or show only the samples that got worse. **Check Metal** compares the portable decoders on those same positions. The `state-compare` command can inspect additional poses from a saved bake without retraining.
+
 For several moving groups, try **Fit lighting corrections** before baking. This optional training pass keeps the original field and adds a small companion. On the shipped scene it lowered Open + Raised relative MSE from 0.01366 to 0.00540, although 144 of 448 individual receivers got worse. See [the comparison and host commands](docs/GeometryStates.md#correct-overlapping-states-and-intermediate-poses).
 
 For three groups, choose **Geometry states → Try an example → Door, shutter and sliding screen**. Click **Bake variants → Measured overlaps → Preview pose** to switch between measured combinations. The optional [three-group correction](docs/GeometryStates.md#three-overlapping-groups) reduced average held-out relative MSE from 0.09067 to 0.04695 over 128 traced poses in this room. Individual receivers still regressed. The raised shutter alone exceeded the proposed endpoint target.

@@ -127,6 +127,8 @@ public enum Engine {
       state-bake <project> --out <new-folder> [--corrections] [--refine-endpoints | --balance-endpoints | --condition-decoder]
         Balance refines first, then checks the unit-gain mix on improved multi-layer endpoints.
       state-decode <file.nlight> w1,w2,... x y z nx ny nz [--latent | --corrections States.nlrc]
+      state-compare <project> <states-folder> w1,w2,... --out <new-report.json> [--metal]
+        Trace held-out receivers at the requested pose using an existing bake. Add --metal to check C99 parity.
       probes <project> --out probes.f32
       export-decoder --out <folder>
       train <project> --out <file.nlight>
@@ -192,7 +194,7 @@ public enum Engine {
 
     public static func run(_ args: [String]) throws -> String {
         guard args.count >= 2 else { throw StudioError(help) }
-        if ["state-nodes","states","state-bake","state-decode"].contains(args[0]) {
+        if ["state-nodes","states","state-bake","state-decode","state-compare"].contains(args[0]) {
             return try StateCommand.run(args)
         }
         if LightCommand.names.contains(args[0]) { return try LightCommand.run(args) }

@@ -41,6 +41,7 @@ struct GeometryStudy: Codable, Sendable {
     let overlap: Overlap?
     let corrections: StateCorrections.Study?
     let conditioning: Conditioning?
+    let poseInputs: PoseInputs?
 }
 
 /// Rank single poses on the training split before fitting the shared decoder.
@@ -103,6 +104,7 @@ public struct GeometryBake: Sendable {
     let field: StateField
     let report: GeometryStudy
     let exposure: Float
+    let traceRays: Int
     public var bytes: Data { field.file }
     public let correctionBytes: Data?
     /// Sidecar bytes when the project has custom layer names or explicit lights.
@@ -393,10 +395,12 @@ public struct GeometryBake: Sendable {
         self.geometry = geometry
         field = state
         exposure = exp2(Float(project["exposure"]))
+        traceRays = rays
+        let inputs = try PoseInputs(project: project, field: file, corrections: correctionBytes)
         report = GeometryStudy(baseBytes:base.bytes.count,totalBytes:file.count,tableBytes:144*variants,
                                preparedBytes:state.prepared.count,heldOut:held.count,lamps:gains,
                                endpoints:endpoints,poses:poses,overlap:crossing,corrections:correction?.study,
-                               conditioning:conditioning)
+                               conditioning:conditioning,poseInputs:inputs)
     }
 
     public func preview(weights: [Float], latent: Bool = false,corrected:Bool = false) throws -> Comparison {
