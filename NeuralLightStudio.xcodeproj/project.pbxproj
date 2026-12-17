@@ -21,6 +21,7 @@
 		1D8C0AEA210D0ED50BE9AB99 /* CurveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 794EEFB28A436A3907842267 /* CurveTests.swift */; };
 		1E420CF0063696E813B62171 /* LightControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEFF492CA57073DCC1E2E719 /* LightControls.swift */; };
 		253A14996C42EA0ECB77F8E8 /* ProbeComparison.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E4393E2C9D81173A3100306 /* ProbeComparison.swift */; };
+		26A872C1A7837A298ADF529B /* JointCorrectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30818D04FBFA2DC8D1BD782 /* JointCorrectionTests.swift */; };
 		274BF5F7B423230D994C1B95 /* libNeuralLightStudioCompanionFormat.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 325232525690B2C0BB49DFD4 /* libNeuralLightStudioCompanionFormat.a */; };
 		297543B0CAD5637CABC063ED /* BenchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 604CC19F57414FEB5B093802 /* BenchTests.swift */; };
 		2B8421B46A6413A93F457970 /* PhotoCompare.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7487618C430DBF56447B32B /* PhotoCompare.swift */; };
@@ -107,6 +108,7 @@
 		E0A7B7B0B60D2AF2401CCF7B /* SyntheticLightReference.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6ECC690951049F83E391D603 /* SyntheticLightReference.swift */; };
 		E45F3D3A737D182C1DB0168F /* libNeuralLightStudioCompanionFormat.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 325232525690B2C0BB49DFD4 /* libNeuralLightStudioCompanionFormat.a */; };
 		E541DEC08D3E4C9D799E9955 /* NeuralLightStudio.icon in Resources */ = {isa = PBXBuildFile; fileRef = A8DE558EAAA3CC3B1AA5A28E /* NeuralLightStudio.icon */; };
+		E5AFE5A163FF1C927F8E392C /* JointCorrections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FA7FDBA5C6328625CA3C251 /* JointCorrections.swift */; };
 		E662071022AF38FE355F9048 /* HistoryTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2BC1BECA4BD50102B840FC7 /* HistoryTimeline.swift */; };
 		E976AF7BBBF1DC72D0BEB3EC /* BenchMeasurements.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6B8568BA241A258F856D4D3 /* BenchMeasurements.swift */; };
 		EB8F90D49CE0C66BE28BB7D0 /* LinkSecrets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19666A63227E2706DF9A4A3C /* LinkSecrets.swift */; };
@@ -323,6 +325,7 @@
 		5CAFE524004B25EF68014F46 /* Workspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Workspace.swift; sourceTree = "<group>"; };
 		5D3A142602DA6BB55EBA2FED /* Engine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Engine.swift; sourceTree = "<group>"; };
 		5E4393E2C9D81173A3100306 /* ProbeComparison.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProbeComparison.swift; sourceTree = "<group>"; };
+		5FA7FDBA5C6328625CA3C251 /* JointCorrections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JointCorrections.swift; sourceTree = "<group>"; };
 		5FEAA334FD8BB0EDE2AB46C1 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
 		604CC19F57414FEB5B093802 /* BenchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BenchTests.swift; sourceTree = "<group>"; };
 		6258221A864BF071C81B827A /* SceneLights.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneLights.swift; sourceTree = "<group>"; };
@@ -386,6 +389,7 @@
 		AE20DA7F1F5B54F165025A60 /* Curves.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = Curves.md; sourceTree = "<group>"; };
 		AF3E472C64F6F32A79ACE9BD /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		B15D6891D657BBB83ADEF931 /* test_history.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = test_history.sh; sourceTree = "<group>"; };
+		B30818D04FBFA2DC8D1BD782 /* JointCorrectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JointCorrectionTests.swift; sourceTree = "<group>"; };
 		B3FBAA1BE35F1F28C4B1BE67 /* ProjectHistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectHistoryTests.swift; sourceTree = "<group>"; };
 		B410B949748643244EDFE632 /* GameLinkButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameLinkButton.swift; sourceTree = "<group>"; };
 		B51DD6360EC48F9EF8156F38 /* Runtime */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Runtime; sourceTree = SOURCE_ROOT; };
@@ -657,6 +661,7 @@
 				0D67F23E60579DCABDBC4607 /* HistoryCommand.swift */,
 				C7601A470B23098FA762F70F /* HistoryReference.swift */,
 				F2BC1BECA4BD50102B840FC7 /* HistoryTimeline.swift */,
+				5FA7FDBA5C6328625CA3C251 /* JointCorrections.swift */,
 				3ADF0F190F9E7FCE1A50F745 /* LayerStudy.swift */,
 				6EC77BDEA946BFF58E4A0A01 /* LightCurves.swift */,
 				26E745E642782E402DE35CF2 /* PhotoCommand.swift */,
@@ -718,6 +723,7 @@
 				8D60DCCF2782745583A20F7A /* EngineTests.swift */,
 				CF2B6E594C7FD8C740212971 /* GeometryStateTests.swift */,
 				CD01BD0135F6328CA7AD8CE0 /* HistoryTests.swift */,
+				B30818D04FBFA2DC8D1BD782 /* JointCorrectionTests.swift */,
 				2BCB732C511DED7054A618EC /* LinkTests.swift */,
 				18CF16CB72C40A83CF106682 /* PhotoTests.swift */,
 				FD4DCA20ED8C723FF9C80225 /* PoseInspectionTests.swift */,
@@ -1181,6 +1187,7 @@
 				D435B5FF12FFAB93A18E7D68 /* EngineTests.swift in Sources */,
 				4ECA0578B76C46765D70E3A9 /* GeometryStateTests.swift in Sources */,
 				2B9F9A0A27C530AD1D83E240 /* HistoryTests.swift in Sources */,
+				26A872C1A7837A298ADF529B /* JointCorrectionTests.swift in Sources */,
 				A325AD22C2D51AEBD9332A40 /* LinkTests.swift in Sources */,
 				167BDC994AAD79035E177790 /* PhotoTests.swift in Sources */,
 				A03CA963904010484DE3DE65 /* PoseInspectionTests.swift in Sources */,
@@ -1233,6 +1240,7 @@
 				EE8E747276F23525C5AE8CF3 /* HistoryCommand.swift in Sources */,
 				DF6594AD24F390A5E6E0C617 /* HistoryReference.swift in Sources */,
 				E662071022AF38FE355F9048 /* HistoryTimeline.swift in Sources */,
+				E5AFE5A163FF1C927F8E392C /* JointCorrections.swift in Sources */,
 				F6AB2761C680B1914428A99A /* LayerStudy.swift in Sources */,
 				CE41D9AB3DB3B2E3AD6A4A7C /* LightCurves.swift in Sources */,
 				87264DE167C841A840C5C916 /* PhotoCommand.swift in Sources */,

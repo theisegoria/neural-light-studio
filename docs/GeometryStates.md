@@ -213,13 +213,46 @@ cc -std=c99 -O2 -I Calibrated Examples/state_decode.c -lm -o read-states
 
 The [NLRC layout](NLIGHT_FORMAT.md#optional-nlrc-v1--state-corrections) specifies the C99 and Metal calls, blending, masks and integrity checks. At this receiver the ordered result was (0.21467, 0.27349, 0.30333) with both lamps at unit gain. Applying the companion gave (0.32856, 0.36207, 0.36564). The CPU shader comparison uses all held-out positions below.
 
-### What the bake learns
+### What the independent bake learns
 
 The original latent grids, frozen decoder and version 3 model bytes stay unchanged. The optional pass traces a midpoint for each selected variant and a simultaneous full pose for each selected pair. It subtracts the ordered decoder from the traced irradiance of each lamp. Only the training split participates, excluding every seventh receiver starting at index 3. Every correction byte is final before the extra validation poses are evaluated. Repeating the fit without the validation pass produced identical bytes.
 
 Corrections use the dominant signed surface normal and a 4 × 4 projection of position onto the perpendicular plane. Each occupied bin stores the sum of RGB residuals divided by the sample count plus two, shrinking sparse estimates towards zero. Bins with fewer than four training receivers are discarded. The fit ranks bins by count times squared magnitude to stay within the space budget. It quantises the selected residuals with one signed 8-bit scale per row. No separate full model is trained for a combination.
 
 For NLRC v1, the first four eligible cross-group pairs get priority, then the first four active midpoints. Rows require common lamps. Pair rows also require intersecting active cells. Total correction storage is capped at 25% of the plain base size and at 64 KiB. A row can be omitted for lack of space or signal. No correction file is written when every row is skipped. Inspect `corrections.rows` and `candidateCount` in `Report.json` to see the actual coverage. Beyond two active nonempty variants v1 falls back to the original ordering. Reordering groups requires a new fit. Parallel surfaces can share a projected bin. Abrupt changes in the dominant normal or bin can be visible.
+
+### Fit overlapping poses together
+
+Enable **Fit lighting corrections → Fit overlapping poses together**, then **Bake variants**. The bake traces intermediate door, shutter and screen positions together, giving extra weight to receivers whose light paths cross geometry. Leave the second option off to keep the quick independent fit. The CLI accepts one of `--joint-corrections` or `--corrections` with any single endpoint fitting option.
+
+```sh
+cli=.build/release/neural-light
+scene=Examples/Screen.nlightproject
+work=$(mktemp -d)
+"$cli" state-bake "$scene" --out "$work/Joint" --condition-decoder --joint-corrections
+"$cli" state-compare "$scene" "$work/Joint" 0.33,0.57,0,0.82 --out "$work/Pose.json"
+```
+
+The training pass samples a single variant at 25%, 50% and 75%. Pairs and triples use all combinations of 35%, 70% and 100%. `corrections.jointFitPoses` in `Report.json` counts these training poses, including any fallback to the two-group layout. A physical receiver contributes only once toward the four-receiver support threshold for a given row and bin.
+
+For each spatial bin and lamp, a small least-squares solve estimates the RGB residuals of all selected rows together. Its coefficients follow the runtime masks and fading order. A training receiver has weight 1 + 0.5 times its blocked probe weight. The solver adds 2 to the diagonal, then reuses the original bin ranking, byte budget and signed 8-bit quantization. The field, runtime header and Metal entry points stay the same. The model and correction bytes are fixed before the withheld measurements run.
+
+Run the [comparison](../script/compare_corrections.swift) from a source checkout after building the release CLI.
+
+```sh
+swift script/compare_corrections.swift .build/release/neural-light
+```
+
+Both fits used **Condition decoder** and the saved rays and light gains in each example. The script checks that `States.nlight` matches byte for byte. It pairs each active-region measurement with the same row, weights and receiver count. It also compares 32 additional poses per room at every held-out receiver, then measures just the subset with a blocked interpolation path. Each pose has equal weight in its column. Lower relative mean squared error is better.
+
+| Room | Correction bytes per fit | Grid poses | Active regions, independent → joint | All receivers off grid | Blocked subset off grid |
+|---|---:|---:|---:|---:|---:|
+| Shutters | 2,912 | 44 | 0.004603 → 0.004487 | 0.004620 → 0.004439 | 0.010997 → 0.010093 |
+| Gallery | 4,404 | 44 | 0.017936 → 0.017153 | 0.017963 → 0.016815 | 0.026724 → 0.025000 |
+| Screen | 4,312 | 208 | 0.037727 → 0.037452 | 0.042071 → 0.041521 | 0.239201 → 0.223786 |
+| ScreenRig | 4,312 | 208 | 0.014478 → 0.014197 | 0.010355 → 0.010043 | 0.068576 → 0.066338 |
+
+The joint fit lowered relative error for 359 of 504 active-region checks. It raised error for 131, with 14 ties within 1e-10. Across all receivers at the 128 off-grid poses, 111 improved and 17 worsened. Check the exact target pose before choosing a fit. For example, at `1,1,0,1` in Screen, blocked-path error fell from 0.35584 to 0.34634 while the error across all receivers rose from 0.06551 to 0.06624. These are development examples, including two lighting setups of the same room. Performance on other rooms remains scene-dependent.
 
 ### Measured trade-offs
 

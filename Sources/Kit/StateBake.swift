@@ -100,6 +100,7 @@ public struct GeometryBake: Sendable {
         }
     }
     public var correctionVersion: Int? { report.corrections?.version }
+    public var jointFitPoses: Int? { report.corrections?.jointFitPoses }
     let geometry: StateGeometry
     let field: StateField
     let report: GeometryStudy
@@ -122,7 +123,7 @@ public struct GeometryBake: Sendable {
     public var baseMeetsTarget: Bool? { report.conditioning?.meetsProposedLimit }
 
     public init(_ project: Project,study: Bool = true,corrections:Bool = false,refineEndpoints:Bool = false,
-                balanceEndpoints:Bool = false,conditionDecoder:Bool = false,
+                balanceEndpoints:Bool = false,conditionDecoder:Bool = false,jointCorrections:Bool = false,
                 progress: @Sendable (Int,Int) -> Void = { _,_ in }) throws {
         guard !conditionDecoder || (!refineEndpoints && !balanceEndpoints) else {
             throw StudioError("Conditioning already includes refinement and balancing. Choose one endpoint fit.")
@@ -377,8 +378,8 @@ public struct GeometryBake: Sendable {
                 crossing = .init(selectedRows:enabled,affected:0,ordered:nil,latent:nil,baseOnly:nil)
             }
         }
-        let correction = try corrections ? StateCorrections.fit(state,geometry:geometry,rows:table,
-            rays:rays,train:train,held:held,gains:gains,study:study) : nil
+        let correction = try (corrections || jointCorrections) ? StateCorrections.fit(state,geometry:geometry,rows:table,
+            rays:rays,train:train,held:held,gains:gains,study:study,joint:jointCorrections) : nil
         correctionBytes = correction?.bytes.isEmpty == false ? correction?.bytes : nil
         let names = state.names
         measuredOverlaps = (correction?.study.checks ?? []).compactMap { check in

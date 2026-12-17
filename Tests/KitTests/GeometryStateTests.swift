@@ -130,9 +130,18 @@ private func stateExample(_ name:String = "Shutters") throws -> Project {
     ],condition:true)
 }
 
-private func compareStateShader(_ name:String,selections:[[Float]],condition:Bool = false) throws {
+@Test func jointStateShaderMatchesCWithTwoAndThreeGroups() throws {
+    try compareStateShader("Shutters",selections:[
+        [0,0,0,0],[1,0,0,0],[0,0.37,0.66,0],[0.18,0,0.73,0],[1,0,1,0]
+    ],joint:true)
+    try compareStateShader("Screen",selections:[
+        [0,0,0,0],[0,1,0,0],[0.4,0.3,0,0.65],[0.2,0,0.95,0.99],[1,1,0,1],[1,0,1,1]
+    ],condition:true,joint:true)
+}
+
+private func compareStateShader(_ name:String,selections:[[Float]],condition:Bool = false,joint:Bool = false) throws {
     let p = try stateExample(name)
-    let bake = try GeometryBake(p,study:false,corrections:true,conditionDecoder:condition)
+    let bake = try GeometryBake(p,study:false,corrections:true,conditionDecoder:condition,jointCorrections:joint)
     if condition { try #require(bake.decoderPose != nil) }
     let extra = try #require(bake.correctionBytes)
     let gpu = try #require(MTLCreateSystemDefaultDevice())
@@ -186,7 +195,7 @@ private func compareStateShader(_ name:String,selections:[[Float]],condition:Boo
             }
         }
     }
-    let mode = condition ? " conditioned" : ""
+    let mode = (condition ? " conditioned" : "") + (joint ? " joint" : "")
     print("\(name)\(mode) C99 / Metal · \(count*selections.count*3) samples · peak RGB distance \(peak)")
     #expect(peak < 0.0001)
 }

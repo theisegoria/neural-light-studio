@@ -122,6 +122,8 @@ Validate through `nl_validate_corrections` once after reading the companion. Use
 
 Version 2 retains the v1 header, fingerprints, byte limits, bin layout, bindings and entry points. It permits up to ten correction rows and requires at least one triple. The writer uses v1 when no triple is fitted. The field itself stays NLGT 3. A v1-only reader must reject a v2 companion and may still use the ordinary field.
 
+The [joint estimator](GeometryStates.md#fit-overlapping-poses-together) writes the same NLRC versions. Its training pose count lives in the optional report field `corrections.jointFitPoses`. Runtime callers need no new flags, inputs or decoding code.
+
 Each 20-byte row header stores `i, j, k, binCount, scale` with a Float32 scale. All three indices address variant rows. A midpoint repeats one index three times. A pair uses `i < j = k`. A triple uses `i < j < k`. Distinct indices require distinct groups, nonempty patches and at least one lamp in common across all three. Reject duplicate tuples. The writer selects only triples with a common active cell.
 
 Version 2 distinguishes an interior partition from a parallel outer wall. Add 96 to the v1 key when the normalised position along the dominant normal axis is in [0.25, 0.75). Keys are 0…191, stored in the same byte. A row has 1…192 bins.

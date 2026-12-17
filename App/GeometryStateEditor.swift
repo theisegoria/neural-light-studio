@@ -18,6 +18,7 @@ struct GeometryStateEditor: View {
     @State private var selection = 0
     @State private var result: GeometryBake?
     @State private var fitCorrections = false
+    @State private var jointCorrections = false
     @State private var endpointFit = EndpointFit.standard
     @State private var issue: String?
     @State private var job: Task<Void,Never>?
@@ -83,6 +84,14 @@ struct GeometryStateEditor: View {
                             }
                             Toggle("Fit lighting corrections",isOn:$fitCorrections)
                                 .help("Trace midpoints, pairs and triples. Export a separate correction file.")
+                            if fitCorrections {
+                                Toggle("Fit overlapping poses together", isOn: $jointCorrections)
+                                    .padding(.leading, 16)
+                                if jointCorrections {
+                                    Text("Trace more poses and give extra weight to blocked light paths. Check the result before exporting.")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
                             groupPicker
                             if groups.indices.contains(selection) {
                                 LightGroupForm(group:$groups[selection],nodes:nodes,
@@ -98,7 +107,9 @@ struct GeometryStateEditor: View {
                         GeometryStage(bake:result,groups:result.groups)
                     } else if job != nil {
                         Spacer()
-                        if completed >= fitSteps {
+                        if completed >= fitSteps && fitCorrections && jointCorrections {
+                            ProgressView("Fitting corrections and checking poses…")
+                        } else if completed >= fitSteps {
                             ProgressView("Checking held-out poses…")
                         } else if endpointFit == .condition && completed < count {
                             ProgressView("Comparing lighting changes…",value:Double(completed),total:Double(fitSteps))
@@ -141,6 +152,7 @@ struct GeometryStateEditor: View {
         }.frame(width:880,height:600)
         .task { await loadNodes(source) }
         .onChange(of:fitCorrections) { cancel(); result = nil; output = nil; issue = nil }
+        .onChange(of:jointCorrections) { cancel(); result = nil; output = nil; issue = nil }
         .onChange(of:endpointFit) { cancel(); result = nil; output = nil; issue = nil }
         .onChange(of:groups) { cancel(); result = nil; output = nil; issue = nil }
         .onDisappear { cancel() }
@@ -206,6 +218,7 @@ struct GeometryStateEditor: View {
                 changedSample = source.input != initial.input
                 if source == example {
                     fitCorrections = name != "Shutters"
+                    jointCorrections = false
                     endpointFit = name == "Gallery" ? .balance : (name == "ScreenRig" ? .refine : .standard)
                 }
             }
@@ -221,6 +234,7 @@ struct GeometryStateEditor: View {
     private func fit() {
         cancel()
         let id = run, p = draft, corrected = fitCorrections, fit = endpointFit
+        let joint = corrected && jointCorrections
         result = nil
         issue = nil
         output = nil
@@ -228,7 +242,8 @@ struct GeometryStateEditor: View {
         job = Task {
             let task = Task.detached(priority:.userInitiated) {
                 try GeometryBake(p,corrections:corrected,refineEndpoints:fit == .refine,
-                                 balanceEndpoints:fit == .balance,conditionDecoder:fit == .condition) { done,_ in
+                                 balanceEndpoints:fit == .balance,conditionDecoder:fit == .condition,
+                                 jointCorrections:joint) { done,_ in
                     Task { @MainActor in if run == id { completed = max(completed,done) } }
                 }
             }

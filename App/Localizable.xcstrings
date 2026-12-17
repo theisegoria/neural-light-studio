@@ -1,6 +1,9 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Fit overlapping poses together": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Fit overlapping poses together"}},"ja":{"stringUnit":{"state":"needs_review","value":"重なり合うポーズをまとめて学習"}}}},
+    "Trace more poses and give extra weight to blocked light paths. Check the result before exporting.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Trace more poses and give extra weight to blocked light paths. Check the result before exporting."}},"ja":{"stringUnit":{"state":"needs_review","value":"より多くのポーズで光線を追跡し、遮られた光路を重視して補正します。書き出す前に結果を確認してください。"}}}},
+    "Fitting corrections and checking poses…": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Fitting corrections and checking poses…"}},"ja":{"stringUnit":{"state":"needs_review","value":"補正を学習し、ポーズを検証中…"}}}},
     "Inspect pose…": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Inspect pose…"}},"ja":{"stringUnit":{"state":"needs_review","value":"ポーズを検証…"}}}},
     "Pose inspection": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Pose inspection"}},"ja":{"stringUnit":{"state":"needs_review","value":"ポーズの検証"}}}},
     "Tracing held-out receivers…": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Tracing held-out receivers…"}},"ja":{"stringUnit":{"state":"needs_review","value":"検証用の受光点をトレース中…"}}}},

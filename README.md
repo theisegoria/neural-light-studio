@@ -45,6 +45,8 @@ The [curve example](docs/Curves.md) previews a failing light and a gradual resto
 
 ## Doors and shutters
 
+For a door swinging while a shutter moves, enable **Fit lighting corrections → Fit overlapping poses together**. The [joint fit](docs/GeometryStates.md#fit-overlapping-poses-together) spends more time tracing the room and keeps the same runtime file format. It lowered average error on all four example rooms, with individual regressions. Inspect the poses you expect to ship.
+
 Open [Shutters.nlightproject](Examples/Shutters.nlightproject) and choose **Scene → Geometry states → Bake variants**. Swing the door and lift the shutter independently. Export one field with a shared decoder, then use the [C99 example](Examples/state_decode.c) to sample it. The [guide](docs/GeometryStates.md) covers node assignment, runtime weights, measured error and memory use. These models need the v3 reader.
 
 Move the sliders and choose **[Inspect pose…](docs/GeometryStates.md#inspect-a-pose)**. Select a receiver to locate it on the error map, isolate blocked paths or show only the samples that got worse. **Check Metal** compares the portable decoders on those same positions. The `state-compare` command can inspect additional poses from a saved bake without retraining.

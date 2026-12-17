@@ -29,17 +29,22 @@ enum StateCommand {
             let options = Set(args.dropFirst(4))
             let refine = options.contains("--refine-endpoints"), balance = options.contains("--balance-endpoints")
             let condition = options.contains("--condition-decoder")
-            guard options.count == args.count-4, options.subtracting(["--corrections"]).count <= 1,
-                  options.isSubset(of:["--corrections","--refine-endpoints","--balance-endpoints","--condition-decoder"]) else {
+            let correctionOptions: Set<String> = ["--corrections","--joint-corrections"]
+            let joint = options.contains("--joint-corrections")
+            guard options.count == args.count-4, options.intersection(correctionOptions).count <= 1,
+                  options.subtracting(correctionOptions).count <= 1,
+                  options.isSubset(of:correctionOptions.union(["--refine-endpoints","--balance-endpoints","--condition-decoder"])) else {
                 throw StudioError(Engine.help)
             }
             let bake = try GeometryBake(Project.read(data),corrections:options.contains("--corrections"),
-                                        refineEndpoints:refine,balanceEndpoints:balance,conditionDecoder:condition)
+                                        refineEndpoints:refine,balanceEndpoints:balance,conditionDecoder:condition,
+                                        jointCorrections:joint)
             try bake.export(to:URL(fileURLWithPath:args[3]))
             var output = "\(bake.endpointNames.count) variants · \(bake.overlapCount) overlap samples · \(bake.baseBytes) → \(bake.bytes.count) bytes"
             if let extra = bake.correctionBytes, let version = bake.correctionVersion {
                 output += " + \(extra.count) B corrections (NLRC v\(version))"
             }
+            if let count = bake.jointFitPoses { output += "\nJoint fit · \(count) training poses" }
             if condition {
                 output += "\nDecoder pose · " + (bake.decoderPose ?? "Base (no qualifying change)")
                 if let fitted = bake.baseFittedMSE, let dedicated = bake.baseDedicatedMSE {
@@ -54,7 +59,7 @@ enum StateCommand {
                 for result in bake.measuredOverlaps {
                     output += "\n\(result.name) · held-out relative MSE \(metric(result.orderedMSE)) → \(metric(result.correctedMSE)) · \(result.worsened)/\(result.receivers) worse"
                 }
-            } else if options.contains("--corrections") {
+            } else if joint || options.contains("--corrections") {
                 output += "\nNo correction rows fitted. See Report.json for available samples."
             }
             for result in bake.endpointComparisons {

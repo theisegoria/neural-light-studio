@@ -9,6 +9,7 @@ docs/CPUReference.md Sources/Kit/Sampling.swift
 docs/CPUReference.md Tests/KitTests/CPUReferenceTests.swift
 docs/CPUReference.md Tests/KitTests/DoorPatchTests.swift
 docs/Curves.md Tests/KitTests/CurveTests.swift
+docs/GeometryStates.md script/compare_corrections.swift
 docs/Lights.md Tests/KitTests/SceneLightTests.swift
 docs/PhoneLink.md Sources/CompanionLink/LinkProtocol.swift
 docs/Release.md script/release-files.txt

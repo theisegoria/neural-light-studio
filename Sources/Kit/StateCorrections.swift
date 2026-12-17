@@ -20,6 +20,8 @@ struct StateCorrections: Sendable {
     struct Study: Codable, Sendable {
         let bytes, budget, candidateCount, heldOut: Int
         let version: Int?
+        /// Absent on earlier reports and on the independent fit.
+        let jointFitPoses: Int?
         let rows: [Row]
         let checks: [Check]
     }
@@ -31,13 +33,13 @@ struct StateCorrections: Sendable {
         var sum: [Float]
     }
 
-    private struct Candidate {
+    struct Candidate {
         let i, j: Int
         let third: Int?
     }
 
     static func fit(_ state:StateField, geometry:StateGeometry, rows:[LightRow], rays:Int,
-                    train:[Int],held:[Int],gains:[Float],study:Bool) throws -> Self {
+                    train:[Int],held:[Int],gains:[Float],study:Bool,joint:Bool = false) throws -> Self {
         let field = state.file, side = Int(field[8]), layerCount = state.layers
         let maximum = min(65536,Int(field.withUnsafeBytes { $0.loadUnaligned(fromByteOffset:40,as:UInt32.self) })/4)
         let faces = geometry.queries, room = geometry.source
@@ -75,6 +77,16 @@ struct StateCorrections: Sendable {
         }
         // Try triples first so a failed fit still writes the original v1 layout.
         let candidates = triples + pairs + activeRows.prefix(4).map { Candidate(i:$0,j:$0,third:nil) }
+        func receivers(_ candidate: Candidate) throws -> [Int] {
+            let members = candidate.members
+            return try train.filter { id in
+                if id.isMultiple(of: 256) { try Task.checkCancellation() }
+                return members.allSatisfy { active($0,id) }
+            }
+        }
+        let samples = try joint ? candidates.map(receivers) : []
+        var fitted: JointFit?
+        var jointFitPoses = 0
         var payload = Data(), records = [Row]()
         let stride = 1+3*layerCount
         for (index,candidate) in candidates.enumerated() {
@@ -87,33 +99,46 @@ struct StateCorrections: Sendable {
             let allowance = (maximum-32-payload.count)/(v2 ? candidates.count-index : 1)
             let budget = (allowance-rowSize) & ~3
             guard budget >= stride else { continue }
-            let training = train.filter { id in
-                active(i,id) && active(j,id) && (third.map { active($0,id) } ?? true)
-            }
+            let training = try joint ? samples[index] : receivers(candidate)
             guard !training.isEmpty else { continue }
-            var weights = [Float](repeating:0,count:state.count)
-            weights[i] = 1
-            weights[j] = i == j ? 0.5 : 1
-            var mask = rows[i].mask & rows[j].mask
-            if let third {
-                weights[third] = 1
-                mask &= rows[third].mask
-            }
-            let raw = try trace(weights,training)
-            var bins = Array(repeating:Bin(sum:[Float](repeating:0,count:stride-1)),count:v2 ? 192:96)
-            var predicted = [Float](repeating:0,count:stride-1)
-            for (k,id) in training.enumerated() {
-                if k.isMultiple(of:256) { try Task.checkCancellation() }
-                let key = state.components(position(id),faces[id].normal,weights,version:v2 ? 2:1,into:&predicted)
-                bins[key].count += 1
-                for channel in predicted.indices where mask & (1 << (channel/3)) != 0 {
-                    bins[key].sum[channel] += raw[k*(stride+5)+6+channel]-predicted[channel]
+            let format: UInt32 = v2 ? 2 : 1
+            var bins = [Bin]()
+            if joint {
+                // If neither triple survives the byte and support limits, refit
+                // for v1's coarser bins and two-active-state decoder.
+                if fitted?.version != format {
+                    let fit = try fitJoint(state,geometry:geometry,rows:rows,rays:rays,
+                                           candidates:candidates,training:samples,version:format)
+                    jointFitPoses += fit.poses
+                    fitted = fit
+                }
+            } else {
+                var weights = [Float](repeating:0,count:state.count)
+                weights[i] = 1
+                weights[j] = i == j ? 0.5 : 1
+                var mask = rows[i].mask & rows[j].mask
+                if let third {
+                    weights[third] = 1
+                    mask &= rows[third].mask
+                }
+                let raw = try trace(weights,training)
+                bins = Array(repeating:Bin(sum:[Float](repeating:0,count:stride-1)),count:v2 ? 192:96)
+                var predicted = [Float](repeating:0,count:stride-1)
+                for (k,id) in training.enumerated() {
+                    if k.isMultiple(of:256) { try Task.checkCancellation() }
+                    let key = state.components(position(id),faces[id].normal,weights,version:format,into:&predicted)
+                    bins[key].count += 1
+                    for channel in predicted.indices where mask & (1 << (channel/3)) != 0 {
+                        bins[key].sum[channel] += raw[k*(stride+5)+6+channel]-predicted[channel]
+                    }
                 }
             }
             var entries = [(key:Int, score:Float, values:[Float])]()
-            for (key,bin) in bins.enumerated() where bin.count >= 4 {
-                let values = bin.sum.map { $0/Float(bin.count+2) }
-                let score = values.reduce(Float.zero) { $0+$1*$1 }*Float(bin.count)
+            let counts = fitted?.counts[index] ?? bins.map(\.count)
+            for (key,count) in counts.enumerated() where count >= 4 {
+                let values = fitted?.coefficients(row:index,key:key,layers:layerCount)
+                    ?? bins[key].sum.map { $0/Float(count+2) }
+                let score = values.reduce(Float.zero) { $0+$1*$1 }*Float(count)
                 if score > 1e-16 && score.isFinite { entries.append((key,score,values)) }
             }
             let selected = entries.sorted { $0.score != $1.score ? $0.score > $1.score : $0.key < $1.key }
@@ -186,7 +211,8 @@ struct StateCorrections: Sendable {
             }
         }
         return Self(bytes:companion,study:Study(bytes:companion.count,budget:maximum,candidateCount:eligible,
-                        heldOut:held.count,version:records.isEmpty ? nil : version,rows:records,checks:comparisons))
+                        heldOut:held.count,version:records.isEmpty ? nil : version,
+                        jointFitPoses:joint ? jointFitPoses : nil,rows:records,checks:comparisons))
     }
 }
 
