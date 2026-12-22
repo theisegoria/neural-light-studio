@@ -64,7 +64,7 @@ public enum LinkClient {
 
     private static func read(_ frame: Data) throws -> LinkAck {
         guard let ack = try? JSONDecoder().decode(LinkAck.self, from: frame) else { throw LinkError("The Mac's answer could not be read.") }
-        guard ack.ok else { throw LinkError(ack.error ?? "The Mac refused the request.") }
+        guard ack.ok else { throw LinkError(verbatim: ack.error ?? String(localized: "The Mac refused the request.")) }
         return ack
     }
 

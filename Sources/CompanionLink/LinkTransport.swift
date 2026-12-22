@@ -54,8 +54,8 @@ final class LinkChannel: @unchecked Sendable {
 
     private static func describe(_ state: NWConnection.State) -> LinkError {
         if case .failed(let error) = state {
-            if case .tls = error { return LinkError("The Mac's certificate does not match the pairing code, or TLS failed (\(error)).") }
-            return LinkError("The connection failed (\(error)).")
+            if case .tls = error { return LinkError("The Mac's certificate does not match the pairing code, or TLS failed (\(String(describing: error))).") }
+            return LinkError("The connection failed (\(String(describing: error))).")
         }
         return LinkError("The connection was closed.")
     }
@@ -74,7 +74,7 @@ final class LinkChannel: @unchecked Sendable {
                 }
                 let timer = Task { [connection] in
                     do { try await Task.sleep(nanoseconds: UInt64(max(0, seconds) * 1_000_000_000)) } catch { return }
-                    if race.finish(.failure(LinkError(message))) { connection.cancel() }
+                    if race.finish(.failure(LinkError(verbatim:message))) { connection.cancel() }
                 }
                 race.whenFinished { worker.cancel(); timer.cancel() }
             }
@@ -100,7 +100,7 @@ final class LinkChannel: @unchecked Sendable {
     func send(_ data: Data) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             connection.send(content: data, completion: .contentProcessed { error in
-                if let error { continuation.resume(throwing: LinkError("Sending failed (\(error)).")) } else { continuation.resume() }
+                if let error { continuation.resume(throwing: LinkError("Sending failed (\(String(describing: error))).")) } else { continuation.resume() }
             })
         }
     }
@@ -110,7 +110,7 @@ final class LinkChannel: @unchecked Sendable {
         return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data, Error>) in
             connection.receive(minimumIncompleteLength: count, maximumLength: count) { data, _, _, error in
                 if let data, data.count == count { continuation.resume(returning: data) }
-                else if let error { continuation.resume(throwing: LinkError("Receiving failed (\(error)).")) }
+                else if let error { continuation.resume(throwing: LinkError("Receiving failed (\(String(describing: error))).")) }
                 else { continuation.resume(throwing: LinkError("The other side closed the connection.")) }
             }
         }

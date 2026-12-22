@@ -377,24 +377,24 @@ public enum StudioBench {
                 inputs.append(URL(fileURLWithPath:token))
                 continue
             }
-            guard options.insert(token).inserted else { throw StudioError(usage) }
+            guard options.insert(token).inserted else { throw StudioError(verbatim:usage) }
             switch token {
             case "--fail-on-regression": fail = true
             case "--fail-on-confirmed": failConfirmed = true
             case "--out", "--aliases", "--confirm-with":
                 guard let path = args.next(), !path.isEmpty, !path.hasPrefix("--") else {
-                    throw StudioError(usage)
+                    throw StudioError(verbatim:usage)
                 }
                 let url = URL(fileURLWithPath:path)
                 if token == "--out" { output = url }
                 else if token == "--aliases" { aliasFile = url }
                 else { confirmationFile = url }
-            default: throw StudioError(usage)
+            default: throw StudioError(verbatim:usage)
             }
         }
         let fm = FileManager.default
         guard let output, !inputs.isEmpty, !failConfirmed || (!fail && confirmationFile != nil) else {
-            throw StudioError(usage)
+            throw StudioError(verbatim:usage)
         }
         guard !fm.fileExists(atPath:output.path) else {
             throw StudioError("Choose a new report folder. \(output.path) already exists.")
@@ -460,12 +460,12 @@ public enum StudioBench {
         while !args.isEmpty {
             let a = args.removeFirst()
             guard seen.insert(a).inserted, let value = args.first, !value.hasPrefix("--") else {
-                throw StudioError(usage)
+                throw StudioError(verbatim:usage)
             }
             args.removeFirst()
             if a == "--out" { output = URL(fileURLWithPath:value) }
             else if a == "--gate", ["cpu","gpu","long"].contains(value) { gate = value }
-            else { throw StudioError(usage) }
+            else { throw StudioError(verbatim:usage) }
         }
         let destination = output ?? URL(fileURLWithPath:".bench/history.jsonl")
         let (machine,revision,dirty) = try metadata()

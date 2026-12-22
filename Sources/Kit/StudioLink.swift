@@ -5,7 +5,10 @@ import zlib
 
 public struct LinkError: LocalizedError, Sendable {
     let message: String
-    public init(_ message: String) { self.message = message }
+    /// A literal is looked up in the app's string catalog. The command-line
+    /// tool has no catalog and prints the English text.
+    public init(_ message: String.LocalizationValue) { self.message = String(localized:message) }
+    public init(verbatim message: String) { self.message = message }
     public var errorDescription: String? { message }
 }
 
@@ -258,7 +261,7 @@ public enum StudioLink {
                 guard (1...max).contains(count),
                       let data = try StudioLink.read(folder.appendingPathComponent(path),limit:count),
                       data.count == count, StudioLink.checksum(data) == crc else {
-                    throw LinkError("Unexpected byte count or checksum in "+path+".")
+                    throw LinkError("Unexpected byte count or checksum in \(path).")
                 }
                 return data
             }
@@ -467,11 +470,11 @@ public enum StudioLink {
 
     public static func run(_ arguments: [String], tool: String? = nil) throws -> String {
         var args = arguments
-        guard let command = args.first, ["send","status"].contains(command) else { throw LinkError(usage) }
+        guard let command = args.first, ["send","status"].contains(command) else { throw LinkError(verbatim:usage) }
         args.removeFirst()
         var input: URL?
         if command == "send" {
-            guard let path = args.first, !path.hasPrefix("--") else { throw LinkError(usage) }
+            guard let path = args.first, !path.hasPrefix("--") else { throw LinkError(verbatim:usage) }
             input = URL(fileURLWithPath:path)
             args.removeFirst()
         }
@@ -480,11 +483,11 @@ public enum StudioLink {
             let key = args.removeFirst()
             if key == "--scatter", input != nil, !scatter { scatter = true; continue }
             guard key == "--channel" || key == (input == nil ? "--seq" : "--id"), options[key] == nil,
-                  let value = args.first, !value.hasPrefix("--") else { throw LinkError(usage) }
+                  let value = args.first, !value.hasPrefix("--") else { throw LinkError(verbatim:usage) }
             options[key] = value
             args.removeFirst()
         }
-        guard let channel = options["--channel"] else { throw LinkError(usage) }
+        guard let channel = options["--channel"] else { throw LinkError(verbatim:usage) }
         if let asset = input {
             let kind = asset.pathExtension == "terrain" ? "terrain_bundle" : asset.pathExtension
             guard let sender = tool ?? formats[kind]?.tool else { throw LinkError("Unsupported asset.") }
@@ -495,7 +498,7 @@ public enum StudioLink {
             }
             return String(decoding:try encode(ticket),as:UTF8.self)
         }
-        guard let value = options["--seq"], let seq = UInt64(value) else { throw LinkError(usage) }
+        guard let value = options["--seq"], let seq = UInt64(value) else { throw LinkError(verbatim:usage) }
         guard let ack = try status(channel:channel,sequence:seq) else { return "pending" }
         return String(decoding:try encode(ack),as:UTF8.self)
     }

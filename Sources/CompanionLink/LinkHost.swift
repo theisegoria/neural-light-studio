@@ -123,7 +123,7 @@ public final class LinkHost: @unchecked Sendable {
             listener.stateUpdateHandler = { state in
                 switch state {
                 case .ready: race.finish(.success(listener.port?.rawValue ?? 0))
-                case .failed(let error): race.finish(.failure(LinkError("The Mac could not listen (\(error)).")))
+                case .failed(let error): race.finish(.failure(LinkError("The Mac could not listen (\(String(describing: error))).")))
                 case .cancelled: race.finish(.failure(LinkError("Listening was cancelled.")))
                 default: break
                 }

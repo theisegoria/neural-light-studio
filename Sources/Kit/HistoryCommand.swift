@@ -37,7 +37,7 @@ public enum HistoryCommand {
 
     public static func run(_ arguments:[String], tool:String, extensions:Set<String>,
                            validate:(Data,String) throws -> Void) throws -> String {
-        guard arguments.count >= 2 else { throw HistoryError(usage) }
+        guard arguments.count >= 2 else { throw HistoryError(verbatim:usage) }
         let cmd = arguments[0]
         func path(_ s:String) -> URL { URL(fileURLWithPath:s).absoluteURL.standardizedFileURL }
         let url = path(arguments[1])
@@ -53,17 +53,17 @@ public enum HistoryCommand {
         case "extract": accepted = ["--out","--original"]; required = ["--out"]
         case "pack","unpack": accepted = ["--out"]; required = accepted
         case "list","verify","undo","redo": accepted = []; required = []
-        default: throw HistoryError(usage)
+        default: throw HistoryError(verbatim:usage)
         }
         var values = [String:String]()
         var args = arguments.dropFirst(2)
         while let key = args.popFirst() {
-            guard accepted.contains(key), values[key] == nil else { throw HistoryError(usage) }
+            guard accepted.contains(key), values[key] == nil else { throw HistoryError(verbatim:usage) }
             if key == "--original" { values[key] = "1"; continue }
-            guard let value = args.popFirst(), !value.isEmpty, !value.hasPrefix("--") else { throw HistoryError(usage) }
+            guard let value = args.popFirst(), !value.isEmpty, !value.hasPrefix("--") else { throw HistoryError(verbatim:usage) }
             values[key] = value
         }
-        guard required.isSubset(of:values.keys) else { throw HistoryError(usage) }
+        guard required.isSubset(of:values.keys) else { throw HistoryError(verbatim:usage) }
 
         let output = values["--out"].map(path)
         var st = stat()
@@ -121,7 +121,7 @@ public enum HistoryCommand {
             try validate(incoming.current,srcExt)
             try history.record(incoming.current,op:values["--op"]!)
         case "budget":
-            guard let n = Int(values["--bytes"]!) else { throw HistoryError(usage) }
+            guard let n = Int(values["--bytes"]!) else { throw HistoryError(verbatim:usage) }
             try history.setBudget(n)
         case "link":
             let role = values["--role"]!

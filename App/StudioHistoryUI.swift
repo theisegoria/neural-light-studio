@@ -247,7 +247,7 @@ struct StudioHistoryButton: View {
                 let reference = try await Self.prepare(file,project:project,previous:previous,role:key)
                 guard project == document.configuration?.fileURL, id == document.history?.projectId,
                       previous == document.history?.references.first(where:{ $0.role == key }) else {
-                    throw StudioError(String(localized:"This link changed during validation. Try again."))
+                    throw StudioError(verbatim:String(localized:"This link changed during validation. Try again."))
                 }
                 document.addReference(reference)
                 if document.historyIssue == nil { role = ""; presented = true }

@@ -10,7 +10,7 @@ struct StudioDocumentSnapshot: Sendable {
     init(data: Data) throws {
         do { history = try HistoryTimeline(data:data,tool:Studio.cli) }
         catch let issue as HistoryError {
-            throw HistoryError(NSLocalizedString(issue.message,comment:"Opening a project history archive"))
+            throw HistoryError(verbatim:NSLocalizedString(issue.message,comment:"Opening a project history archive"))
         }
         project = try Project.read(history.current)
     }

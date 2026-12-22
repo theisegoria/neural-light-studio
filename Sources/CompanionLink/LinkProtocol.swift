@@ -86,7 +86,10 @@ public enum CompanionLink {
 
 public struct LinkError: Error, LocalizedError, Equatable, Sendable {
     public let message: String
-    public init(_ message: String) { self.message = message }
+    /// A literal is looked up in the app's string catalog. The command-line
+    /// tool has no catalog and prints the English text.
+    public init(_ message: String.LocalizationValue) { self.message = String(localized:message) }
+    public init(verbatim message: String) { self.message = message }
     public var errorDescription: String? { message }
 }
 

@@ -4,6 +4,8 @@ import simd
 public struct StudioError: LocalizedError, Sendable {
     public let message: String
     public init(_ message: String) { self.message = message }
+    /// The shared files use this for text that is not a literal, or is already translated.
+    public init(verbatim message: String) { self.message = message }
     public var errorDescription: String? { message }
 }
 
