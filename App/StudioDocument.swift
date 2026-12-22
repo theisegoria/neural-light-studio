@@ -69,6 +69,14 @@ struct StudioDocumentWriter: DocumentWriter {
         history = try? HistoryTimeline(data:project.encoded(),tool:Studio.cli)
     }
 
+    /// A new document that starts from a project's contents, with its history.
+    init(example snapshot: StudioDocumentSnapshot) {
+        configuration = nil
+        project = snapshot.project
+        history = snapshot.history
+        explained = snapshot.history.enrolled
+    }
+
     func reader(configuration: sending ReadConfiguration) -> sending FileWrapperDocumentReader<StudioDocumentSnapshot> {
         FileWrapperDocumentReader(configuration) { wrapper in
             guard let data = wrapper.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }
