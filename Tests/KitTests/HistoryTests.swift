@@ -196,3 +196,7 @@ private func temporaryHistoryFolder() throws -> URL {
         }
     }
 }
+
+@Test func historyErrorsKeepNumbersPlain() {
+    #expect(HistoryError("Revision \(12345) of \(UInt64(9876543)).").errorDescription == "Revision 12345 of 9876543.")
+}

@@ -262,3 +262,7 @@ private struct Rig {
     #expect(throws: LinkError.self) { try LinkIdentity.loadOrCreate(folder: Shared.folder, secrets: MemorySecretStore(), commonName: "x") }
     #expect(throws: LinkError.self) { try LinkIdentity.read(pkcs12: Data("not a p12".utf8), passphrase: "x") }
 }
+
+@Test func companionLinkErrorsKeepNumbersPlain() {
+    #expect(LinkError("A frame of \(12345) bytes.").message == "A frame of 12345 bytes.")
+}

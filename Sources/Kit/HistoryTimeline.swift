@@ -6,8 +6,11 @@ import Darwin
 public struct HistoryError: LocalizedError, Sendable {
     public let message: String
     /// A literal is looked up in the app's string catalog. The command-line
-    /// tool has no catalog and prints the English text.
-    public init(_ message: String.LocalizationValue) { self.message = String(localized:message) }
+    /// tool has no catalog and prints the English text. The fixed locale leaves
+    /// numbers as 1234, not 1,234, in every region.
+    public init(_ message: String.LocalizationValue) {
+        self.message = String(localized:message,locale:Locale(identifier:"en_US_POSIX"))
+    }
     public init(verbatim message: String) { self.message = message }
     public var errorDescription: String? { message }
 }

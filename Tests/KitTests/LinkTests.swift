@@ -259,3 +259,7 @@ func linkVolumeFixture(_ root: URL) throws -> URL {
     let slots = try StudioLink.slots(root.appendingPathComponent("world"))
     #expect(slots.count == 4)
 }
+
+@Test func linkErrorsKeepNumbersPlain() {
+    #expect(LinkError("Frame \(12345) of \(UInt64(9876543)).").errorDescription == "Frame 12345 of 9876543.")
+}
