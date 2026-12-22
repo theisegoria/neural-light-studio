@@ -52,8 +52,8 @@ public enum StudioLink {
         "nlightcurves": .init("neural-light",1),
         "terrain_bundle": .init("terrain-studio",1,"SLB1"),
         "terrain_scatter": .init("terrain-studio",1,"SLB1"),
-        "svo": .init("svo-bake",1,"SVOB"),
-        "svoedits": .init("svo-bake",1,"SVOE"),
+        "svo": .init("svo-bake",2,"SVOB"),
+        "svoedits": .init("svo-bake",2,"SVOE"),
         "facetrack": .init("face-animation",3,"FTRK"),
         "facestyle": .init("face-animation",3)
     ]
@@ -431,7 +431,7 @@ public enum StudioLink {
         let last = index.last?.seq ?? 0
         guard last < UInt64.max else { throw LinkError("Sequence exhausted. Choose a new channel.") }
         let slot = Slot(seq:last+1,kind:kind,id:id)
-        let ticket = Ticket(format:"studiolink.ticket",schemaVersion:1,seq:slot.seq,tool:tool,toolVersion:"0.1.0",
+        let ticket = Ticket(format:"studiolink.ticket",schemaVersion:1,seq:slot.seq,tool:tool,toolVersion:Studio.version,
                             assetKind:kind,assetId:id,path:slot.file,bytes:payload.count,crc32:crc,
                             formatVersion:major,authority:kind == "terrain_bundle" ? "simulation" : "presentation")
         let expired = index.filter { $0.kind == kind && $0.id == id }.dropLast(31)

@@ -46,6 +46,20 @@ private func temporaryHistoryFolder() throws -> URL {
     try branch.verify()
 }
 
+@Test func persistentHistoryKeepsTheVersionThatCreatedIt() throws {
+    var timeline = try HistoryTimeline(data:historyFixture(0),tool:"terrain-studio")
+    #expect(timeline.createdWith == Studio.version)
+    timeline.enable()
+    try timeline.record(historyFixture(1),op:"Brush Stroke")
+    let current = Data("\"createdWith\":\"\(Studio.version)\"".utf8)
+    var older = try timeline.encoded()
+    let place = try #require(older.range(of:current))
+    older.replaceSubrange(place,with:Data(#""createdWith":"0.0.9""#.utf8))
+    var reopened = try HistoryTimeline(data:older,tool:"terrain-studio")
+    try reopened.record(historyFixture(2),op:"Water")
+    #expect(try HistoryTimeline(data:reopened.encoded(),tool:"terrain-studio").createdWith == "0.0.9")
+}
+
 @Test func persistentHistoryPreservesLegacyTextEncodings() throws {
     let text = #"  {"version":1,"name":"水 💧","decimal":0.3333333333333333}"#
     for encoding: String.Encoding in [.utf8,.utf16,.utf16BigEndian,.utf16LittleEndian,.utf32,.utf32BigEndian,.utf32LittleEndian] {

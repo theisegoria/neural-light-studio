@@ -144,6 +144,15 @@ static inline int sl_decode(const char *p,sl_ticket *t) {
            !strcmp(t->authority,!strcmp(t->assetKind,"terrain_bundle") ? "simulation" : "presentation");
 }
 
+/* Hosts with only the original SVOB and SVOE decoders can opt out before
+ * including the header. This affects just these two presentation kinds. */
+#ifndef SL_SVO_MAX_VERSION
+#define SL_SVO_MAX_VERSION 2
+#endif
+#if SL_SVO_MAX_VERSION != 1 && SL_SVO_MAX_VERSION != 2
+#error "Set SL_SVO_MAX_VERSION to 1 or 2."
+#endif
+
 static inline unsigned sl_version_max(const sl_ticket *t) {
 #define SL_MATCH(K,T,V) if (!strcmp(t->assetKind,K) && !strcmp(t->tool,T)) return V
     SL_MATCH("nmotion","neural-motion",3);
@@ -153,8 +162,8 @@ static inline unsigned sl_version_max(const sl_ticket *t) {
     SL_MATCH("nlightcurves","neural-light",1);
     SL_MATCH("terrain_bundle","terrain-studio",1);
     SL_MATCH("terrain_scatter","terrain-studio",1);
-    SL_MATCH("svo","svo-bake",1);
-    SL_MATCH("svoedits","svo-bake",1);
+    SL_MATCH("svo","svo-bake",SL_SVO_MAX_VERSION);
+    SL_MATCH("svoedits","svo-bake",SL_SVO_MAX_VERSION);
     SL_MATCH("facetrack","face-animation",3);
     SL_MATCH("facestyle","face-animation",3);
 #undef SL_MATCH
@@ -290,8 +299,16 @@ static inline int sl_poll(sl_link *l,sl_ticket *out) {
         l->pending=seq;
         if (memchr(json,0,(size_t)st.st_size) || !sl_decode(json,out) || out->seq!=seq)
             return sl_reject(l,"invalid ticket or authority");
-        if (!out->formatVersion || out->formatVersion>sl_version_max(out))
+        const unsigned maximum=sl_version_max(out);
+        if (!out->formatVersion || out->formatVersion>maximum) {
+            if (maximum && !strcmp(out->tool,"svo-bake")) {
+                char reason[96];
+                snprintf(reason,sizeof(reason),"unsupported %s formatVersion %u (maximum %u)",
+                         out->assetKind,(unsigned)out->formatVersion,maximum);
+                return sl_reject(l,reason);
+            }
             return sl_reject(l,"unsupported formatVersion or asset kind");
+        }
         fd=sl_regular(l->dir,out->path,1073741824);
         l->payload=fd;
         if (fd<0 || fstat(fd,&st) || (uint64_t)st.st_size!=out->bytes)

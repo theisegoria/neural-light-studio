@@ -49,6 +49,21 @@ verify_bundled_runtime() {
     diff -qr "$target/Runtime" "$embedded" || fail "Bundled Runtime differs from published sources."
 }
 
+# Studio.swift holds the only typed version. The app takes its version from the
+# Xcode project, so all of them must agree before anything is built.
+release_version() {
+    local typed declared file
+    typed="$(metadata version)"
+    [[ "$typed" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Expected a three-part Studio.version."
+    [[ "$(plutil -extract CFBundleShortVersionString raw "$root/App/Info.plist")" = '$(MARKETING_VERSION)' ]] ||
+        fail "App/Info.plist must take its version from the project."
+    for file in project.yml "$scheme.xcodeproj/project.pbxproj"; do
+        declared="$(sed -nE 's/^[[:space:]]*MARKETING_VERSION(:| =) "?([^";]+)"?;?$/\2/p' "$root/$file" | sort -u | paste -sd " " -)"
+        [[ "$declared" = "$typed" ]] || fail "$file has version ${declared:-none}, but Studio.version is $typed."
+    done
+    printf '%s\n' "$typed"
+}
+
 # git archive expands the second field. Never pick up a parent repository or
 # use the URL of a developer's fork when packaging a downloaded source tree.
 release_revision() {

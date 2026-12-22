@@ -298,7 +298,7 @@ enum PhotoBench {
         }
         let item = report.calibration == nil ? "light-reference" : "synthetic-" + report.shot
         return try rows.map { name,value,unit,better in
-            let record = StudioBench.Record(runID:runID,format:"studio.bench",schemaVersion:1,tool:Studio.cli,toolVersion:"0.1.0",
+            let record = StudioBench.Record(runID:runID,format:"studio.bench",schemaVersion:1,tool:Studio.cli,toolVersion:Studio.version,
                 gitCommit:commit,dirty:dirty,date:stamp,machine:machine,gate:"photo-compare",metric:name,value:value,
                 unit:unit,better:better,item:item,threshold:nil,seed:0,hash:nil)
             try record.validate()

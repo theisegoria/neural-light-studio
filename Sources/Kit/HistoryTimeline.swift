@@ -308,7 +308,7 @@ public struct HistoryTimeline: Sendable, Equatable {
             steps = []
             cursor = 0
             projectId = UUID()
-            createdWith = "0.1.0"
+            createdWith = Studio.version
             enrolled = false
         }
     }

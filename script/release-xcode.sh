@@ -42,11 +42,10 @@ ext="$(metadata projectExtension)"
 scheme="${name// /}"
 [[ "$scheme" =~ ^[[:alnum:]]+$ && "$cli" =~ ^[a-z0-9-]+$ && "$ext" =~ ^[a-z0-9]+$ ]] || fail "Invalid product metadata."
 [[ "$identifier" =~ ^[A-Za-z0-9.-]+$ ]] || fail "Invalid bundle identifier."
-version="$(plutil -extract CFBundleShortVersionString raw "$root/App/Info.plist")"
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Expected a three-part app version."
 sample="Examples/Sample.$ext"
 source "$root/script/release-payload.sh"
 read_release_files
+version="$(release_version)"
 revision="$(release_revision)"
 for file in "$scheme.xcodeproj/project.pbxproj" Package.swift "$sample" LICENSE NOTICE THIRD_PARTY_NOTICES.md README.md; do
     [[ -s "$root/$file" && ! -L "$root/$file" ]] || fail "Missing or unsafe $file."
@@ -185,6 +184,7 @@ fi
 mkdir "$work/cli-check"
 (
     cd "$work/cli-check"
+    [[ "$("$tool" --version)" = "$cli $version" ]] || fail "The command-line tool reports another version."
     "$tool" --help | grep -F "bench report" >/dev/null || fail "Missing benchmark CLI."
     "$tool" inspect "$stage/$sample" >/dev/null
     "$tool" preview "$stage/$sample" >/dev/null

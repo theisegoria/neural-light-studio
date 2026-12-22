@@ -25,7 +25,7 @@ Wire version 1 uses canonical compact UTF-8 JSON with sorted ASCII keys and unes
 | neural-light | nlight 1–3, nlightcurves 1 | presentation |
 | terrain-studio | terrain_bundle 1 | simulation |
 | terrain-studio | terrain_scatter 1 | presentation |
-| svo-bake | svo 1, svoedits 1 | presentation |
+| svo-bake | svo 1–2, svoedits 1–2 | presentation |
 | face-animation | facetrack 1–3, facestyle 1–3 | presentation |
 
 The sender and inspection host recognise the optional NMOT 3 recovery set, NSKN 4 reaction data and NLGT 3 geometry table. The link verifies transport integrity and the declared format version. An engine must still check every model with the corresponding reader before swapping it. Hosts with older decoders should reject the update and keep their previous asset.
@@ -39,6 +39,14 @@ A channel-wide writer lock serialises sequence assignment across tools and proce
 Keep the most recent 32 records per kind and asset ID, including acknowledged records. A channel supports at most 4,096 retained records. Pruning follows publication. A long-paused consumer can miss superseded assets. Copy or open the needed payload promptly. Counts and CRC-32/ISO-HDLC cover the exact bytes at the ticket path. Maximum payload size is 1 GiB.
 
 A final acknowledgement in `ack-N.json` contains `format` equal to `studiolink.ack`, `schemaVersion` 1, `seq`, `status` equal to `applied` or `rejected`, and a short printable ASCII `message`. Publish it only after the operation has succeeded or failed definitively. An absent acknowledgement is pending while the sequence remains in the head.
+
+## Voxel snapshots and edit logs
+
+A sender reads the major version from the original SVOB or SVOE header. A version 2 stream retains the directory, generations, empty entries and chunk checksums. A version 2 log carries brick samples. Both travel byte for byte, in the same ordered queue as version 1. Ticket schema 1 and the presentation authority remain unchanged. Sending a file never converts it.
+
+Set `SL_SVO_MAX_VERSION` to 1 before including the C header in a host with v1 decoders only. Such a host rejects a v2 update with the kind, offered version and maximum supported version in the acknowledgement and continues polling. The default maximum is 2 for both voxel kinds. Older unmodified headers continue to reject v2 with their original generic message.
+
+The host checks the complete octree or edit log before applying a ticket. Check SVOE against the CRC and length of the canonical unedited SVOB v1 base and the expected logical edit count. A stream generation is separate from the channel sequence and the edit count. Keep the last valid scene until the host has validated and installed the update.
 
 ## Terrain
 

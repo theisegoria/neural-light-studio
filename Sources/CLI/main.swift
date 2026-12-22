@@ -3,7 +3,8 @@ import StudioKit
 
 let args = Array(CommandLine.arguments.dropFirst())
 let usage = """
-\(Studio.name)
+\(Studio.name) \(Studio.version)
+  \(Studio.cli) --version
   \(Studio.cli) demo --out sample.\(Studio.projectExtension)
   \(Studio.cli) inspect <project>
   \(Studio.cli) preview <project>
@@ -30,6 +31,8 @@ func execute() throws -> String {
     switch args.first {
     case nil, "-h", "help", "--help":
         return usage
+    case "--version" where args.count == 1:
+        return "\(Studio.cli) \(Studio.version)"
     case "demo" where args.count == 3 && args[1] == "--out":
         try Project().encoded().write(to: URL(fileURLWithPath: args[2]), options: .atomic)
         return args[2]

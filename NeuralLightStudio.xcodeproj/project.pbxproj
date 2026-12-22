@@ -20,6 +20,7 @@
 		1A98EE3C7EAC27269B0C95F5 /* RoomScan.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62DC2BD49B5EAF1F91E2534E /* RoomScan.swift */; };
 		1D8C0AEA210D0ED50BE9AB99 /* CurveTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 794EEFB28A436A3907842267 /* CurveTests.swift */; };
 		1E420CF0063696E813B62171 /* LightControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEFF492CA57073DCC1E2E719 /* LightControls.swift */; };
+		1E99013075B2FA0AD5AC2F98 /* VersionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92DF91D75D7D6523E648D6DC /* VersionTests.swift */; };
 		253A14996C42EA0ECB77F8E8 /* ProbeComparison.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E4393E2C9D81173A3100306 /* ProbeComparison.swift */; };
 		26A872C1A7837A298ADF529B /* JointCorrectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30818D04FBFA2DC8D1BD782 /* JointCorrectionTests.swift */; };
 		274BF5F7B423230D994C1B95 /* libNeuralLightStudioCompanionFormat.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 325232525690B2C0BB49DFD4 /* libNeuralLightStudioCompanionFormat.a */; };
@@ -367,6 +368,7 @@
 		8D8E2DA04BA4B0F8BBE8A017 /* test.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = test.sh; sourceTree = "<group>"; };
 		911DDF4DE98195DE7B100D58 /* NeuralLightStudioTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = NeuralLightStudioTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		9241C66FC7FFD8CF85D6A76C /* StateCommand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StateCommand.swift; sourceTree = "<group>"; };
+		92DF91D75D7D6523E648D6DC /* VersionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VersionTests.swift; sourceTree = "<group>"; };
 		95108FAFD50686C0C0501221 /* GeometryStates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeometryStates.swift; sourceTree = "<group>"; };
 		9732BD6FB73FBEE8CD1C6EE3 /* Package.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Package.swift; sourceTree = "<group>"; };
 		98CC8365848FFE01C911EFF5 /* radiance.f32 */ = {isa = PBXFileReference; path = radiance.f32; sourceTree = "<group>"; };
@@ -438,6 +440,7 @@
 		F6B8568BA241A258F856D4D3 /* BenchMeasurements.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BenchMeasurements.swift; sourceTree = "<group>"; };
 		FA5511F4A0D9320DBCABA2AE /* quality.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = quality.sh; sourceTree = "<group>"; };
 		FC45199DB13E6371BA7C11B3 /* CaptureTransferTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureTransferTests.swift; sourceTree = "<group>"; };
+		FC6EFA6FE1C1CF84E4DCD9CB /* compare_corrections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = compare_corrections.swift; sourceTree = "<group>"; };
 		FD4DCA20ED8C723FF9C80225 /* PoseInspectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoseInspectionTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -550,6 +553,7 @@
 				C9E16BD8ACE36D51157E0435 /* check_companion_link.sh */,
 				2F570905B32DD8116229C07C /* check_link.sh */,
 				7AF78FEBDE57C4385F1293E0 /* companion-link-1.0.sha256 */,
+				FC6EFA6FE1C1CF84E4DCD9CB /* compare_corrections.swift */,
 				FA5511F4A0D9320DBCABA2AE /* quality.sh */,
 				07788F29A7C1DA2ACEEF4DE1 /* release-files.txt */,
 				84474DA38EC4A30DE59BA4E8 /* release-links.txt */,
@@ -733,6 +737,7 @@
 				07F783FB5FAEE7F440FA503F /* ReferenceTests.swift */,
 				1751352B047BFAECAB59984C /* SceneLightTests.swift */,
 				BCDF51EFE06549E517880BE0 /* ThemeTests.swift */,
+				92DF91D75D7D6523E648D6DC /* VersionTests.swift */,
 				A238E94006519952DAE31F0D /* WideFieldTests.swift */,
 			);
 			path = KitTests;
@@ -1197,6 +1202,7 @@
 				85E7119E9FC97629D192C240 /* ReferenceTests.swift in Sources */,
 				08D37594C7862CBEAD9F40C2 /* SceneLightTests.swift in Sources */,
 				0E070399F4BA51CC47777A1A /* ThemeTests.swift in Sources */,
+				1E99013075B2FA0AD5AC2F98 /* VersionTests.swift in Sources */,
 				3A6AB08A4B6DFC08657A0780 /* WideFieldTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
