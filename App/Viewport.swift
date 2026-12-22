@@ -101,7 +101,7 @@ struct Viewport: NSViewRepresentable {
         encoder.endEncoding()
     }
 
-    #if DEBUG
+    // test.sh checks the Debug app and release.sh the app inside the disk image.
     // A background -g launch may never acquire a drawable. Exercise the same vertex buffer,
     // shaders and encoding path in a texture and inspect its contents after GPU completion.
     static func verifySample(_ snapshot: Project) {
@@ -129,7 +129,7 @@ struct Viewport: NSViewRepresentable {
         }
         try? String(ProcessInfo.processInfo.processIdentifier).write(toFile: receipt + ".pid", atomically: true, encoding: .utf8)
         try? result.write(toFile: receipt, atomically: true, encoding: .utf8)
-        // This debug-only process is dedicated to the copied fixture. AppKit can
+        // The script started this process for the copied sample only. AppKit can
         // defer quit requests made during document loading indefinitely.
         exit(result.hasPrefix("Sample: Metal frame completed") ? EXIT_SUCCESS : EXIT_FAILURE)
     }
@@ -177,5 +177,4 @@ struct Viewport: NSViewRepresentable {
         }
         return count / 3
     }
-    #endif
 }

@@ -105,9 +105,8 @@ struct StudioDocumentWriter: DocumentWriter {
         offerHistory = false
         explained = snapshot.history.enrolled
         restoreGeneration += 1
-        #if DEBUG
+        // Does nothing unless a test or release script asked for a launch check.
         Renderer.verifySample(snapshot.project)
-        #endif
     }
 
     @MainActor private func ready(_ undo: UndoManager) -> Bool {
