@@ -464,7 +464,7 @@ public enum StudioBench {
             }
             args.removeFirst()
             if a == "--out" { output = URL(fileURLWithPath:value) }
-            else if a == "--gate", ["cpu","gpu","long"].contains(value) { gate = value }
+            else if a == "--gate", ["cpu","gpu"].contains(value) { gate = value }
             else { throw StudioError(verbatim:usage) }
         }
         let destination = output ?? URL(fileURLWithPath:".bench/history.jsonl")

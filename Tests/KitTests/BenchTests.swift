@@ -83,3 +83,17 @@ private func observation(_ value: Double, day: Int = 1, machine: String = "one",
     #expect(throws:StudioError.self) { try StudioBench.run(args) }
     #expect(try Data(contentsOf:out.appendingPathComponent("index.md")) == Data(board.markdown.utf8))
 }
+
+/// A gate this tool cannot run gets the same message as a misspelt one.
+@Test func benchmarkOnlyParsesRunnableGates() {
+    for gate in ["long","unknown"] {
+        do {
+            _ = try StudioBench.run(["--gate",gate])
+            Issue.record("Accepted an unsupported gate")
+        } catch let error as StudioError {
+            #expect(error.message == StudioBench.usage)
+        } catch {
+            Issue.record("Unexpected error: \(error)")
+        }
+    }
+}
