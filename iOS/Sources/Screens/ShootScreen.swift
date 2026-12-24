@@ -29,6 +29,7 @@ struct ShootScreen: View {
                             .disabled(newLamp.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
                 }
+                .disabled(model.busy)
                 Section {
                     Button {
                         Task { await model.shoot() }
@@ -42,6 +43,14 @@ struct ShootScreen: View {
                 }
                 Section("This capture") {
                     if model.draft.shots.isEmpty { Text("No shots yet.").foregroundStyle(.secondary) }
+                    else {
+                        ProgressView(value: Double(model.shotBytes), total: Double(model.captureByteLimit)) {
+                            LabeledContent("Shot files", value: ByteCountFormatter.string(fromByteCount: Int64(model.shotBytes), countStyle: .binary))
+                        }
+                        .accessibilityIdentifier("draft-shot-size")
+                        Text("The 1 GiB capture limit also includes the room and lights.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                     ForEach(model.draft.shots) { shot in
                         LabeledContent("Shot \(shot.id)", value: shot.lampsOn.isEmpty ? "no lamps" : shot.lampsOn.joined(separator: ", "))
                             .accessibilityIdentifier("shot-" + shot.id)
@@ -51,7 +60,7 @@ struct ShootScreen: View {
                         .disabled(model.draft.shots.isEmpty || model.busy)
                         .accessibilityIdentifier("save-capture")
                     Button("Discard", role: .destructive) { model.discardDraft() }
-                        .disabled(model.draft.shots.isEmpty && model.draft.room.isEmpty)
+                        .disabled(model.busy || (model.draft.shots.isEmpty && model.draft.room.isEmpty))
                 }
             }
             .navigationTitle("Shoot")

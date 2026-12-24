@@ -80,16 +80,27 @@ struct CaptureSettings: Equatable {
     var surfaceColors: [String: SIMD3<Float>] = [:]
     var notes = ""
     /// A library capture opened for review, or nil to review the draft.
-    var opened: CaptureContent?
+    private var review: (source: StoredCapture, content: CaptureContent)?
+    var opened: CaptureContent? {
+        guard let review, store.captures.contains(review.source) else { return nil }
+        return review.content
+    }
+    var reviewID: String? { opened == nil ? nil : review?.source.id }
+    func closeReview() { review = nil }
     var busy = false
     var message: String?
     private var draftFolder: URL?
     private var entries: [(path: String, role: String)] = []
     private var anyNonLinear = false
+    let captureByteLimit: Int
+    private(set) var shotBytes = 0
+    @ObservationIgnored private var roomBytes: Int? = 0
 
-    init(source: any CaptureSource, store: CaptureStore = CaptureStore()) {
+    init(source: any CaptureSource, store: CaptureStore = CaptureStore(),
+         captureByteLimit: Int = CaptureBundle.maximumBytes) {
         self.source = source
         self.store = store
+        self.captureByteLimit = min(CaptureBundle.maximumBytes, max(1, captureByteLimit))
         settings = CaptureSettings.load()
         firstRunDone = UserDefaults.standard.bool(forKey: "firstRunDone")
     }
@@ -147,17 +158,26 @@ struct CaptureSettings: Equatable {
         busy = true
         defer { busy = false }
         do {
+            let litLamps = lamps.filter(\.isOn).map(\.name)
             let input = try await source.shoot(plan)
             let name = LightReferenceInfo.shotName(draft.shots.count + 1)
             let directory = try folder()
-            let output = try await Task.detached(priority: .userInitiated) {
-                try ShotPipeline.assemble(input, shot: name, into: directory)
+            let room = draft.room, cachedRoomBytes = roomBytes, lights = placedLamps
+            let remaining = captureByteLimit - shotBytes
+            let (output, meshBytes) = try await Task.detached(priority: .userInitiated) {
+                let meshBytes = try cachedRoomBytes ?? RoomGLTF.room(room).count
+                let lightBytes = lights.isEmpty ? 0 : try RoomGLTF.lights(lights).count
+                let shot = try ShotPipeline.assemble(input, shot: name, into: directory,
+                                                     remainingBytes: remaining - meshBytes - lightBytes)
+                return (shot, meshBytes)
             }.value
+            if cachedRoomBytes == nil, room == draft.room { roomBytes = meshBytes }
+            shotBytes += output.bytes
             entries += output.entries
             anyNonLinear = anyNonLinear || !output.linear
             draft.shots.append(ShotSummary(id: name, radiance: output.radiance, camera: output.camera,
-                                           lampsOn: lamps.filter(\.isOn).map(\.name), linear: output.linear))
-            opened = nil
+                                           lampsOn: litLamps, linear: output.linear))
+            closeReview()
             message = output.linear ? "Shot \(name) merged from \(input.brackets.count) brackets."
                 : "Shot \(name) is from a processed format and is not linear."
         } catch { message = error.localizedDescription }
@@ -169,19 +189,30 @@ struct CaptureSettings: Equatable {
         defer { busy = false }
         do {
             let anchors = try await source.scanRoom()
-            let colors = surfaceColors
-            let result = try await Task.detached(priority: .userInitiated) {
-                try RoomScan.merge(anchors, colors: colors)
+            let colors = surfaceColors, lights = placedLamps
+            let remaining = captureByteLimit - shotBytes
+            let (result, meshBytes) = try await Task.detached(priority: .userInitiated) {
+                let result = try RoomScan.merge(anchors, colors: colors)
+                let meshBytes = result.surfaces.isEmpty ? 0 : try RoomGLTF.room(result.surfaces).count
+                let lightBytes = lights.isEmpty ? 0 : try RoomGLTF.lights(lights).count
+                guard meshBytes <= remaining - lightBytes else {
+                    throw SourceError("This room would exceed the capture size limit. The draft is unchanged. Save your shots before scanning again.")
+                }
+                return (result, meshBytes)
             }.value
+            roomBytes = meshBytes
             draft.room = result.surfaces
-            opened = nil
+            closeReview()
             message = "Room: \(result.triangles) triangles from \(result.sourceTriangles), cells of \(String(format: "%.0f", result.cellSize * 100)) cm."
         } catch { message = error.localizedDescription }
     }
 
     func setBaseColor(_ color: SIMD3<Float>, for surface: String) {
         surfaceColors[surface] = color
-        for i in draft.room.indices where draft.room[i].name == surface { draft.room[i].baseColor = color }
+        for i in draft.room.indices where draft.room[i].name == surface {
+            draft.room[i].baseColor = color
+            roomBytes = nil
+        }
     }
 
     func setGrayCard(shot: String, rgb: SIMD3<Float>) {
@@ -194,6 +225,7 @@ struct CaptureSettings: Equatable {
 
     /// Seals the draft into a bundle and moves it into the library.
     func saveCapture(now: Date = Date()) {
+        guard !busy else { return }
         guard !draft.shots.isEmpty else { message = "Take at least one shot first."; return }
         do {
             let directory = try folder()
@@ -221,26 +253,41 @@ struct CaptureSettings: Equatable {
                               capabilities: source.capabilities.names),
                 clock: .init(source: source.isReplay ? "replay" : "ARFrame.timestamp", unit: "s"),
                 notes: trimmed.isEmpty ? nil : trimmed, studio: studio)
-            try CaptureBundle.seal(directory, entries: all, manifest: manifest)
+            let sealed = try CaptureBundle.seal(directory, entries: all, manifest: manifest)
             let formatter = DateFormatter()
             formatter.locale = Locale(identifier: "en_US_POSIX")
             formatter.dateFormat = "yyyyMMdd-HHmmss"
-            let stored = try store.adopt(directory, name: "Room-" + formatter.string(from: now))
+            let stored = try store.adopt(sealed, name: "Room-" + formatter.string(from: now))
             discardDraft()
             message = "Saved \(stored.url.lastPathComponent)."
         } catch { message = error.localizedDescription }
     }
 
     func discardDraft() {
+        guard !busy else { return }
         if let draftFolder { try? FileManager.default.removeItem(at: draftFolder) }
         draftFolder = nil
         entries = []
+        shotBytes = 0
+        roomBytes = 0
         anyNonLinear = false
+        notes = ""
+        surfaceColors = [:]
         draft = CaptureContent(title: "New capture")
     }
 
-    func open(_ capture: StoredCapture) {
-        do { opened = try CaptureContent(bundle: CaptureBundle(url: capture.url), title: capture.url.deletingPathExtension().lastPathComponent) }
-        catch { message = error.localizedDescription }
+    func open(_ capture: StoredCapture) -> Bool {
+        closeReview()
+        do {
+            try store.checkCurrent(capture)
+            let content = try CaptureContent(bundle: CaptureBundle(url: capture.url), title: capture.url.deletingPathExtension().lastPathComponent)
+            review = (capture, content)
+            message = nil
+            return true
+        } catch {
+            store.reload()
+            message = error.localizedDescription
+            return false
+        }
     }
 }

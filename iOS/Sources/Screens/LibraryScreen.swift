@@ -1,13 +1,27 @@
 import CompanionFormat
+import CoreTransferable
 import SwiftUI
+import UniformTypeIdentifiers
+
+private struct CaptureShare: Transferable {
+    let capture: StoredCapture
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: UTType(exportedAs: CaptureBundle.format, conformingTo: .package)) { item in
+            SentTransferredFile(try item.capture.checkedURL())
+        }
+    }
+}
 
 struct LibraryScreen: View {
     @Environment(AppModel.self) private var model
+    @State private var libraryError: String?
     var showReview: () -> Void
 
     var body: some View {
         NavigationStack {
             List {
+                if let libraryError { Text(libraryError).foregroundStyle(.red) }
                 if model.store.captures.isEmpty {
                     Text("No captures on this iPhone yet.").foregroundStyle(.secondary)
                 }
@@ -17,20 +31,29 @@ struct LibraryScreen: View {
                         Text("\(capture.created.formatted(date: .abbreviated, time: .shortened)) · \(capture.shots) shot\(capture.shots == 1 ? "" : "s") · \(ByteCountFormatter.string(fromByteCount: Int64(capture.bytes), countStyle: .file))")
                             .font(.footnote).foregroundStyle(.secondary)
                         HStack {
-                            Button("Review") { model.open(capture); showReview() }
+                            Button("Review") {
+                                if model.open(capture) { libraryError = nil; showReview() }
+                                else { libraryError = model.message }
+                            }
                                 .accessibilityIdentifier("review-" + capture.id)
                             Spacer()
                             // The bundle is a folder with a declared package type, so the
                             // share sheet sends it whole through AirDrop or Files.
-                            ShareLink("Share", item: capture.url)
+                            ShareLink("Share", item: CaptureShare(capture: capture),
+                                      preview: SharePreview(capture.url.lastPathComponent))
                                 .accessibilityIdentifier("send-" + capture.id)
                         }
                         .buttonStyle(.bordered)
-                        NavigationLink("Send to Mac") { MacsScreen(capture: capture.url) }
+                        NavigationLink("Send to Mac") { MacsScreen(capture: capture) }
                             .accessibilityIdentifier("local-send-" + capture.id)
                     }
                     .accessibilityIdentifier("capture-row")
-                    .swipeActions { Button("Delete", role: .destructive) { model.store.delete(capture) } }
+                    .swipeActions {
+                        Button("Delete", role: .destructive) {
+                            do { try model.store.delete(capture); libraryError = nil }
+                            catch { libraryError = error.localizedDescription }
+                        }
+                    }
                 }
             }
             .navigationTitle("Library")
@@ -43,6 +66,9 @@ struct LibraryScreen: View {
                 }
             }
             .onAppear { model.store.reload() }
+            .onChange(of: model.store.captures) {
+                if model.opened == nil { model.closeReview() }
+            }
         }
     }
 }
@@ -50,6 +76,8 @@ struct LibraryScreen: View {
 struct SettingsScreen: View {
     @Environment(AppModel.self) private var model
     @State private var confirming = false
+    @State private var pendingDeletion: [StoredCapture] = []
+    @State private var deletionError: String?
 
     var body: some View {
         @Bindable var model = model
@@ -74,7 +102,11 @@ struct SettingsScreen: View {
                 LabeledContent("Captures", value: "\(model.store.captures.count)")
                 LabeledContent("Storage used", value: ByteCountFormatter.string(fromByteCount: Int64(model.store.storageBytes), countStyle: .file))
                     .accessibilityIdentifier("storage-used")
-                Button("Delete All Captures", role: .destructive) { confirming = true }
+                if let deletionError { Text(deletionError).foregroundStyle(.red) }
+                Button("Delete All Captures", role: .destructive) {
+                    pendingDeletion = model.store.captures
+                    confirming = true
+                }
                     .disabled(model.store.captures.isEmpty)
                     .accessibilityIdentifier("delete-all")
             }
@@ -84,7 +116,10 @@ struct SettingsScreen: View {
         }
         .navigationTitle("Settings")
         .confirmationDialog("Delete every capture on this iPhone? This cannot be undone.", isPresented: $confirming, titleVisibility: .visible) {
-            Button("Delete All", role: .destructive) { model.store.deleteAll() }
+            Button("Delete All", role: .destructive) {
+                do { try model.store.deleteAll(confirmed: pendingDeletion); deletionError = nil }
+                catch { deletionError = error.localizedDescription }
+            }
         }
     }
 }

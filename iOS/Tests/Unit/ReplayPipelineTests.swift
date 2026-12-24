@@ -28,6 +28,7 @@ import Testing
     let input = try await source.shoot(BracketPlan(count: 3, stepEV: 2, mergedWidth: 1024))
     #expect(input.brackets.count == 3 && input.linear)
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("shot-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
     let output = try ShotPipeline.assemble(input, shot: "01", into: folder)
     let known = try SyntheticLightReference.knownRadiance()
     for y in 0..<known.height {
@@ -41,6 +42,61 @@ import Testing
     #expect(output.entries.map(\.role) == ["raw", "raw", "raw", "hdr", "camera"])
     #expect(output.camera.exposureTimes == SyntheticLightReference.exposureTimes && output.camera.poseSource == "replay")
     #expect(model.maxBrackets == 3)
+}
+
+@MainActor @Test func shotBudgetCountsEveryFileBeforeCreatingTheShotFolder() async throws {
+    let (_, source) = try replayModel()
+    let input = try await source.shoot(BracketPlan(count: 3, stepEV: 2, mergedWidth: 1024))
+    let fm = FileManager.default
+    let folder = fm.temporaryDirectory.appendingPathComponent("budget-" + UUID().uuidString)
+    defer { try? fm.removeItem(at: folder) }
+    let first = try ShotPipeline.assemble(input, shot: "01", into: folder)
+    let payload = try first.entries.map { try Data(contentsOf: folder.appendingPathComponent($0.path)) }
+    let bytes = payload.reduce(0) { $0 + $1.count }
+    #expect(first.bytes == bytes)
+    for limit in [0, bytes - 1] {
+        #expect(throws: SourceError.self) {
+            try ShotPipeline.assemble(input, shot: "02", into: folder, remainingBytes: limit)
+        }
+        #expect(!fm.fileExists(atPath: folder.appendingPathComponent("shots/02").path))
+    }
+    let second = try ShotPipeline.assemble(input, shot: "02", into: folder, remainingBytes: bytes)
+    #expect(second.bytes == bytes)
+    for (entry, original) in zip(first.entries, payload) {
+        #expect(try Data(contentsOf: folder.appendingPathComponent(entry.path)) == original)
+    }
+}
+
+@MainActor @Test func rejectedBracketSetKeepsEarlierShotsAndRoomSaveable() async throws {
+    let (probe, source) = try replayModel()
+    defer { probe.discardDraft() }
+    await probe.shoot()
+    await probe.scanRoom()
+    try #require(probe.shotBytes > 0 && !probe.draft.room.isEmpty)
+    let room = try RoomGLTF.room(probe.draft.room).count
+    let lights = try RoomGLTF.lights(probe.placedLamps).count
+    // A tiny fixture exercises the exact one-byte-over boundary with no large allocation.
+    let limit = 2 * probe.shotBytes + room + lights - 1
+    let model = AppModel(source: source, store: probe.store, captureByteLimit: limit)
+    defer {
+        model.discardDraft()
+        try? FileManager.default.removeItem(at: model.store.root)
+    }
+    model.lamps = probe.lamps
+    await model.scanRoom()
+    await model.shoot()
+    let previous = model.draft
+    try #require(previous.shots.count == 1 && !previous.room.isEmpty)
+    await model.shoot()
+    #expect(model.message?.contains("size limit") == true)
+    #expect(!model.busy && model.draft == previous && model.shotBytes == probe.shotBytes)
+    model.saveCapture()
+    let stored = try #require(model.store.captures.first)
+    let bundle = try CaptureBundle(url: stored.url)
+    #expect(bundle.totalBytes == probe.shotBytes + room + lights)
+    #expect(LightReferenceInfo.shots(bundle.manifest) == ["01"])
+    #expect(!FileManager.default.fileExists(atPath: stored.url.appendingPathComponent("shots/02").path))
+    #expect(model.shotBytes == 0 && model.draft.shots.isEmpty)
 }
 
 @MainActor @Test func aReplayedCaptureSavesAsAValidBundleWithRoomAndLamps() async throws {
@@ -72,8 +128,66 @@ import Testing
     let reviewed = try CaptureContent(bundle: bundle, title: "saved")
     #expect(reviewed.shots.count == 2 && reviewed.room.count == 6 && reviewed.lamps.count == 2)
     #expect(model.store.storageBytes == bundle.totalBytes)
-    model.store.deleteAll()
+    #expect(model.notes.isEmpty && model.surfaceColors.isEmpty)
+    try model.store.deleteAll(confirmed: model.store.captures)
     #expect(model.store.captures.isEmpty && !FileManager.default.fileExists(atPath: stored.url.path))
+}
+
+@MainActor @Test func busyDraftCannotBeSavedOrDiscardedDuringCapture() async throws {
+    let (model, _) = try replayModel()
+    await model.shoot()
+    let draft = model.draft
+    #expect(draft.shots.count == 1)
+    model.busy = true
+    model.discardDraft()
+    model.saveCapture()
+    #expect(model.draft == draft && model.store.captures.isEmpty)
+    model.busy = false
+    model.discardDraft()
+    #expect(model.draft.shots.isEmpty)
+}
+
+@MainActor @Test func libraryCopiesStaySeparateAndOldRowsCannotRemoveReplacements() throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    defer { try? fm.removeItem(at: root) }
+    let store = CaptureStore(root: root)
+    let first = root.appendingPathComponent("A.lightreference", isDirectory: true)
+    let second = root.appendingPathComponent("B.lightreference", isDirectory: true)
+    let bundle = try SyntheticLightReference.write(to: first)
+    try bundle.copy(to: second)
+    store.reload()
+    #expect(Set(store.captures.map(\.id)).count == 2)
+    #expect(store.storageBytes == bundle.totalBytes * 2)
+    #expect(try store.importCopy(of: bundle, name: "Replay") == nil)
+    let old = try #require(store.captures.first { $0.url.lastPathComponent == first.lastPathComponent })
+    try fm.moveItem(at: first, to: root.appendingPathComponent("backup"))
+    try CaptureBundle(url: second).copy(to: first)
+    #expect(throws: CaptureError.self) { try old.checkedURL() }
+    #expect(throws: CaptureError.self) { try store.delete(old) }
+    #expect(try CaptureBundle(url: first).manifest == bundle.manifest)
+    #expect(!store.captures.contains(old))
+    let current = try #require(store.captures.first { $0.url.lastPathComponent == first.lastPathComponent })
+    try store.delete(current)
+    #expect(store.captures.count == 1 && fm.fileExists(atPath: second.path))
+}
+
+@MainActor @Test func changedLibraryInvalidatesDeleteAllBeforeRemovingAnything() throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    defer { try? fm.removeItem(at: root) }
+    let store = CaptureStore(root: root)
+    let first = root.appendingPathComponent("A.lightreference", isDirectory: true)
+    let second = root.appendingPathComponent("B.lightreference", isDirectory: true)
+    let bundle = try SyntheticLightReference.write(to: first)
+    store.reload()
+    let confirmed = store.captures
+    try bundle.copy(to: second)
+    #expect(throws: CaptureError.self) { try store.deleteAll(confirmed: confirmed) }
+    #expect(store.captures.count == 2)
+    #expect(fm.fileExists(atPath: first.path) && fm.fileExists(atPath: second.path))
+    try store.deleteAll(confirmed: store.captures)
+    #expect(store.captures.isEmpty)
 }
 
 @MainActor @Test func savingWithoutAShotIsRefusedAndLampNamesStayUnique() throws {
@@ -83,6 +197,26 @@ import Testing
     model.addLamp(named: "Warm lamp")
     model.addLamp(named: "  Desk  ")
     #expect(model.lamps.map(\.name) == ["Warm lamp", "Cool lamp", "Desk"])
+}
+
+@MainActor @Test func reviewReturnsToTheDraftWhenAnOpenedCaptureDisappears() throws {
+    let (model, _) = try replayModel()
+    let store = model.store
+    defer { try? FileManager.default.removeItem(at: store.root) }
+    let first = store.root.appendingPathComponent("A.lightreference", isDirectory: true)
+    let second = store.root.appendingPathComponent("B.lightreference", isDirectory: true)
+    let bundle = try SyntheticLightReference.write(to: first)
+    try bundle.copy(to: second)
+    store.reload()
+    let a = try #require(store.captures.first { $0.url.lastPathComponent == first.lastPathComponent })
+    let b = try #require(store.captures.first { $0.url.lastPathComponent == second.lastPathComponent })
+    #expect(model.open(a))
+    try FileManager.default.removeItem(at: second)
+    #expect(!model.open(b))
+    #expect(model.opened == nil && model.content == model.draft)
+    #expect(model.open(a))
+    try store.delete(a)
+    #expect(model.opened == nil && model.content == model.draft)
 }
 
 @Test func toneMappingMarksFlaggedPixels() throws {

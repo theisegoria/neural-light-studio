@@ -41,7 +41,7 @@ struct ReviewScreen: View {
                         .accessibilityIdentifier("shot-picker")
                     }
                     if model.opened != nil {
-                        Button("Back to the Capture in Progress") { model.opened = nil }
+                        Button("Back to the Capture in Progress") { model.closeReview() }
                     }
                 }
                 if let shot {
@@ -86,13 +86,18 @@ struct ReviewScreen: View {
                     }
                     if !content.room.isEmpty || shot.camera.hasPose {
                         Section("Pose in the room") {
-                            PlanView(surfaces: content.room, lamps: content.lamps.isEmpty ? model.placedLamps : content.lamps,
+                            PlanView(surfaces: content.room, lamps: model.opened == nil ? model.placedLamps : content.lamps,
                                      cameras: [shot.camera])
                         }
                     }
                 }
             }
             .navigationTitle("Review")
+            .onChange(of: model.reviewID) {
+                shotID = ""
+                sampleTarget = ""
+                lastSample = ""
+            }
         }
     }
 }

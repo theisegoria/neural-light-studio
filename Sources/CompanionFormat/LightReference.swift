@@ -49,9 +49,10 @@ public struct LightReferenceInfo: Codable, Sendable, Equatable {
 
     func validate(_ manifest: CaptureManifest) throws {
         guard units == "relative" else { throw CaptureError("Light Reference captures use relative units.") }
-        let shots = Self.shots(manifest)
+        let shots = Set(Self.shots(manifest))
         guard !shots.isEmpty else { throw CaptureError("The capture has no shot with a camera file.") }
-        for shot in shots where manifest.file(Self.radiancePath(shot)) == nil {
+        let paths = Set(manifest.files.map(\.path))
+        for shot in shots where !paths.contains(Self.radiancePath(shot)) {
             throw CaptureError("Shot \(shot) has no merged radiance image.")
         }
         for shot in lampsOn.keys where !shots.contains(shot) {

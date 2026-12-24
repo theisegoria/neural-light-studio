@@ -51,9 +51,32 @@ private func rewriteManifest(_ bundle: URL, _ change: (inout [String: Any]) -> V
 
 @Test func missingFileAndWrongSizeAreRejected() throws {
     let url = try scratch()
-    try SyntheticLightReference.write(to: url)
+    let bundle = try SyntheticLightReference.write(to: url)
     try FileManager.default.removeItem(at: url.appendingPathComponent(LightReferenceInfo.lightsPath))
+    #expect(try CaptureBundle.readManifest(at: url) == bundle.manifest)
     #expect(throws: CaptureError.self) { try CaptureBundle(url: url) }
+}
+
+@Test func libraryMetadataBoundsSizesAndRejectsLinkedManifests() throws {
+    let url = try scratch()
+    defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+    let bundle = try SyntheticLightReference.write(to: url)
+    let file = url.appendingPathComponent(CaptureBundle.manifestName)
+    for count in [-1, Int.max, CaptureBundle.maximumBytes] {
+        var invalid = bundle.manifest
+        invalid.files[0].bytes = count
+        try invalid.encoded().write(to: file)
+        #expect(throws: CaptureError.self) { try CaptureBundle.readManifest(at: url) }
+    }
+    var padded = try bundle.manifest.encoded()
+    padded.append(Data(repeating: 32, count: 4 << 20))
+    try padded.write(to: file)
+    #expect(throws: CaptureError.self) { try CaptureBundle.readManifest(at: url) }
+    let other = url.appendingPathComponent("other.json")
+    try bundle.manifest.encoded().write(to: other)
+    try FileManager.default.removeItem(at: file)
+    try FileManager.default.createSymbolicLink(at: file, withDestinationURL: other)
+    #expect(throws: CaptureError.self) { try CaptureBundle.readManifest(at: url) }
 }
 
 @Test func newerFormatVersionNamesBothVersions() throws {

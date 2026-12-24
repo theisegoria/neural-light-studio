@@ -152,8 +152,9 @@ public struct CaptureBundle: Sendable {
         return target
     }
 
-    /// Reads and fully checks a bundle. Any failed check rejects the whole bundle.
-    public init(url: URL) throws {
+    /// Checks the manifest for library listings without reading the RAW images.
+    /// Always open the full bundle before using any payload.
+    public static func readManifest(at url: URL) throws -> CaptureManifest {
         let fm = FileManager.default
         var directory: ObjCBool = false
         guard fm.fileExists(atPath: url.path, isDirectory: &directory), directory.boolValue else {
@@ -164,7 +165,11 @@ public struct CaptureBundle: Sendable {
         guard let size = try? Self.regularFileSize(manifestURL), size <= Self.maximumManifestBytes else {
             throw CaptureError("The capture bundle has no readable manifest.json.")
         }
-        let data = try Data(contentsOf: manifestURL)
+        let stream = try FileHandle(forReadingFrom: manifestURL)
+        defer { try? stream.close() }
+        guard let data = try stream.read(upToCount: maximumManifestBytes + 1), data.count == size else {
+            throw CaptureError("The capture manifest changed while reading it.")
+        }
         struct Head: Decodable { let format: String; let formatVersion: Int }
         guard let head = try? JSONDecoder().decode(Head.self, from: data) else {
             throw CaptureError("The capture manifest is not valid JSON with a format and version.")
@@ -196,6 +201,13 @@ public struct CaptureBundle: Sendable {
             guard file.bytes <= Self.maximumBytes - total else { throw CaptureError("The capture is larger than 1 GiB.") }
             total += file.bytes
         }
+        try manifest.studio.validate(manifest)
+        return manifest
+    }
+
+    /// Reads and fully checks a bundle. Any failed check rejects the whole bundle.
+    public init(url: URL) throws {
+        let manifest = try Self.readManifest(at: url)
         for file in manifest.files {
             guard let target = try? Self.checkedFile(file.path, in: url),
                   try Self.regularFileSize(target) == file.bytes else {
@@ -205,7 +217,6 @@ public struct CaptureBundle: Sendable {
                 throw CaptureError("Hash mismatch for \(file.path). The bundle was rejected.")
             }
         }
-        try manifest.studio.validate(manifest)
         self.url = url
         self.manifest = manifest
     }

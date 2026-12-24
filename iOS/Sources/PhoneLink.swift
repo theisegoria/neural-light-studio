@@ -86,14 +86,14 @@ import Observation
         } catch { failure = error.localizedDescription }
     }
 
-    func send(_ url: URL) async {
+    func send(_ capture: StoredCapture) async {
         guard !sending, let peer = target, let code else { return }
         sending = true
         failure = nil
         status = String(localized: "Checking capture files…")
         defer { sending = false }
         do {
-            let transfer = try await Self.checked(url)
+            let transfer = try await Self.checked(capture)
             try code.validate()
             guard try trusted.isTrusted(code.leafSHA256), self.code == code else {
                 throw LinkError("Pair this Mac again before sending a capture.")
@@ -113,7 +113,11 @@ import Observation
         }
     }
 
-    @concurrent private static func checked(_ url: URL) async throws -> CaptureTransfer {
-        try CaptureTransfer(bundle: url)
+    @concurrent private static func checked(_ capture: StoredCapture) async throws -> CaptureTransfer {
+        let transfer = try CaptureTransfer(bundle: capture.checkedURL())
+        guard transfer.captureId == capture.manifest.captureId, try capture.checkedURL() == transfer.bundle else {
+            throw LinkError("The capture changed. Select it again in the Library.")
+        }
+        return transfer
     }
 }

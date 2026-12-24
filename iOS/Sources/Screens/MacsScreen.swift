@@ -7,13 +7,13 @@ struct MacsScreen: View {
     @Environment(\.scenePhase) private var phase
     @State private var scanning = false
     @State private var cameraError: String?
-    var capture: URL?
+    var capture: StoredCapture?
 
     var body: some View {
         Form {
             if let capture {
                 Section("Selected capture") {
-                    Text(capture.deletingPathExtension().lastPathComponent)
+                    Text(capture.url.deletingPathExtension().lastPathComponent)
                     Button("Send to Mac", systemImage: "paperplane") { Task { await link.send(capture) } }
                         .disabled(!link.ready).accessibilityIdentifier("send-to-mac")
                 }
