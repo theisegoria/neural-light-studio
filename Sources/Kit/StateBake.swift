@@ -42,6 +42,25 @@ struct GeometryStudy: Codable, Sendable {
     let corrections: StateCorrections.Study?
     let conditioning: Conditioning?
     let poseInputs: PoseInputs?
+
+    /// Use the measurements from this bake only. A variant with no active
+    /// cells has no patch to compare, while a changed but unscored pose is
+    /// unknown, not a successful comparison.
+    var endpointIssues: [String] {
+        var issues = [String]()
+        func check(_ name: String, _ passed: Bool?) {
+            switch passed {
+            case true: break
+            case false: issues.append("\(name) exceeds the endpoint error target.")
+            case nil: issues.append("\(name) has no endpoint error measurement.")
+            }
+        }
+        if let conditioning { check("Base", conditioning.meetsProposedLimit) }
+        for row in endpoints where row.changedCells > 0 {
+            check(row.group + " / " + row.variant, row.meetsProposedLimit)
+        }
+        return issues
+    }
 }
 
 /// Rank single poses on the training split before fitting the shared decoder.
@@ -121,6 +140,7 @@ public struct GeometryBake: Sendable {
     public var baseFittedMSE: Double? { report.conditioning?.baseFitted?.relativeMSE }
     public var baseDedicatedMSE: Double? { report.conditioning?.baseDedicated?.relativeMSE }
     public var baseMeetsTarget: Bool? { report.conditioning?.meetsProposedLimit }
+    public var passesEndpointChecks: Bool { report.endpointIssues.isEmpty }
 
     public init(_ project: Project,study: Bool = true,corrections:Bool = false,refineEndpoints:Bool = false,
                 balanceEndpoints:Bool = false,conditionDecoder:Bool = false,jointCorrections:Bool = false,

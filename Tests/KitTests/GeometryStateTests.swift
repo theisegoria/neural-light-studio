@@ -71,6 +71,7 @@ private func stateExample(_ name:String = "Shutters") throws -> Project {
     #expect(report.endpoints[1].heldOutInBox == report.heldOut)
     #expect(report.endpoints[1].boxFitted != nil && report.endpoints[1].boxDedicated != nil)
     #expect(report.endpoints[3].skipped != nil && report.endpoints[3].patchBytes == 0)
+    #expect(bake.passesEndpointChecks && report.endpointIssues.isEmpty)
     #expect(bake.overlapCount > 0 && report.overlap?.ordered != nil)
     #expect(bake.bytes.count < bake.baseBytes*2)
     #expect(try GeometryBake(p,study:false).bytes == bytes)
@@ -503,7 +504,44 @@ private func compareStateShader(_ name:String,selections:[[Float]],condition:Boo
     let unmeasured = try GeometryBake(project,study:false,conditionDecoder:true)
     #expect(unmeasured.bytes == measured.bytes)
     #expect(unmeasured.baseFittedMSE == nil && unmeasured.baseMeetsTarget == nil)
+    #expect(!unmeasured.passesEndpointChecks)
+    #expect(unmeasured.report.endpointIssues.contains("Base has no endpoint error measurement."))
     #expect(unmeasured.decoderPose == measured.decoderPose)
+}
+
+@Test func strictEndpointExportKeepsUnmeasuredPosesOutOfTheDestination() throws {
+    var p = try stateExample("Screen")
+    p["epochs"] = 1
+    p["level"] = 2
+    p["rays"] = 8
+    p["warm"] = 0
+    p["cool"] = 0
+    for i in 0..<Int(p["layers"]) { p.values["lamp\(i)"] = 0 }
+    let fm = FileManager.default
+    let dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try fm.createDirectory(at: dir, withIntermediateDirectories: false)
+    defer { try? fm.removeItem(at: dir) }
+    let project = dir.appendingPathComponent("Dark.nlightproject")
+    try p.encoded().write(to: project)
+    let output = dir.appendingPathComponent("States")
+    let args = ["state-bake", project.path, "--out", output.path, "--condition-decoder", "--require-endpoints"]
+    for badPath in ["", "--require-endpoints", "--condition-decoder"] {
+        do {
+            _ = try Engine.run(["state-bake", project.path, "--out", badPath])
+            Issue.record("Accepted an option as an output path.")
+        } catch let error as StudioError {
+            #expect(error.message == "Choose a new lighting states folder after --out.")
+        }
+    }
+    #expect(throws: StudioError.self) { try Engine.run(args + ["--require-endpoints"]) }
+    do {
+        _ = try Engine.run(args)
+        Issue.record("The unmeasured bake was exported.")
+    } catch let error as StudioError {
+        #expect(error.message.contains("Base has no endpoint error measurement."))
+        #expect(error.message.contains("Shutter / Raised"))
+    }
+    #expect(try fm.contentsOfDirectory(atPath: dir.path) == [project.lastPathComponent])
 }
 
 @Test func decoderConditioningPreservesTheOrdinaryFieldForIdleGroups() throws {

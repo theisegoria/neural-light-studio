@@ -26,19 +26,27 @@ enum StateCommand {
             try history.encoded().write(to:output,options:.withoutOverwriting)
             return output.path
         case "state-bake" where args.count >= 4 && args[2] == "--out":
+            guard !args[3].isEmpty, !args[3].hasPrefix("--") else {
+                throw StudioError("Choose a new lighting states folder after --out.")
+            }
             let options = Set(args.dropFirst(4))
             let refine = options.contains("--refine-endpoints"), balance = options.contains("--balance-endpoints")
             let condition = options.contains("--condition-decoder")
+            let requireEndpoints = options.contains("--require-endpoints")
+            let fitOptions = options.subtracting(["--corrections","--joint-corrections","--require-endpoints"])
             let correctionOptions: Set<String> = ["--corrections","--joint-corrections"]
             let joint = options.contains("--joint-corrections")
             guard options.count == args.count-4, options.intersection(correctionOptions).count <= 1,
-                  options.subtracting(correctionOptions).count <= 1,
-                  options.isSubset(of:correctionOptions.union(["--refine-endpoints","--balance-endpoints","--condition-decoder"])) else {
+                  fitOptions.count <= 1,
+                  fitOptions.isSubset(of:["--refine-endpoints","--balance-endpoints","--condition-decoder"]) else {
                 throw StudioError(Engine.help)
             }
             let bake = try GeometryBake(Project.read(data),corrections:options.contains("--corrections"),
                                         refineEndpoints:refine,balanceEndpoints:balance,conditionDecoder:condition,
                                         jointCorrections:joint)
+            if requireEndpoints, !bake.passesEndpointChecks {
+                throw StudioError((["No files written."] + bake.report.endpointIssues).joined(separator: "\n"))
+            }
             try bake.export(to:URL(fileURLWithPath:args[3]))
             var output = "\(bake.endpointNames.count) variants · \(bake.overlapCount) overlap samples · \(bake.baseBytes) → \(bake.bytes.count) bytes"
             if let extra = bake.correctionBytes, let version = bake.correctionVersion {
@@ -74,6 +82,9 @@ enum StateCommand {
             }
             for (index, passed) in bake.endpointChecks.enumerated() where passed == false {
                 output += "\n\(bake.endpointNames[index]) exceeds the proposed endpoint error target."
+            }
+            if !condition && bake.endpointChecks.contains(false) {
+                output += "\nTry --condition-decoder and compare the new report before shipping."
             }
             return output
         case "state-compare" where (args.count == 6 || args.count == 7 && args.last == "--metal") && args[4] == "--out":

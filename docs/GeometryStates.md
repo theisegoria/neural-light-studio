@@ -27,6 +27,18 @@ cc -std=c99 -I "$out/States" Examples/state_decode.c -lm -o "$out/read"
 
 The four weights follow the inspection order of Open, Ajar, Raised and Unchanged. The last command uses the same floor receiver, upward unit normal and unit lamp gains as the first decode. All zero weights select the imported pose. Choose one nonzero weight per group at most. The host drives the weights and moves the meshes. See the [file layout and Metal bindings](NLIGHT_FORMAT.md) for buffer ownership and validation.
 
+## Check endpoint quality before export
+
+Enable **Require passing endpoints to export** in Geometry states, or append
+`--require-endpoints` to `state-bake`. Each variant with changed cells needs a measured
+relative MSE no greater than 1.1 times its dedicated bake on the same held-out receivers.
+With **Condition decoder**, the base must pass too. Variants with no changed cells are exempt.
+The CLI lists failed or unmeasured poses and exits before creating an output folder.
+The editor option applies only to **Export states** in the current sheet. It is not saved
+with the project and does not change the main Export workspace or Save Field.
+With the option off, you can still export a study for diagnosis. The check applies to single
+endpoints and leaves the intermediate and overlapping pose measurements separate.
+
 ## Inspect a pose
 
 After baking, set the variant sliders and choose **Inspect pose…**. The studio freezes those weights and traces a new CPU reference through the posed scene. Closing the sheet returns to the sliders. The measurement uses the same stationary, held-out receivers as the bake. Neither the CPU observations nor the inspection settings change the trained field.

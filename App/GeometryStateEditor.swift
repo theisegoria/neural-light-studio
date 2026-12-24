@@ -20,6 +20,7 @@ struct GeometryStateEditor: View {
     @State private var fitCorrections = false
     @State private var jointCorrections = false
     @State private var endpointFit = EndpointFit.standard
+    @State private var requireEndpoints = false
     @State private var issue: String?
     @State private var job: Task<Void,Never>?
     @State private var run = UUID()
@@ -72,6 +73,7 @@ struct GeometryStateEditor: View {
                                 Text("Balance endpoints").tag(EndpointFit.balance)
                                 Text("Condition decoder").tag(EndpointFit.condition)
                             }.pickerStyle(.menu)
+                            Toggle("Require passing endpoints to export", isOn: $requireEndpoints)
                             if endpointFit == .refine {
                                 Text("Try a second fit for each variant without adding grid nodes. Check held-out error before export.")
                                     .font(.caption).foregroundStyle(.secondary)
@@ -122,6 +124,11 @@ struct GeometryStateEditor: View {
                             description:Text("Set a pivot and one or more poses. Fit the base once, then preview each group independently."))
                     }
                     if let issue { Text(verbatim:issue).foregroundStyle(.orange).textSelection(.enabled).lineLimit(4) }
+                    if let result, requireEndpoints && !result.passesEndpointChecks {
+                        Label("Check the active poses and lighting. Some errors exceed the target or could not be measured.",
+                              systemImage:"exclamationmark.triangle")
+                            .font(.caption).foregroundStyle(.orange).fixedSize(horizontal:false,vertical:true)
+                    }
                     if changedSample {
                         Text("Apply will replace the current scene with the example. Undo restores it.")
                             .font(.caption).foregroundStyle(.secondary)
@@ -132,7 +139,10 @@ struct GeometryStateEditor: View {
                             Button("Stop") { cancel() }
                         } else {
                             Button("Bake variants") { fit() }.disabled(groups.isEmpty || fetching)
-                            if let result { Button("Export states…") { save(result) } }
+                            if let result {
+                                Button("Export states…") { save(result) }
+                                    .disabled(requireEndpoints && !result.passesEndpointChecks)
+                            }
                         }
                         Spacer()
                         if let output {
