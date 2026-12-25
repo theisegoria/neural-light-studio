@@ -2,6 +2,8 @@
 
 Open the example room in the app or supply a single static glTF 2.0 file with embedded base64 buffers and dense Float32 positions. The importer applies scene transforms and reads triangle indices and base colours. Bake skins into static geometry first. External buffers and compressed extensions are unsupported. Use metre units and orient surfaces toward the incident light.
 
+Mirrored instances follow the [glTF winding rule](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#instantiation). A reflection in a node or an ancestor reverses the triangle order for that instance so the receiver samples light on its intended side. Two reflections cancel. If you previously baked a reflected scene, reopen the original project and rebake the field and any geometry states. The embedded glTF stays unchanged.
+
 The room is two metres across. At grid exponent 3, its finest cells measure 25 cm. Adjust the tall box to inspect occlusion. Up to 32 point emitters alternate warm and cool tints around the upper part of the scene. The warm and cool controls change the mix in the viewer without retraining. For imported geometry the lamp layout follows a cube surrounding the scene. To bake a real rig, [import point lights](Lights.md) and group them into layers. The room height control applies to the example only.
 
 ## Pipeline

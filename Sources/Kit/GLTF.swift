@@ -98,14 +98,22 @@ struct GLTF: Decodable {
         }
         var result = [Triangle]()
         var seen = Set<Int>()
-        func visit(_ index: Int, parent: simd_float4x4, depth: Int) throws {
+        func visit(_ index: Int, parent: simd_float4x4, parentReflected: Bool, depth: Int) throws {
             guard nodes.indices.contains(index), depth < 128, seen.insert(index).inserted else {
                 throw StudioError("Invalid, cyclic or excessively deep glTF hierarchy.")
             }
             let node = nodes[index]
             guard node.skin == nil else { throw StudioError("Bake skinned geometry to a static mesh first.") }
-            let matrix = try parent * node.transform()
-            for child in node.children ?? [] { try visit(child, parent: matrix, depth: depth + 1) }
+            let local = try node.transform()
+            let matrix = parent * local
+            // glTF defines front faces per instance. Combine local determinant
+            // signs before nested scales can underflow in the Float32 world matrix.
+            let c = local.columns
+            let determinant = simd_double4x4(SIMD4(c.0), SIMD4(c.1), SIMD4(c.2), SIMD4(c.3)).determinant
+            let reflected = parentReflected != (determinant < 0)
+            for child in node.children ?? [] {
+                try visit(child, parent: matrix, parentReflected: reflected, depth: depth + 1)
+            }
             guard let m = node.mesh else { return }
             guard meshes.indices.contains(m) else { throw StudioError("Missing glTF mesh.") }
             for part in meshes[m].primitives {
@@ -138,12 +146,16 @@ struct GLTF: Decodable {
                     let p = matrix * SIMD4<Float>(value(0), value(1), value(2), 1)
                     return V3(p.x,p.y,p.z)
                 }
+                // Both tracers derive the receiver hemisphere from this winding.
+                let second = reflected ? 2 : 1, third = reflected ? 1 : 2
                 for k in Swift.stride(from: 0, to: length, by: 3) {
-                    result.append(try Triangle(point(k), point(k+1), point(k+2), color,node:index))
+                    result.append(try Triangle(point(k), point(k+second), point(k+third), color,node:index))
                 }
             }
         }
-        for root in scenes[scene ?? 0].nodes { try visit(root, parent: matrix_identity_float4x4, depth: 0) }
+        for root in scenes[scene ?? 0].nodes {
+            try visit(root, parent: matrix_identity_float4x4, parentReflected: false, depth: 0)
+        }
         return result
     }
 }

@@ -62,6 +62,33 @@ private func stateExample(_ name:String = "Shutters") throws -> Project {
     #expect(throws:StudioError.self) { try p.encoded() }
 }
 
+@Test func mirroredDoorPreservesItsFacingAsTheStateMoves() throws {
+    // The unindexed door lies in x = 1. Reflecting across its own plane
+    // changes the lit side without moving any of its vertices.
+    var project = try stateExample()
+    let original = try StateGeometry(project)
+    let data = try #require(project.input)
+    var doc = try #require(JSONSerialization.jsonObject(with:data) as? [String:Any])
+    var nodes = try #require(doc["nodes"] as? [[String:Any]])
+    nodes[1]["scale"] = [-1,1,1]
+    nodes[1]["translation"] = [2,0,0]
+    doc["nodes"] = nodes
+    project.input = try JSONSerialization.data(withJSONObject:doc)
+    let mirrored = try StateGeometry(Project.read(project.encoded()))
+    #expect(mirrored.groupByNode == original.groupByNode)
+    for weights: [Float] in [[0,0,0,0],[1,0,0,0],[0,0.5,0,0]] {
+        let before = try original.scene(weights).surfaces
+        let after = try mirrored.scene(weights).surfaces
+        #expect(after.count == before.count && after.contains { $0.node == 1 })
+        for (a,b) in zip(before,after) {
+            #expect(a.node == b.node && a.color == b.color)
+            #expect(simd_distance(a.center,b.center) < 1e-6)
+            let expected = a.node == 1 ? -a.normal : a.normal
+            #expect(simd_dot(expected,b.normal) > 0.9999)
+        }
+    }
+}
+
 @Test func stateFileRoundTripAndIntegrity() throws {
     let p = try stateExample(), bake = try GeometryBake(p), report = bake.report
     let field = bake.field, bytes = bake.bytes

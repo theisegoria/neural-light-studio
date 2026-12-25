@@ -53,6 +53,62 @@ private func syntheticPhoto(_ view: ViewRender, scales: [Float], noise amount: F
     }
 }
 
+@Test func mirroredRoomReceiversMatchExplicitlyRewoundGeometry() throws {
+    // A scanner's indexed room, mirrored about x = 1 by a parent placement.
+    var surfaces = SyntheticLightReference.room()
+    let data = try RoomGLTF.room(surfaces)
+    var doc = try #require(JSONSerialization.jsonObject(with:data) as? [String:Any])
+    var nodes = try #require(doc["nodes"] as? [[String:Any]])
+    doc["scenes"] = [["nodes":[nodes.count]]]
+    let children = Array(nodes.indices)
+    nodes.append(["scale":[-1,1,1],"translation":[2,0,0],"children":children])
+    doc["nodes"] = nodes
+    var placed = quickProject()
+    placed.input = try JSONSerialization.data(withJSONObject:doc)
+    let restored = try Project.read(placed.encoded())
+    #expect(restored.input == placed.input)
+
+    // Pre-transform positions and reverse triangle indices independently of the importer.
+    for i in surfaces.indices {
+        for v in surfaces[i].positions.indices {
+            let x = surfaces[i].positions[v].x
+            surfaces[i].positions[v].x = 2 - x
+        }
+        for k in stride(from:0,to:surfaces[i].indices.count,by:3) {
+            surfaces[i].indices.swapAt(k+1,k+2)
+        }
+    }
+    var baked = quickProject()
+    baked.input = try RoomGLTF.room(surfaces)
+    let reference = try Engine.cpuSamples(baked)
+    let actual = try Engine.cpuSamples(restored)
+    #expect(reference.count == 5880 * 12)
+    #expect(stride(from:6,to:reference.count,by:12).contains { reference[$0] > 0 })
+    #expect(actual.elementsEqual(reference))
+}
+
+@Test func mirroredInstancesRespectNestedTransformsAndSiblingOrder() throws {
+    let face = RoomSurface(name:"panel",baseColor:[0.3,0.8,0.6],
+                           positions:[[0,0,0],[1,0,0],[0,1,0]],indices:[0,1,2])
+    let data = try RoomGLTF.room([face])
+    var doc = try #require(JSONSerialization.jsonObject(with:data) as? [String:Any])
+    let nodes: [[String:Any]] = [
+        ["mesh":0],
+        // Swapping the XY axes reverses orientation despite both scale lengths being positive.
+        ["matrix":[0,2,0,0, 3,0,0,0, 0,0,1,0, 0,0,0,1],"children":[2,3]],
+        ["mesh":0], ["mesh":0,"scale":[-1,1,1]],
+        // Tiny Z scales leave this XY panel intact even if their product rounds to zero.
+        ["scale":[1,1,-1e-24],"children":[5]], ["mesh":0,"scale":[1,1,1e-24]],
+        ["mesh":0,"scale":[1,1,-1]], ["mesh":0]
+    ]
+    doc["nodes"] = nodes
+    doc["scenes"] = [["nodes":[0,1,4,6,7]]]
+    let faces = try GLTF.read(JSONSerialization.data(withJSONObject:doc))
+    #expect(faces.map(\.node) == [0,2,3,5,6,7])
+    #expect(faces.map { $0.normal.z > 0 } == [true,true,true,false,false,true])
+    #expect(faces.allSatisfy { $0.color == faces.first?.color })
+}
+
 @Test func aRenderedViewSeesTheRoomFromTheFixtureCamera() throws {
     let project = quickProject()
     let camera = SyntheticLightReference.camera()
