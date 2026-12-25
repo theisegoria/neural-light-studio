@@ -185,16 +185,60 @@ public enum Engine {
     }
 
     public static func export(_ project: Project, to url: URL) throws {
+        try exportField(project, to: url) {
+            if project.stateGroups != nil { return try GeometryBake(project,study:false).bytes }
+            return try cache.get(project).field.bytes
+        }
+    }
+
+    static func exportField(_ project: Project, to url: URL, bake: () throws -> Data) throws {
         guard ![Studio.projectExtension,LightNames.fileExtension].contains(url.pathExtension.lowercased()) else {
             throw StudioError("Choose a field file with the .nlight extension.")
         }
         _ = try LightNames.prepareSidecar(for:project,beside:url)
-        if project.stateGroups != nil {
-            try GeometryBake(project,study:false).bytes.write(to:url,options:.atomic)
-        } else {
-            try cache.get(project).field.bytes.write(to: url, options: .atomic)
+        let bytes = try bake()
+        try Task.checkCancellation()
+
+        // Baking and writing a large field both leave time for another export
+        // to create its names file. Keep the old field in place until the last rename.
+        let folder = url.deletingLastPathComponent().appendingPathComponent(".nlight-\(UUID().uuidString)")
+        let fm = FileManager.default
+        try fm.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer { try? fm.removeItem(at: folder) }
+        let staged = folder.appendingPathComponent("field")
+        try bytes.write(to: staged, options: .withoutOverwriting)
+        try Task.checkCancellation()
+
+        func publishField() throws {
+            try Task.checkCancellation()
+            guard rename(staged.path, url.path) == 0 else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
         }
-        try LightNames.writeSidecar(for:project,beside:url)
+        guard let names = try LightNames.prepareSidecar(for: project, beside: url), let labels = names.bytes else {
+            return try publishField() // Default lamps or an existing identical names file.
+        }
+
+        let pending = folder.appendingPathComponent("names")
+        try labels.write(to: pending, options: .withoutOverwriting)
+        var created = stat()
+        guard lstat(pending.path, &created) == 0,
+              renamex_np(pending.path, names.url.path, UInt32(RENAME_EXCL)) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        do {
+            try publishField()
+        } catch {
+            // Roll back only the unmodified file we created. A competing file,
+            // an in-place edit or a newly linked file must stay where it is.
+            var current = stat()
+            if lstat(names.url.path, &current) == 0, current.st_dev == created.st_dev,
+               current.st_ino == created.st_ino, current.st_nlink == 1,
+               (try? HistoryTimeline.file(names.url)) == labels {
+                unlink(names.url.path)
+            }
+            throw error
+        }
     }
 
     /// A saved undo or redo step can refer to files beside the source even

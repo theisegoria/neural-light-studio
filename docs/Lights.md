@@ -111,7 +111,7 @@ Each of these commands writes a new project. For input with [project history](ST
 
 ## Names beside an exported field
 
-Field export checks the neighboring names file before baking, including when you return to the default lamps. Two rigs with the same layer count can have different names or light assignments. An identical, unlinked names file can stay in place. If another file, link or folder occupies that path, choose another field name or move the previous export and its names file together. A conflict leaves both files unchanged.
+Field export checks the neighboring names file before baking and again after staging the field, including when you return to the default lamps. Two rigs with the same layer count can have different names or light assignments. An identical, unlinked names file can stay in place. If another file, link or folder occupies that path, choose another field name or move the previous export and its names file together. A conflict detected during the bake leaves the previous field and the competing names file unchanged.
 
 The NLGT file stores no strings and is unchanged by names. When a project has custom names or explicit lights, **Export**, `export` and `train` also write `<field name>.nlightnames` next to the field. Readers of NLGT v1, v2 and v3 need no change and may ignore the sidecar. A lighting states folder gains `States.nlightnames` in the same case. A project with default names and the built-in ring writes no sidecar. Write one on its own with `names <project> --out <file.nlightnames>` and print it with `inspect <file.nlightnames>`.
 

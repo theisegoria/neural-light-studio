@@ -251,6 +251,71 @@ private let punctual = """
     #expect(try Data(contentsOf:alias) == identical)
 }
 
+@Test(arguments: [false, true])
+func fieldExportPreservesBothFilesWhenNamesArriveDuringBake(custom: Bool) throws {
+    let fm = FileManager.default, folder = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try fm.createDirectory(at: folder, withIntermediateDirectories: false)
+    defer { try? fm.removeItem(at: folder) }
+    let field = folder.appendingPathComponent("Room.nlight"), names = LightNames.sidecar(for: field)
+    let previous = Data("existing field".utf8)
+    try previous.write(to: field)
+    var project = Project(), competitor = Project()
+    if custom { try project.renameLayer(0, to: "Sun") }
+    try competitor.renameLayer(0, to: "Moon")
+    let other = try LightNames(competitor).encoded()
+    #expect(throws: StudioError.self) {
+        try Engine.exportField(project, to: field) {
+            // Another export wins the destination while the field is baking.
+            try other.write(to: names, options: .withoutOverwriting)
+            return Data("new field".utf8)
+        }
+    }
+    #expect(try Data(contentsOf: field) == previous)
+    #expect(try Data(contentsOf: names) == other)
+    #expect(try fm.contentsOfDirectory(atPath: folder.path).sorted() == ["Room.nlight", "Room.nlightnames"])
+}
+
+@Test func fieldExportRollsBackOnlyNewNamesIfTheFinalRenameFails() throws {
+    let fm = FileManager.default, folder = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let field = folder.appendingPathComponent("Blocked.nlight"), names = LightNames.sidecar(for: field)
+    try fm.createDirectory(at: field, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: folder) }
+    let sentinel = field.appendingPathComponent("Keep")
+    let previous = Data("existing data".utf8)
+    try previous.write(to: sentinel)
+    var project = Project()
+    try project.renameLayer(0, to: "North")
+    let labels = try LightNames(project).encoded()
+    for existing in [false, true] {
+        if existing { try labels.write(to: names, options: .withoutOverwriting) }
+        #expect(throws: POSIXError.self) {
+            try Engine.exportField(project, to: field) { Data("new field".utf8) }
+        }
+        #expect(try Data(contentsOf: sentinel) == previous)
+        #expect(fm.fileExists(atPath: names.path) == existing)
+        if existing { #expect(try Data(contentsOf: names) == labels) }
+        #expect(try fm.contentsOfDirectory(atPath: folder.path).count == (existing ? 2 : 1))
+    }
+}
+
+@Test func fieldExportPublishesMatchingNamesAndSupportsExistingFields() throws {
+    let fm = FileManager.default, folder = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try fm.createDirectory(at: folder, withIntermediateDirectories: false)
+    defer { try? fm.removeItem(at: folder) }
+    let field = folder.appendingPathComponent("Room.nlight"), names = LightNames.sidecar(for: field)
+    var project = Project()
+    try Engine.exportField(project, to: field) { Data([1]) }
+    #expect(try Data(contentsOf: field) == Data([1]))
+    #expect(!fm.fileExists(atPath: names.path))
+    try project.renameLayer(1, to: "North")
+    for value: UInt8 in [2, 3] {
+        try Engine.exportField(project, to: field) { Data([value]) }
+        #expect(try Data(contentsOf: field) == Data([value]))
+        #expect(try Data(contentsOf: names) == LightNames(project).encoded())
+    }
+    #expect(try fm.contentsOfDirectory(atPath: folder.path).sorted() == ["Room.nlight", "Room.nlightnames"])
+}
+
 @Test func layerNameSidecarRoundTripsAndLeavesFieldBytesAlone() throws {
     var named = try ringProject(4,layers:2)
     let plain = named
