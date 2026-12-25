@@ -64,6 +64,9 @@ public struct ViewRender: Sendable {
             guard hit[i] else { image.set(i % width,i/width,.zero,flag:RadianceImage.Flag.empty); continue }
             var rgb = V3.zero
             for k in 0..<layers { rgb += radiance[k][i]*gains[k] }
+            guard rgb.x.isFinite, rgb.y.isFinite, rgb.z.isFinite else {
+                throw StudioError("The mixed radiance is not finite. Check the light gains and field.")
+            }
             image.set(i % width,i/width,rgb)
         }
         return image
@@ -87,6 +90,11 @@ extension Engine {
         }
         let width = camera.imageSize[0], height = camera.imageSize[1]
         guard width*height <= 4_000_000 else { throw StudioError("Render at most four million pixels. Use --width.") }
+        // Validate the supplied field even if every ray misses the scene.
+        let model = try field.map { try Field($0) }
+        if let model, model.layers != layers {
+            throw StudioError("The field has \(model.layers) layers and the project has \(layers).")
+        }
         let scene = try BakeScene(project), tracer = SceneTracer(scene)
         var pose = simd_float4x4(columns:(SIMD4(camera.pose[0],camera.pose[1],camera.pose[2],camera.pose[3]),
                                           SIMD4(camera.pose[4],camera.pose[5],camera.pose[6],camera.pose[7]),
@@ -114,23 +122,27 @@ extension Engine {
                 hit[y*width+x] = true
                 pixels.append(y*width+x)
                 points.append(point); normals.append(normal); colors.append(found.face.color)
-                queries.append(contentsOf:[point.x,point.y,point.z,normal.x,normal.y,normal.z])
+                if model == nil {
+                    queries.append(contentsOf:[point.x,point.y,point.z,normal.x,normal.y,normal.z])
+                }
             }
         }
         var radiance = [[V3]](repeating:[V3](repeating:.zero,count:width*height),count:layers)
         guard !pixels.isEmpty else { return ViewRender(width:width,height:height,layers:layers,hit:hit,radiance:radiance) }
 
-        if let field {
-            let model = try Field(field)
-            guard model.layers == layers else {
-                throw StudioError("The field has \(model.layers) layers and the project has \(layers).")
-            }
-            for k in 0..<layers {
-                var gains = [Float](repeating:0,count:layers)
-                gains[k] = 1
-                for (j,pixel) in pixels.enumerated() {
-                    if j.isMultiple(of: 1024) { try Task.checkCancellation() }
-                    radiance[k][pixel] = simd_max(.zero,model.decode(scene.origin+points[j]*scene.extent,normals[j],gains))
+        if let model {
+            // The final network layer already predicts every lamp at this hit.
+            var values = [Float](repeating:0,count:3*layers)
+            for (j,pixel) in pixels.enumerated() {
+                if j.isMultiple(of: 1024) { try Task.checkCancellation() }
+                model.decodeLayers(scene.origin+points[j]*scene.extent,normals[j],into:&values)
+                for k in 0..<layers {
+                    let i = 3*k
+                    let rgb = V3(values[i],values[i+1],values[i+2])
+                    guard rgb.x.isFinite, rgb.y.isFinite, rgb.z.isFinite else {
+                        throw StudioError("The neural field produced non-finite radiance.")
+                    }
+                    radiance[k][pixel] = rgb
                 }
             }
         } else {

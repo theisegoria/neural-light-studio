@@ -3,6 +3,7 @@ import CompanionFormat
 import CoreGraphics
 import Foundation
 import ImageIO
+import LightRuntime
 import simd
 import Testing
 @testable import StudioKit
@@ -136,6 +137,134 @@ private func syntheticPhoto(_ view: ViewRender, scales: [Float], noise amount: F
     let miss = try #require(view.hit.firstIndex(of:false))
     #expect(image.pixels[miss*4+3] == RadianceImage.Flag.empty)
     #expect(throws: StudioError.self) { try view.image(gains:[1]) }
+}
+
+/// Deterministic, spatially varying NLGT without training. Alternate signs at
+/// the output so the comparison covers both clamped and bright channels.
+private func cameraField(_ layers: Int, overflow: Bool = false) throws -> Field {
+    var header = NLHeader()
+    header.magic = 0x54474c4e
+    header.version = layers > 8 ? 2 : 1
+    header.side = 4
+    header.layers = UInt32(layers)
+    header.origin = (-0.25,0.125,0.5)
+    header.extent = 2.25
+    header.grid_bytes = UInt32(nl_grid_bytes(header.side))
+    header.weight_count = nl_weights(header.layers)
+    var bytes = withUnsafeBytes(of:header) { Data($0) }
+    for i in 0..<Int(header.grid_bytes) { bytes.append(UInt8(truncatingIfNeeded:i*37+11)) }
+    var noise = Noise()
+    var weights = (0..<Int(header.weight_count)).map { _ in noise.next()*0.08 }
+    for i in 0..<(3*layers) {
+        weights[2336+33*i+32] = i.isMultiple(of:4) ? -0.5 : 0.15+Float(i)/128
+    }
+    if overflow { weights[weights.count-1] = 100 }
+    weights.withUnsafeBytes { bytes.append(contentsOf:$0) }
+    return try Field(bytes)
+}
+
+@Test func cameraLayerDecodingMatchesEveryIsolatedLamp() throws {
+    for layers in [1,2,8,9,32] {
+        let model = try cameraField(layers)
+        var channels = [Float](repeating:.nan,count:3*layers)
+        for (p,n) in [(V3(1,1,0),V3(0,0,1)), (V3(-1,2,4),V3(0,-1,0)),
+                      (V3(0.2,1.3,0.8),simd_normalize(V3(-2,3,1)))] {
+            model.decodeLayers(p,n,into:&channels)
+            var expected = [Float]()
+            for k in 0..<layers {
+                var gains = [Float](repeating:0,count:layers)
+                gains[k] = 1
+                let isolated = model.decode(p,n,gains)
+                expected.append(contentsOf:[isolated.x,isolated.y,isolated.z])
+            }
+            #expect(channels.map(\.bitPattern) == expected.map(\.bitPattern))
+            #expect(channels.contains(0) && channels.contains { $0 > 0 })
+        }
+    }
+    // Even a structurally valid field may overflow one channel. A zero gain
+    // on that channel yields NaN in the existing decoder.
+    let extreme = try cameraField(2,overflow:true)
+    var channels = [Float](repeating:0,count:6)
+    extreme.decodeLayers(.zero,V3(0,1,0),into:&channels)
+    #expect(channels[2].isNaN && channels[5] == .infinity)
+}
+
+@Test func cameraFieldRendersEachLampAndKeepsEmptyPixels() throws {
+    var project = quickProject()
+    project["layers"] = 9
+    let camera = SyntheticLightReference.camera().scaled(width:15,height:11)
+    let model = try cameraField(9)
+    let view = try Engine.renderView(project,camera:camera,direct:false,field:model.bytes)
+    let miss = try #require(view.hit.firstIndex(of:false))
+    #expect(view.radiance.allSatisfy { $0[miss] == .zero })
+    // The centre ray travels straight down -Z to the white back wall.
+    let centre = 5*15+7
+    #expect(view.hit[centre])
+    for k in 0..<9 {
+        var solo = [Float](repeating:0,count:9)
+        solo[k] = 1
+        let expected = model.decode(V3(1,1,0),V3(0,0,1),solo)*0.78
+        #expect(view.radiance[k][centre] == expected)
+    }
+    let row = LightRow(group:0,variant:1,groupName:"Door",baseName:"Closed",variantName:"Open",
+                       mask:0,lower:[0,0,0],upper:[0,0,0],patch:Data())
+    let states = try LightRow.pack(base:model,groups:1,rows:[row])
+    let base = try Engine.renderView(project,camera:camera,direct:false,field:states)
+    #expect(base.radiance == view.radiance)
+    #expect(throws:StudioError.self) {
+        try Engine.renderView(project,camera:camera,direct:false,field:model.bytes.dropLast())
+    }
+    #expect(throws:StudioError.self) {
+        try Engine.renderView(quickProject(),camera:camera,direct:false,field:model.bytes)
+    }
+}
+
+@Test func cameraValidatesTheFieldEvenWhenEveryRayMisses() throws {
+    let project = quickProject()
+    var camera = SyntheticLightReference.camera().scaled(width:8,height:6)
+    // A half-turn about Y points the fixture camera out of the room.
+    camera.pose[0] = -1
+    camera.pose[10] = -1
+    let field = try cameraField(2).bytes
+    let mismatched = try cameraField(1).bytes
+    let empty = try Engine.renderView(project,camera:camera,direct:false,field:field)
+    #expect(!empty.hit.contains(true))
+    let image = try empty.image(gains:[1,1])
+    #expect((0..<(image.width*image.height)).allSatisfy { image.pixels[4*$0+3] == RadianceImage.Flag.empty })
+    #expect(throws:StudioError.self) {
+        try Engine.renderView(project,camera:camera,direct:false,field:field.dropLast())
+    }
+    #expect(throws:StudioError.self) {
+        try Engine.renderView(project,camera:camera,direct:true,field:mismatched)
+    }
+}
+
+@Test func cameraRejectsOverflowBeforeWritingRadiance() throws {
+    let folder = try workFolder("overflow")
+    defer { try? FileManager.default.removeItem(at:folder) }
+    let projectFile = folder.appendingPathComponent("Room.\(Studio.projectExtension)")
+    let cameraFile = folder.appendingPathComponent("camera.json")
+    let modelFile = folder.appendingPathComponent("field.nlight")
+    let output = folder.appendingPathComponent("view.f32")
+    let camera = SyntheticLightReference.camera().scaled(width:8,height:6)
+    let model = try cameraField(2,overflow:true)
+    #expect(throws:StudioError.self) {
+        try Engine.renderView(quickProject(),camera:camera,direct:false,field:model.bytes)
+    }
+    try quickProject().encoded().write(to:projectFile)
+    try camera.encoded().write(to:cameraFile)
+    try model.bytes.write(to:modelFile)
+    let args = ["render-view",projectFile.path,"--camera",cameraFile.path,"--field",modelFile.path,"--out",output.path]
+    #expect(throws:StudioError.self) { try Engine.run(args) }
+    #expect(!FileManager.default.fileExists(atPath:output.path))
+    try cameraField(2).bytes.write(to:modelFile)
+    _ = try Engine.run(args)
+    let image = try RadianceImage(Data(contentsOf:output))
+    #expect(image.flag(4,3) == RadianceImage.Flag.valid && image.pixels.allSatisfy(\.isFinite))
+
+    // A finite lamp can also overflow at mix time.
+    let bright = ViewRender(width:1,height:1,layers:1,hit:[true],radiance:[[V3(.greatestFiniteMagnitude,0,0)]])
+    #expect(throws:StudioError.self) { try bright.image(gains:[2]) }
 }
 
 @Test func comparePhotoRecoversUnknownLayerScalesFromANoisyPhoto() throws {

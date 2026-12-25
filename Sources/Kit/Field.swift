@@ -79,6 +79,37 @@ struct Field: Sendable {
         }
         return rgb
     }
+
+    /// One packed RGB triple per lamp, before any gains. Like nl_decode, this
+    /// reads the base field even when the file has a geometry-state directory.
+    func decodeLayers(_ point: V3, _ normal: V3, into values: inout [Float]) {
+        precondition(values.count == 3 * layers)
+        var p = point, n = normal
+        bytes.withUnsafeBytes { buffer in
+            withUnsafeBytes(of: &p) { pos in
+                withUnsafeBytes(of: &n) { axis in
+                    nl_logits(buffer.baseAddress, pos.bindMemory(to: Float.self).baseAddress,
+                              axis.bindMemory(to: Float.self).baseAddress, &values)
+                }
+            }
+        }
+        for i in values.indices {
+            let light = expm1f(values[i])
+            if light == .infinity {
+                // A malformed field can overflow. Preserve the reference decoder's
+                // IEEE behaviour for zero gains multiplied by an infinite channel.
+                var gains = [Float](repeating: 0, count: layers)
+                for k in gains.indices {
+                    gains[k] = 1
+                    let rgb = decode(point, normal, gains)
+                    gains[k] = 0
+                    for c in 0..<3 { values[3*k+c] = rgb[c] }
+                }
+                return
+            }
+            values[i] = light > 0 ? light : 0
+        }
+    }
 }
 
 /// An order-two directional fit on a uniform probe grid. Each cell stores
