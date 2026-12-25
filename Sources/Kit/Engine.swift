@@ -191,10 +191,41 @@ public enum Engine {
         }
     }
 
+    /// Identify the field the user chose without loading another copy of a large
+    /// bake. lstat also distinguishes a missing destination from a dangling link.
+    private struct FieldRevision: Equatable {
+        let device: dev_t
+        let inode: ino_t
+        let size: off_t
+        let modified, changed: SIMD2<Int>
+
+        init?(_ url: URL) throws {
+            var info = stat()
+            guard lstat(url.path, &info) == 0 else {
+                if errno == ENOENT { return nil }
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+            if info.st_mode & S_IFMT == S_IFDIR { throw POSIXError(.EISDIR) }
+            guard info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1 else {
+                throw StudioError("Choose a regular output file without links.")
+            }
+            device = info.st_dev
+            inode = info.st_ino
+            size = info.st_size
+            modified = SIMD2(info.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec)
+            changed = SIMD2(info.st_ctimespec.tv_sec, info.st_ctimespec.tv_nsec)
+        }
+    }
+
+    // Serialize only the short publication step across editor windows. A
+    // second export must not adopt labels a failing first export rolls back.
+    private static let fieldPublication = NSLock()
+
     static func exportField(_ project: Project, to url: URL, bake: () throws -> Data) throws {
         guard ![Studio.projectExtension,LightNames.fileExtension].contains(url.pathExtension.lowercased()) else {
             throw StudioError("Choose a field file with the .nlight extension.")
         }
+        let original = try FieldRevision(url)
         _ = try LightNames.prepareSidecar(for:project,beside:url)
         let bytes = try bake()
         try Task.checkCancellation()
@@ -209,12 +240,37 @@ public enum Engine {
         try bytes.write(to: staged, options: .withoutOverwriting)
         try Task.checkCancellation()
 
-        func publishField() throws {
+        func checkDestination() throws {
             try Task.checkCancellation()
-            guard rename(staged.path, url.path) == 0 else {
-                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            guard try FieldRevision(url) == original else {
+                throw StudioError("The field changed during baking. Choose another name or export again.")
             }
         }
+        try fieldPublication.withLock {
+            // Coordinate app and CLI publishers until the field and its
+            // labels are both committed, including a possible rollback.
+            let directory = open(url.deletingLastPathComponent().path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+            guard directory >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            defer { close(directory) }
+            guard flock(directory, LOCK_EX | LOCK_NB) == 0 else {
+                if errno == EWOULDBLOCK { throw StudioError("Another export is finishing in this folder. Try again.") }
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+            try checkDestination()
+            try publishWithNames(for: project, beside: url, staging: folder) {
+                try checkDestination()
+                let status = original == nil
+                    ? renamex_np(staged.path, url.path, UInt32(RENAME_EXCL))
+                    : rename(staged.path, url.path)
+                guard status == 0 else {
+                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                }
+            }
+        }
+    }
+
+    static func publishWithNames(for project: Project, beside url: URL, staging folder: URL,
+                                 publishField: () throws -> Void) throws {
         guard let names = try LightNames.prepareSidecar(for: project, beside: url), let labels = names.bytes else {
             return try publishField() // Default lamps or an existing identical names file.
         }

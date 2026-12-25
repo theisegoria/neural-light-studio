@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import simd
 import Testing
@@ -275,6 +276,79 @@ func fieldExportPreservesBothFilesWhenNamesArriveDuringBake(custom: Bool) throws
     #expect(try fm.contentsOfDirectory(atPath: folder.path).sorted() == ["Room.nlight", "Room.nlightnames"])
 }
 
+@Test(arguments: [false, true], [false, true])
+func fieldExportKeepsTheNewerBakeEvenWithMatchingNames(existing: Bool, custom: Bool) throws {
+    let fm = FileManager.default, folder = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try fm.createDirectory(at: folder, withIntermediateDirectories: false)
+    defer { try? fm.removeItem(at: folder) }
+    let field = folder.appendingPathComponent("Room.nlight"), names = LightNames.sidecar(for: field)
+    let winner = Data("winner".utf8)
+    if existing { try Data("before".utf8).write(to: field) }
+    var project = Project()
+    if custom { try project.renameLayer(0, to: "Sun") }
+    #expect(throws: StudioError.self) {
+        try Engine.exportField(project, to: field) {
+            // A second window finishes first. Both exports use the same rig.
+            try Engine.exportField(project, to: field) { winner }
+            return Data("stale!".utf8)
+        }
+    }
+    #expect(try Data(contentsOf: field) == winner)
+    #expect(fm.fileExists(atPath: names.path) == custom)
+    if custom { #expect(try Data(contentsOf: names) == LightNames(project).encoded()) }
+    #expect(try fm.contentsOfDirectory(atPath: folder.path).count == (custom ? 2 : 1))
+}
+
+@Test func fieldExportKeepsInPlaceEditsAndRespectsDeletionDuringBake() throws {
+    let fm = FileManager.default, folder = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try fm.createDirectory(at: folder, withIntermediateDirectories: false)
+    defer { try? fm.removeItem(at: folder) }
+    let field = folder.appendingPathComponent("Room.nlight")
+    var project = Project()
+    try project.renameLayer(0, to: "Sun")
+    try Data("before".utf8).write(to: field)
+    let edited = Data("edited".utf8)
+    let date = Date(timeIntervalSince1970: 1_700_000_000)
+    try fm.setAttributes([.modificationDate: date], ofItemAtPath: field.path)
+    #expect(throws: StudioError.self) {
+        try Engine.exportField(project, to: field) {
+            let file = try FileHandle(forWritingTo: field)
+            try file.write(contentsOf: edited)
+            try file.close()
+            try fm.setAttributes([.modificationDate: date], ofItemAtPath: field.path)
+            return Data("stale!".utf8)
+        }
+    }
+    #expect(try Data(contentsOf: field) == edited)
+    #expect(try fm.contentsOfDirectory(atPath: folder.path) == ["Room.nlight"])
+    #expect(throws: StudioError.self) {
+        try Engine.exportField(project, to: field) {
+            try fm.removeItem(at: field)
+            return Data("stale!".utf8)
+        }
+    }
+    #expect(try fm.contentsOfDirectory(atPath: folder.path).isEmpty)
+}
+
+@Test func fieldExportRejectsLinkedOutputsBeforeBaking() throws {
+    let fm = FileManager.default, folder = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try fm.createDirectory(at: folder, withIntermediateDirectories: false)
+    defer { try? fm.removeItem(at: folder) }
+    let source = folder.appendingPathComponent("Original.nlight"), field = folder.appendingPathComponent("Room.nlight")
+    let saved = Data("original".utf8)
+    var baked = false
+    try fm.createSymbolicLink(at: field, withDestinationURL: source)
+    #expect(throws: StudioError.self) { try Engine.exportField(Project(), to: field) { baked = true; return Data() } }
+    try saved.write(to: source)
+    #expect(throws: StudioError.self) { try Engine.exportField(Project(), to: field) { baked = true; return Data() } }
+    try fm.removeItem(at: field)
+    try fm.linkItem(at: source, to: field)
+    #expect(throws: StudioError.self) { try Engine.exportField(Project(), to: field) { baked = true; return Data() } }
+    #expect(!baked)
+    #expect(try Data(contentsOf: source) == saved)
+    #expect(try Data(contentsOf: field) == saved)
+}
+
 @Test func fieldExportRollsBackOnlyNewNamesIfTheFinalRenameFails() throws {
     let fm = FileManager.default, folder = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     let field = folder.appendingPathComponent("Blocked.nlight"), names = LightNames.sidecar(for: field)
@@ -291,11 +365,43 @@ func fieldExportPreservesBothFilesWhenNamesArriveDuringBake(custom: Bool) throws
         #expect(throws: POSIXError.self) {
             try Engine.exportField(project, to: field) { Data("new field".utf8) }
         }
+        // Directories now fail preflight. Exercise the separate failure that
+        // can occur after new names have actually reached the destination.
+        #expect(throws: POSIXError.self) {
+            try Engine.publishWithNames(for: project, beside: field, staging: folder) {
+                #expect(try Data(contentsOf: names) == labels)
+                throw POSIXError(.EISDIR)
+            }
+        }
         #expect(try Data(contentsOf: sentinel) == previous)
         #expect(fm.fileExists(atPath: names.path) == existing)
         if existing { #expect(try Data(contentsOf: names) == labels) }
         #expect(try fm.contentsOfDirectory(atPath: folder.path).count == (existing ? 2 : 1))
     }
+}
+
+@Test func fieldExportRespectsAnotherPublishersDirectoryReservation() throws {
+    let fm = FileManager.default, folder = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try fm.createDirectory(at:folder, withIntermediateDirectories:false)
+    defer { try? fm.removeItem(at:folder) }
+    let field = folder.appendingPathComponent("Shared.nlight"), names = LightNames.sidecar(for:field)
+    var project = Project()
+    try project.renameLayer(0, to:"North")
+    let lock = open(folder.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+    try #require(lock >= 0)
+    defer { close(lock) }
+    try #require(flock(lock, LOCK_EX | LOCK_NB) == 0)
+    // A second publisher may see the first one's names file before its
+    // final field rename. It must not adopt the uncommitted names.
+    let labels = try LightNames(project).encoded()
+    try labels.write(to:names)
+    #expect(throws:StudioError.self) { try Engine.exportField(project,to:field) { Data([1]) } }
+    #expect(!fm.fileExists(atPath:field.path))
+    #expect(try Data(contentsOf:names) == labels)
+    try #require(flock(lock, LOCK_UN) == 0)
+    try Engine.exportField(project,to:field) { Data([2]) }
+    #expect(try Data(contentsOf:field) == Data([2]))
+    #expect(try fm.contentsOfDirectory(atPath:folder.path).count == 2)
 }
 
 @Test func fieldExportPublishesMatchingNamesAndSupportsExistingFields() throws {
