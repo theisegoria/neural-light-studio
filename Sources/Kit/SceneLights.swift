@@ -534,19 +534,24 @@ public struct LightNames: Equatable, Sendable {
     /// Resolve the implicit destination before baking. An earlier export with
     /// identical labels is reusable. Never replace a file the user didn't pick.
     static func prepareSidecar(for project: Project, beside field: URL) throws -> (url: URL, bytes: Data?)? {
-        guard project.layerNames != nil || project.lights != nil else { return nil }
         guard field.pathExtension.lowercased() != fileExtension else {
             throw StudioError("Choose a field name that does not end in .\(fileExtension).")
         }
         let url = sidecar(for:field)
-        let bytes = try LightNames(project).encoded()
+        let needsNames = project.layerNames != nil || project.lights != nil
         var info = stat()
-        if lstat(url.path,&info) != 0, errno == ENOENT { return (url,bytes) }
+        if lstat(url.path,&info) != 0, errno == ENOENT {
+            guard needsNames else { return nil }
+            return (url,try LightNames(project).encoded())
+        }
+        // Hosts can find an earlier names file even when this export uses
+        // defaults. A layer count alone cannot distinguish two different rigs.
+        let bytes = try LightNames(project).encoded()
         guard info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1, info.st_size == bytes.count,
               try HistoryTimeline.file(url) == bytes else {
             throw StudioError("Choose another field name. \(url.lastPathComponent) already exists.")
         }
-        return (url,nil)
+        return needsNames ? (url,nil) : nil
     }
 
     /// Writes names beside an exported field when the project has custom

@@ -47,6 +47,13 @@ cmp Examples/Shutters.nlightproject "$other"
 named="$work/Named.nlightproject"
 "$cli" layer-name "$project" lamp0 Window --out "$named" >/dev/null
 cp "$named" "$work/named-original"
+printf 'prior field' >"$work/Room.nlight"
+"$cli" names "$named" --out "$work/Room.nlightnames" >/dev/null
+cp "$work/Room.nlightnames" "$work/previous-names"
+reject export "$project" --out "$work/Room.nlight"
+grep -q 'Room.nlightnames already exists' "$work/result"
+[[ "$(cat "$work/Room.nlight")" == 'prior field' ]]
+cmp "$work/Room.nlightnames" "$work/previous-names"
 reject export "$named" --out "$work/Field.NLIGHTNAMES"
 [[ ! -e "$work/Field.NLIGHTNAMES" ]]
 for kind in symlink hardlink text folder; do

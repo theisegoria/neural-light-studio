@@ -213,6 +213,44 @@ private let punctual = """
     #expect(!fm.fileExists(atPath:file("Test.NLIGHTNAMES").path))
 }
 
+@Test func plainFieldRejectsStaleLabelsAndRigMembershipWithTheSameLayerCount() throws {
+    let fm = FileManager.default
+    let folder = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try fm.createDirectory(at:folder,withIntermediateDirectories:false)
+    defer { try? fm.removeItem(at:folder) }
+    let target = folder.appendingPathComponent("Room.nlight")
+    let prior = Data("previous field".utf8)
+    try prior.write(to:target)
+    let plain = Project(), names = LightNames.sidecar(for:target)
+    #expect(try LightNames.writeSidecar(for:plain,beside:target) == nil)
+    #expect(!fm.fileExists(atPath:names.path))
+
+    var named = plain
+    try named.renameLayer(0,to:"Window")
+    let rig = try ringProject(4,layers:2)
+    let defaults = try LightNames(plain)
+    // These labels are identical to the defaults, but the rig groups four
+    // explicit lights into two layers. A host would show the wrong members.
+    #expect(try LightNames(rig).names == defaults.names)
+    for previous in [named,rig] {
+        let stale = try LightNames(previous)
+        try stale.validate(layerCount:defaults.layers.count)
+        let bytes = try stale.encoded()
+        try bytes.write(to:names)
+        #expect(throws:StudioError.self) { try LightNames.prepareSidecar(for:plain,beside:target) }
+        #expect(try Data(contentsOf:names) == bytes)
+        #expect(try Data(contentsOf:target) == prior)
+    }
+    let identical = try defaults.encoded()
+    try identical.write(to:names)
+    #expect(try LightNames.writeSidecar(for:plain,beside:target) == nil)
+    #expect(try Data(contentsOf:names) == identical)
+    let alias = folder.appendingPathComponent("Other.nlightnames")
+    try fm.linkItem(at:names,to:alias)
+    #expect(throws:StudioError.self) { try LightNames.prepareSidecar(for:plain,beside:target) }
+    #expect(try Data(contentsOf:alias) == identical)
+}
+
 @Test func layerNameSidecarRoundTripsAndLeavesFieldBytesAlone() throws {
     var named = try ringProject(4,layers:2)
     let plain = named
