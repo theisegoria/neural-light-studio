@@ -40,6 +40,54 @@ struct StoredCapture: Identifiable, Equatable, Sendable {
         return url
     }
 
+    /// Confirm the payloads and the exact contents of every parent folder,
+    /// including hidden files. A personal note can live beside a RAW shot.
+    private func checkForRemoval() throws {
+        let bundle = try CaptureBundle(url: checkedURL())
+        guard bundle.manifestSHA256 == manifestSHA256 else {
+            throw CaptureError("This capture changed. Select it again.")
+        }
+        var children: [String: Set<String>] = ["": [CaptureBundle.manifestName]]
+        for file in manifest.files {
+            var parent = ""
+            for component in file.path.split(separator: "/") {
+                children[parent, default: []].insert(String(component))
+                parent = parent.isEmpty ? String(component) : parent + "/" + component
+            }
+        }
+        for (path, expected) in children {
+            let folder = path.isEmpty ? url : url.appendingPathComponent(path)
+            let found = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+            guard Set(found) == expected else {
+                throw CaptureError("This capture contains extra files. Move them out in Files before deleting it.")
+            }
+        }
+    }
+
+    @concurrent static func removeReviewed(_ selected: [StoredCapture]) async throws {
+        // A known problem with the last selection must preserve the first.
+        if selected.count > 1 {
+            for capture in selected { try capture.checkForRemoval() }
+        }
+        for capture in selected {
+            try Task.checkCancellation()
+            var failure: NSError?
+            var result: Result<Void, Error>?
+            NSFileCoordinator().coordinate(writingItemAt: capture.url, options: .forDeleting, error: &failure) { url in
+                result = Result {
+                    guard url.resolvingSymlinksInPath().path == capture.url.resolvingSymlinksInPath().path else {
+                        throw CaptureError("The capture moved. Review the Library again.")
+                    }
+                    try capture.checkForRemoval()
+                    try FileManager.default.removeItem(at: capture.url)
+                }
+            }
+            if let failure { throw failure }
+            guard let result else { throw CaptureError("The capture could not be removed.") }
+            try result.get()
+        }
+    }
+
     /// Never give the share sheet the mutable Files directory or its private, unlisted files.
     @concurrent func prepareShare(in temporary: URL = FileManager.default.temporaryDirectory) async throws -> PreparedCaptureShare {
         try Task.checkCancellation()
@@ -73,6 +121,7 @@ final class PreparedCaptureShare: Identifiable, Sendable {
 /// Captures on this phone: `Documents/Captures`, protected until the phone is unlocked.
 @MainActor @Observable final class CaptureStore {
     let root: URL
+    private(set) var deleting = false
     private(set) var captures: [StoredCapture] = []
 
     init(root: URL? = nil) {
@@ -140,19 +189,23 @@ final class PreparedCaptureShare: Identifiable, Sendable {
         }
     }
 
-    func delete(_ capture: StoredCapture) throws {
-        defer { reload() }
+    func delete(_ capture: StoredCapture) async throws {
+        guard !deleting else { throw CaptureError("Wait for the current deletion to finish.") }
+        deleting = true
+        defer { deleting = false; reload() }
         try checkCurrent(capture)
-        try FileManager.default.removeItem(at: capture.url)
+        try await StoredCapture.removeReviewed([capture])
     }
 
-    func deleteAll(confirmed: [StoredCapture]) throws {
-        defer { reload() }
+    func deleteAll(confirmed: [StoredCapture]) async throws {
+        guard !deleting else { throw CaptureError("Wait for the current deletion to finish.") }
+        deleting = true
+        defer { deleting = false; reload() }
         reload()
         guard confirmed == captures else {
             throw CaptureError("The library changed. Review the captures and try again.")
         }
-        for capture in confirmed { try FileManager.default.removeItem(at: capture.url) }
+        try await StoredCapture.removeReviewed(confirmed)
     }
 
     nonisolated static func protect(_ folder: URL) {

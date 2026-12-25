@@ -1,4 +1,6 @@
+#if !LIGHT_HOSTED_TESTS
 import CompanionFixtures
+#endif
 import CompanionFormat
 import Foundation
 import Testing

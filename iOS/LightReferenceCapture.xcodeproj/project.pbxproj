@@ -26,7 +26,6 @@
 		713F2ABDEE989B9A8933FDB3 /* RoomScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 329FD0ED98736B8C40B23C02 /* RoomScreen.swift */; };
 		738139CEAF29E184FECF1BB9 /* RadianceRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67D2620761E221E48B182947 /* RadianceRenderer.swift */; };
 		757C965F7E62E74BC0828F65 /* SetupScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = C828AB9517F9CE1205807CF6 /* SetupScreen.swift */; };
-		80C7D026D83871151DB6BB95 /* CompanionFixtures in Frameworks */ = {isa = PBXBuildFile; productRef = F6D69761A214203FD533FD5F /* CompanionFixtures */; };
 		90DD12978F2EBC1AAF371C84 /* MacsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E211B9EC9743CBF2DD69C1D /* MacsScreen.swift */; };
 		972925C0F617438C7863EE6E /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7994D781BC1BDC652B81AE93 /* AppModel.swift */; };
 		A4FF7E0626AF342C10BF1198 /* Sample.lightreference in Resources */ = {isa = PBXBuildFile; fileRef = 4BBA0E81B9959449C0F75BB8 /* Sample.lightreference */; };
@@ -35,10 +34,10 @@
 		C145F8DDBBBB44511B48C1C9 /* ShotPipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68E85DC7BDF776834CDEA17A /* ShotPipeline.swift */; };
 		C8921F4EC02CACD28A3A5207 /* CaptureStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3921124FF177E88FFDB9E5EA /* CaptureStore.swift */; };
 		D528BF73894A36B35715F6F2 /* ReplayPipelineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71620564F6F7A0C0DC5352FE /* ReplayPipelineTests.swift */; };
+		E3FEB27836EEFE42AB21BF67 /* SyntheticLightReference.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FA507F52EA59A66E3213239 /* SyntheticLightReference.swift */; };
 		EAAE461D08A142CCCEAC8F1A /* HDRMergeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 763D0F301FFF96CFDB502236 /* HDRMergeTests.swift */; };
 		ED4419A5522D518E78E8C515 /* MotionMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 397BB10B395632C27ECCB664 /* MotionMonitor.swift */; };
 		EEF63C3B9068DB796768306E /* ReviewScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78F00882A34B73755037E22F /* ReviewScreen.swift */; };
-		F1DD5B7E2CFB2F34D938473A /* CompanionFormat in Frameworks */ = {isa = PBXBuildFile; productRef = B887897A6758C8C91C2C2FC9 /* CompanionFormat */; };
 		F75AAD0C6DC51684C22F67FF /* BracketCamera.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6895B31D107119027648525 /* BracketCamera.swift */; };
 /* End PBXBuildFile section */
 
@@ -79,6 +78,7 @@
 		64FEB55B701E0D7B720A7FE9 /* LightReference.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = LightReference.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		67D2620761E221E48B182947 /* RadianceRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RadianceRenderer.swift; sourceTree = "<group>"; };
 		68E85DC7BDF776834CDEA17A /* ShotPipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShotPipeline.swift; sourceTree = "<group>"; };
+		6FA507F52EA59A66E3213239 /* SyntheticLightReference.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyntheticLightReference.swift; sourceTree = "<group>"; };
 		71620564F6F7A0C0DC5352FE /* ReplayPipelineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplayPipelineTests.swift; sourceTree = "<group>"; };
 		763D0F301FFF96CFDB502236 /* HDRMergeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HDRMergeTests.swift; sourceTree = "<group>"; };
 		78F00882A34B73755037E22F /* ReviewScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewScreen.swift; sourceTree = "<group>"; };
@@ -108,18 +108,17 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		B768755637B6A4123D80051D /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				F1DD5B7E2CFB2F34D938473A /* CompanionFormat in Frameworks */,
-				80C7D026D83871151DB6BB95 /* CompanionFixtures in Frameworks */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		1038DF4A23609930E19AC567 /* CompanionFixtures */ = {
+			isa = PBXGroup;
+			children = (
+				6FA507F52EA59A66E3213239 /* SyntheticLightReference.swift */,
+			);
+			path = CompanionFixtures;
+			sourceTree = "<group>";
+		};
 		110177D9B36387BD102A0336 /* Tests */ = {
 			isa = PBXGroup;
 			children = (
@@ -171,6 +170,7 @@
 		4AAF40E926698D2DAB5D8894 /* Neural Light Studio */ = {
 			isa = PBXGroup;
 			children = (
+				751B03405F208D4482DE687F /* Sources */,
 				CEB368354133F490FF296617 /* Tests */,
 			);
 			name = "Neural Light Studio";
@@ -208,6 +208,14 @@
 				63F7752563DDC768EEA6BAB2 /* Neural Light Studio */,
 			);
 			name = Packages;
+			sourceTree = "<group>";
+		};
+		751B03405F208D4482DE687F /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				1038DF4A23609930E19AC567 /* CompanionFixtures */,
+			);
+			path = Sources;
 			sourceTree = "<group>";
 		};
 		81294221600334FD3E567AFC /* Live */ = {
@@ -282,7 +290,6 @@
 			buildConfigurationList = 7901FE7BD9840135706FD15A /* Build configuration list for PBXNativeTarget "LightReferenceTests" */;
 			buildPhases = (
 				EC8CA0ACC400F742E75ECF65 /* Sources */,
-				B768755637B6A4123D80051D /* Frameworks */,
 			);
 			buildRules = (
 			);
@@ -291,8 +298,6 @@
 			);
 			name = LightReferenceTests;
 			packageProductDependencies = (
-				B887897A6758C8C91C2C2FC9 /* CompanionFormat */,
-				F6D69761A214203FD533FD5F /* CompanionFixtures */,
 			);
 			productName = LightReferenceTests;
 			productReference = 4ED152577A65BDC87FB7D426 /* LightReferenceTests.xctest */;
@@ -440,6 +445,7 @@
 				BBA0D87A9D7C9D899F7283E6 /* FixtureTests.swift in Sources */,
 				EAAE461D08A142CCCEAC8F1A /* HDRMergeTests.swift in Sources */,
 				D528BF73894A36B35715F6F2 /* ReplayPipelineTests.swift in Sources */,
+				E3FEB27836EEFE42AB21BF67 /* SyntheticLightReference.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -638,6 +644,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.theisegoria.neurallightstudio.capture.tests;
 				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) LIGHT_HOSTED_TESTS";
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Light Reference.app/Light Reference";
 			};
@@ -655,6 +662,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.theisegoria.neurallightstudio.capture.tests;
 				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) LIGHT_HOSTED_TESTS";
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Light Reference.app/Light Reference";
 			};
@@ -753,17 +761,9 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = CaptureTransfer;
 		};
-		B887897A6758C8C91C2C2FC9 /* CompanionFormat */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = CompanionFormat;
-		};
 		E4CCCF762C289147EC4A4CE7 /* CompanionLink */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = CompanionLink;
-		};
-		F6D69761A214203FD533FD5F /* CompanionFixtures */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = CompanionFixtures;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

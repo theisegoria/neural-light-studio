@@ -63,12 +63,16 @@ struct LibraryScreen: View {
                     .accessibilityIdentifier("capture-row")
                     .swipeActions {
                         Button("Delete", role: .destructive) {
-                            do { try model.store.delete(capture); libraryError = nil }
-                            catch { libraryError = error.localizedDescription }
+                            Task {
+                                do { try await model.store.delete(capture); libraryError = nil }
+                                catch { libraryError = error.localizedDescription }
+                            }
                         }
                     }
                 }
             }
+            .disabled(model.store.deleting)
+            .overlay { if model.store.deleting { ProgressView("Checking files…").padding().background(.regularMaterial, in: .rect(cornerRadius: 12)) } }
             .navigationTitle("Library")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -131,12 +135,13 @@ struct SettingsScreen: View {
                 LabeledContent("Captures", value: "\(model.store.captures.count)")
                 LabeledContent("Storage used", value: ByteCountFormatter.string(fromByteCount: Int64(model.store.storageBytes), countStyle: .file))
                     .accessibilityIdentifier("storage-used")
+                if model.store.deleting { ProgressView("Checking files…") }
                 if let deletionError { Text(deletionError).foregroundStyle(.red) }
                 Button("Delete All Captures", role: .destructive) {
                     pendingDeletion = model.store.captures
                     confirming = true
                 }
-                    .disabled(model.store.captures.isEmpty)
+                    .disabled(model.store.captures.isEmpty || model.store.deleting)
                     .accessibilityIdentifier("delete-all")
             }
             Section("This iPhone") {
@@ -146,8 +151,11 @@ struct SettingsScreen: View {
         .navigationTitle("Settings")
         .confirmationDialog("Delete every capture on this iPhone? This cannot be undone.", isPresented: $confirming, titleVisibility: .visible) {
             Button("Delete All", role: .destructive) {
-                do { try model.store.deleteAll(confirmed: pendingDeletion); deletionError = nil }
-                catch { deletionError = error.localizedDescription }
+                let selection = pendingDeletion
+                Task {
+                    do { try await model.store.deleteAll(confirmed: selection); deletionError = nil }
+                    catch { deletionError = error.localizedDescription }
+                }
             }
         }
     }

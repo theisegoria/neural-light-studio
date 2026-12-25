@@ -1,4 +1,6 @@
+#if !LIGHT_HOSTED_TESTS
 import CompanionFixtures
+#endif
 import CompanionFormat
 import Foundation
 import Testing
@@ -129,7 +131,7 @@ import Testing
     #expect(reviewed.shots.count == 2 && reviewed.room.count == 6 && reviewed.lamps.count == 2)
     #expect(model.store.storageBytes == bundle.totalBytes)
     #expect(model.notes.isEmpty && model.surfaceColors.isEmpty)
-    try model.store.deleteAll(confirmed: model.store.captures)
+    try await model.store.deleteAll(confirmed: model.store.captures)
     #expect(model.store.captures.isEmpty && !FileManager.default.fileExists(atPath: stored.url.path))
 }
 
@@ -147,7 +149,7 @@ import Testing
     #expect(model.draft.shots.isEmpty)
 }
 
-@MainActor @Test func libraryCopiesStaySeparateAndOldRowsCannotRemoveReplacements() throws {
+@MainActor @Test func libraryCopiesStaySeparateAndOldRowsCannotRemoveReplacements() async throws {
     let fm = FileManager.default
     let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
     defer { try? fm.removeItem(at: root) }
@@ -164,11 +166,11 @@ import Testing
     try fm.moveItem(at: first, to: root.appendingPathComponent("backup"))
     try CaptureBundle(url: second).copy(to: first)
     #expect(throws: CaptureError.self) { try old.checkedURL() }
-    #expect(throws: CaptureError.self) { try store.delete(old) }
+    await #expect(throws: CaptureError.self) { try await store.delete(old) }
     #expect(try CaptureBundle(url: first).manifest == bundle.manifest)
     #expect(!store.captures.contains(old))
     let current = try #require(store.captures.first { $0.url.lastPathComponent == first.lastPathComponent })
-    try store.delete(current)
+    try await store.delete(current)
     #expect(store.captures.count == 1 && fm.fileExists(atPath: second.path))
 }
 
@@ -216,7 +218,7 @@ import Testing
     #expect(try fm.contentsOfDirectory(atPath: root.path) == [url.lastPathComponent])
 }
 
-@MainActor @Test func changedLibraryInvalidatesDeleteAllBeforeRemovingAnything() throws {
+@MainActor @Test func changedLibraryInvalidatesDeleteAllBeforeRemovingAnything() async throws {
     let fm = FileManager.default
     let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
     defer { try? fm.removeItem(at: root) }
@@ -227,10 +229,10 @@ import Testing
     store.reload()
     let confirmed = store.captures
     try bundle.copy(to: second)
-    #expect(throws: CaptureError.self) { try store.deleteAll(confirmed: confirmed) }
+    await #expect(throws: CaptureError.self) { try await store.deleteAll(confirmed: confirmed) }
     #expect(store.captures.count == 2)
     #expect(fm.fileExists(atPath: first.path) && fm.fileExists(atPath: second.path))
-    try store.deleteAll(confirmed: store.captures)
+    try await store.deleteAll(confirmed: store.captures)
     #expect(store.captures.isEmpty)
 }
 
@@ -243,7 +245,7 @@ import Testing
     #expect(model.lamps.map(\.name) == ["Warm lamp", "Cool lamp", "Desk"])
 }
 
-@MainActor @Test func reviewReturnsToTheDraftWhenAnOpenedCaptureDisappears() throws {
+@MainActor @Test func reviewReturnsToTheDraftWhenAnOpenedCaptureDisappears() async throws {
     let (model, _) = try replayModel()
     let store = model.store
     defer { try? FileManager.default.removeItem(at: store.root) }
@@ -259,7 +261,7 @@ import Testing
     #expect(!model.open(b))
     #expect(model.opened == nil && model.content == model.draft)
     #expect(model.open(a))
-    try store.delete(a)
+    try await store.delete(a)
     #expect(model.opened == nil && model.content == model.draft)
 }
 
@@ -296,4 +298,31 @@ import Testing
     #expect(abs(MotionMonitor.tilt(gravity: SIMD3(sin(5 * Double.pi / 180), -cos(5 * Double.pi / 180), 0)) - 5) < 1e-6)
     #expect(MotionMonitor.isQuiet(rotation: SIMD3(0.01, 0, 0), acceleration: SIMD3(0, 0.01, 0)))
     #expect(!MotionMonitor.isQuiet(rotation: SIMD3(0.05, 0, 0), acceleration: .zero))
+}
+
+@MainActor @Test func extraFilesAndChangedImagesPreventDestructiveLibraryActions() async throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    defer { try? fm.removeItem(at: root) }
+    let first = root.appendingPathComponent("A.lightreference")
+    let second = root.appendingPathComponent("B.lightreference")
+    let bundle = try SyntheticLightReference.write(to: first)
+    try bundle.copy(to: second)
+    let store = CaptureStore(root: root)
+    let selected = store.captures
+    #expect(selected.count == 2)
+    let last = try #require(selected.last)
+    let note = last.url.appendingPathComponent("shots/01/.notes")
+    try Data("private".utf8).write(to: note)
+    await #expect(throws: CaptureError.self) { try await store.deleteAll(confirmed: selected) }
+    #expect(try String(contentsOf: note, encoding: .utf8) == "private")
+    #expect(store.captures == selected && !store.deleting)
+    try fm.removeItem(at: note)
+    let image = last.url.appendingPathComponent(LightReferenceInfo.radiancePath("01"))
+    var data = try Data(contentsOf: image)
+    data[0] ^= 1
+    try data.write(to: image)
+    await #expect(throws: CaptureError.self) { try await store.delete(last) }
+    #expect(try Data(contentsOf: image) == data)
+    #expect(store.captures == selected && !store.deleting)
 }

@@ -54,14 +54,15 @@ targets:
     sources:
       - path: Tests/Unit
       - path: ../Tests/CompanionFormatTests
+      # Resolve CompanionFormat symbols from the app via BUNDLE_LOADER.
+      # Linking the fixture product would pull in a second copy of the
+      # package and break Swift type identity across the hosted test boundary.
+      - path: ../Sources/CompanionFixtures
     dependencies:
       - target: LightReference
-      - package: NeuralLightStudio
-        product: CompanionFormat
-      - package: NeuralLightStudio
-        product: CompanionFixtures
     settings:
       base:
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) LIGHT_HOSTED_TESTS"
         PRODUCT_BUNDLE_IDENTIFIER: io.github.theisegoria.neurallightstudio.capture.tests
         GENERATE_INFOPLIST_FILE: YES
         BUNDLE_LOADER: "$(TEST_HOST)"
