@@ -41,6 +41,27 @@ cmp "$current" "$dir/unchanged"
 run apply "$current" --from "$modified" --op Rename
 run list "$current"
 grep -q '"op" : "Rename"' "$dir/result.json"
+
+# Commands that consume a project must agree with the history reader.
+# Change only the visible project name, leaving the saved undo state intact.
+"$cli" inspect "$modified" > "$dir/plain.json"
+"$cli" inspect "$current" > "$dir/saved.json"
+cmp "$dir/plain.json" "$dir/saved.json"
+conflict="$dir/Conflict.$ext"
+sed 's/^  "name" : "History fixture"/  "name" : "Conflicting name"/' "$current" > "$conflict"
+grep -q '^  "name" : "Conflicting name"' "$conflict"
+cp "$conflict" "$dir/conflict-original"
+for command in inspect preview; do
+    if "$cli" "$command" "$conflict" > "$dir/output" 2> "$dir/error"; then
+        echo "$command accepted a project whose visible name disagreed with its history." >&2
+        exit 1
+    else
+        test "$?" -eq 1
+    fi
+    test ! -s "$dir/output"
+    test -s "$dir/error"
+    cmp "$conflict" "$dir/conflict-original"
+done
 if [[ $# -ge 2 ]]; then
     "$2" inspect "$modified" > "$dir/old.json"
     "$2" inspect "$current" > "$dir/upgraded.json"
