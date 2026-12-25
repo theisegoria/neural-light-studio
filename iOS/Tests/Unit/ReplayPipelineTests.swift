@@ -172,6 +172,50 @@ import Testing
     #expect(store.captures.count == 1 && fm.fileExists(atPath: second.path))
 }
 
+@Test func sharingExportsOnlyVerifiedFilesAndReleasesTheTemporaryPackage() async throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    defer { try? fm.removeItem(at: root) }
+    let url = root.appendingPathComponent("Example.lightreference", isDirectory: true)
+    let checked = try SyntheticLightReference.write(to: url)
+    let stored = try StoredCapture(at: url)
+    try Data("Private notes".utf8).write(to: url.appendingPathComponent("private.txt"))
+    try Data("Private scratch".utf8).write(to: url.appendingPathComponent("shots/01/scratch.txt"))
+    var share: PreparedCaptureShare? = try await stored.prepareShare(in: root)
+    let copy = try #require(share?.url)
+    #expect(copy != url && copy.lastPathComponent == url.lastPathComponent)
+    #expect(try CaptureBundle(url: copy).manifest == checked.manifest)
+    for path in ["private.txt", "shots/01/scratch.txt"] {
+        #expect(!fm.fileExists(atPath: copy.appendingPathComponent(path).path))
+        #expect(fm.fileExists(atPath: url.appendingPathComponent(path).path))
+    }
+    let payload = url.appendingPathComponent(LightReferenceInfo.radiancePath("01"))
+    var bytes = try Data(contentsOf: payload)
+    bytes[0] ^= 1
+    try bytes.write(to: payload)
+    #expect(try CaptureBundle(url: copy).manifest == checked.manifest)
+    await #expect(throws: CaptureError.self) { try await stored.prepareShare(in: root) }
+    share = nil
+    #expect(try fm.contentsOfDirectory(atPath: root.path) == [url.lastPathComponent])
+}
+
+@Test func changedManifestInvalidatesShareEvenWhenTheVisibleFieldsStillMatch() async throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    defer { try? fm.removeItem(at: root) }
+    let url = root.appendingPathComponent("Example.lightreference", isDirectory: true)
+    try SyntheticLightReference.write(to: url)
+    let stored = try StoredCapture(at: url)
+    let file = url.appendingPathComponent(CaptureBundle.manifestName)
+    var manifest = try Data(contentsOf: file)
+    manifest.append(32)
+    try manifest.write(to: file, options: .atomic)
+    #expect(try StoredCapture(at: url).manifest == stored.manifest)
+    #expect(throws: CaptureError.self) { try stored.checkedURL() }
+    await #expect(throws: CaptureError.self) { try await stored.prepareShare(in: root) }
+    #expect(try fm.contentsOfDirectory(atPath: root.path) == [url.lastPathComponent])
+}
+
 @MainActor @Test func changedLibraryInvalidatesDeleteAllBeforeRemovingAnything() throws {
     let fm = FileManager.default
     let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)

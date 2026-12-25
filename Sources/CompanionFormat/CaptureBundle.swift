@@ -87,6 +87,9 @@ public struct CaptureBundle: Sendable {
 
     public let url: URL
     public let manifest: CaptureManifest
+    /// Identity of the exact manifest bytes, including fields this version does not interpret.
+    public let manifestSHA256: String
+    public let manifestBytes: Int
     public var totalBytes: Int { manifest.files.reduce(0) { $0 + $1.bytes } }
 
     public static func timestamp(_ date: Date) -> String {
@@ -115,6 +118,7 @@ public struct CaptureBundle: Sendable {
         defer { try? handle.close() }
         var hash = SHA256(), count = 0
         while let piece = try handle.read(upToCount: 1 << 20), !piece.isEmpty {
+            try Task.checkCancellation()
             hash.update(data: piece)
             count += piece.count
         }
@@ -155,6 +159,11 @@ public struct CaptureBundle: Sendable {
     /// Checks the manifest for library listings without reading the RAW images.
     /// Always open the full bundle before using any payload.
     public static func readManifest(at url: URL) throws -> CaptureManifest {
+        try readManifestSnapshot(at: url).manifest
+    }
+
+    /// Bind a library selection to the bytes read in the same bounded read as its metadata.
+    public static func readManifestSnapshot(at url: URL) throws -> (manifest: CaptureManifest, sha256: String, bytes: Int) {
         let fm = FileManager.default
         var directory: ObjCBool = false
         guard fm.fileExists(atPath: url.path, isDirectory: &directory), directory.boolValue else {
@@ -202,12 +211,12 @@ public struct CaptureBundle: Sendable {
             total += file.bytes
         }
         try manifest.studio.validate(manifest)
-        return manifest
+        return (manifest, sha256(data), data.count)
     }
 
     /// Reads and fully checks a bundle. Any failed check rejects the whole bundle.
     public init(url: URL) throws {
-        let manifest = try Self.readManifest(at: url)
+        let (manifest, digest, bytes) = try Self.readManifestSnapshot(at: url)
         for file in manifest.files {
             guard let target = try? Self.checkedFile(file.path, in: url),
                   try Self.regularFileSize(target) == file.bytes else {
@@ -219,6 +228,15 @@ public struct CaptureBundle: Sendable {
         }
         self.url = url
         self.manifest = manifest
+        manifestSHA256 = digest
+        manifestBytes = bytes
+    }
+
+    private init(moving verified: Self, to url: URL) {
+        self.url = url
+        manifest = verified.manifest
+        manifestSHA256 = verified.manifestSHA256
+        manifestBytes = verified.manifestBytes
     }
 
     private static func regularFileSize(_ url: URL) throws -> Int {
@@ -278,17 +296,27 @@ public struct CaptureBundle: Sendable {
         let stage = parent.appendingPathComponent("capture-import-" + UUID().uuidString, isDirectory: true)
         try fm.createDirectory(at: stage, withIntermediateDirectories: false)
         do {
-            for path in [Self.manifestName] + manifest.files.map(\.path) {
+            let listed = [(Self.manifestName, manifestBytes)] + manifest.files.map { ($0.path, $0.bytes) }
+            for (path, bytes) in listed {
+                try Task.checkCancellation()
                 let target = stage.appendingPathComponent(path)
                 try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try fm.copyItem(at: Self.checkedFile(path, in: url), to: target)
+                let source = try Self.checkedFile(path, in: url)
+                guard try Self.regularFileSize(source) == bytes else {
+                    throw CaptureError("The selected capture changed. Select it again.")
+                }
+                try fm.copyItem(at: source, to: target)
             }
-            _ = try CaptureBundle(url: stage)
+            let verified = try CaptureBundle(url: stage)
+            guard verified.manifestSHA256 == manifestSHA256 else {
+                throw CaptureError("The selected capture changed. Select it again.")
+            }
+            try Task.checkCancellation()
             try fm.moveItem(at: stage, to: destination)
+            return CaptureBundle(moving: verified, to: destination)
         } catch {
             try? fm.removeItem(at: stage)
             throw error
         }
-        return try CaptureBundle(url: destination)
     }
 }

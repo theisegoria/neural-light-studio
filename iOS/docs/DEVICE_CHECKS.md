@@ -47,7 +47,8 @@ Record for each run: iPhone model, iOS version, RAW format the Setup screen repo
 | 25 | Captures are unreadable while the phone is locked. | Lock the phone and try to read the folder from a paired Mac. | Unverified |
 | 26 | The app makes no network connection. | Watch it with a network monitor through one full capture. | Unverified |
 | 27 | No capture file holds a location. | Inspect the DNG metadata and `manifest.json`. | Unverified |
-| 28 | Share sends the whole capture folder, and the Mac's File > Import Capture… accepts it. | AirDrop to the Mac, then import. | Unverified |
+| 28 | Share sends the manifest and listed files only, and the Mac's File > Import Capture… accepts them. | Put scratch files in a disposable capture and a shot folder. AirDrop it, verify both scratch files stayed on the phone, then import. Repeat with Save to Files. | Unverified |
+| 28a | Cancelling a share preserves the library and releases the temporary copy. | Cancel during preparation, then at the system sheet. Retry, finish the transfer and check temporary storage in the device container. | Unverified |
 | 29 | A capture near the 1 GiB limit is refused with a clear message, not truncated. | Shoot five-bracket shots until the limit. | Unverified |
 | 30 | Delete All removes every capture and the storage figure returns to zero. | Settings. | Unverified |
 | 31 | Memory stays within the phone's limit through ten five-bracket shots. | Watch the memory gauge in Xcode. | Unverified |

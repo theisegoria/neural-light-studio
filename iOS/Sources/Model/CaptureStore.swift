@@ -5,6 +5,7 @@ import Observation
 struct StoredCapture: Identifiable, Equatable, Sendable {
     let url: URL
     let manifest: CaptureManifest
+    let manifestSHA256: String
     let id: String
     let bytes: Int
     let shots: Int
@@ -19,9 +20,11 @@ struct StoredCapture: Identifiable, Equatable, Sendable {
               let number = attributes[.systemFileNumber] as? NSNumber else {
             throw CaptureError("This capture is no longer a folder.")
         }
-        let manifest = try CaptureBundle.readManifest(at: url)
+        let snapshot = try CaptureBundle.readManifestSnapshot(at: url)
+        let manifest = snapshot.manifest
         self.url = url
         self.manifest = manifest
+        manifestSHA256 = snapshot.sha256
         id = "\(manifest.captureId)-\(number)-\(url.lastPathComponent)"
         bytes = manifest.files.reduce(0) { $0 + $1.bytes }
         shots = LightReferenceInfo.shots(manifest).count
@@ -36,6 +39,35 @@ struct StoredCapture: Identifiable, Equatable, Sendable {
         }
         return url
     }
+
+    /// Never give the share sheet the mutable Files directory or its private, unlisted files.
+    @concurrent func prepareShare(in temporary: URL = FileManager.default.temporaryDirectory) async throws -> PreparedCaptureShare {
+        try Task.checkCancellation()
+        let checked = try CaptureBundle(url: checkedURL())
+        guard checked.manifestSHA256 == manifestSHA256 else {
+            throw CaptureError("The capture changed. Select it again in the Library.")
+        }
+        let directory = temporary.appendingPathComponent("share-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        let share = PreparedCaptureShare(directory: directory, name: url.lastPathComponent)
+        try checked.copy(to: share.url)
+        CaptureStore.protect(directory)
+        try Task.checkCancellation()
+        return share
+    }
+}
+
+/// The share sheet and the system activity retain this copy until they finish or cancel.
+final class PreparedCaptureShare: Identifiable, Sendable {
+    private let directory: URL
+    let url: URL
+
+    fileprivate init(directory: URL, name: String) {
+        self.directory = directory
+        url = directory.appendingPathComponent(name, isDirectory: true)
+    }
+
+    deinit { try? FileManager.default.removeItem(at: directory) }
 }
 
 /// Captures on this phone: `Documents/Captures`, protected until the phone is unlocked.
@@ -123,7 +155,7 @@ struct StoredCapture: Identifiable, Equatable, Sendable {
         for capture in confirmed { try FileManager.default.removeItem(at: capture.url) }
     }
 
-    static func protect(_ folder: URL) {
+    nonisolated static func protect(_ folder: URL) {
         let fm = FileManager.default
         let attributes: [FileAttributeKey: Any] = [.protectionKey: FileProtectionType.complete]
         try? fm.setAttributes(attributes, ofItemAtPath: folder.path)

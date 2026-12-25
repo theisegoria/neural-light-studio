@@ -239,9 +239,13 @@ public enum CaptureImport {
     /// Checks every hash, then copies the bundle to `captures/<name>` beside the project.
     /// Nothing is left behind when a check fails.
     public static func copy(bundle source: URL, besideProject project: URL) throws -> CaptureBundle {
-        let bundle = try CaptureBundle(url:source)
+        try copy(checked: CaptureBundle(url: source), besideProject: project)
+    }
+
+    /// Use the snapshot that determined the project's role, even if Files replaces the source.
+    public static func copy(checked bundle: CaptureBundle, besideProject project: URL) throws -> CaptureBundle {
         guard project.pathExtension == Studio.projectExtension else { throw StudioError("Choose a \(Studio.name) project.") }
-        var name = source.deletingPathExtension().lastPathComponent
+        var name = bundle.url.deletingPathExtension().lastPathComponent
         name = String(name.map { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" ? $0 : "-" })
         if name.isEmpty || name.hasPrefix("-") { name = "capture"+name }
         let folder = project.deletingLastPathComponent().appendingPathComponent("captures",isDirectory:true)
@@ -263,7 +267,7 @@ public enum CaptureImport {
         guard !history.references.contains(where:{ $0.role == name }) else {
             throw StudioError("The project already has a reference with role \(name).")
         }
-        let copied = try copy(bundle:source,besideProject:project)
+        let copied = try copy(checked:checked,besideProject:project)
         do {
             _ = try HistoryCommand.run(["link",project.path,"--kind","capture","--role",name,"--file",copied.url.path],
                                        tool:Studio.cli,extensions:[Studio.projectExtension]) { bytes,_ in _ = try Project.read(bytes) }

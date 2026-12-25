@@ -1,21 +1,28 @@
 import CompanionFormat
-import CoreTransferable
 import SwiftUI
-import UniformTypeIdentifiers
+import UIKit
 
-private struct CaptureShare: Transferable {
-    let capture: StoredCapture
+private struct CaptureShareSheet: UIViewControllerRepresentable {
+    let package: PreparedCaptureShare
 
-    static var transferRepresentation: some TransferRepresentation {
-        FileRepresentation(exportedContentType: UTType(exportedAs: CaptureBundle.format, conformingTo: .package)) { item in
-            SentTransferredFile(try item.capture.checkedURL())
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let controller = UIActivityViewController(activityItems: [package.url], applicationActivities: nil)
+        // A chosen activity can outlive the sheet. UIKit releases its completion
+        // handler after completion or dismissal, including cancellation.
+        controller.completionWithItemsHandler = { [package] _, _, _, _ in
+            withExtendedLifetime(package) {}
         }
+        return controller
     }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
 struct LibraryScreen: View {
     @Environment(AppModel.self) private var model
     @State private var libraryError: String?
+    @State private var preparing: StoredCapture?
+    @State private var share: PreparedCaptureShare?
     var showReview: () -> Void
 
     var body: some View {
@@ -37,11 +44,17 @@ struct LibraryScreen: View {
                             }
                                 .accessibilityIdentifier("review-" + capture.id)
                             Spacer()
-                            // The bundle is a folder with a declared package type, so the
-                            // share sheet sends it whole through AirDrop or Files.
-                            ShareLink("Share", item: CaptureShare(capture: capture),
-                                      preview: SharePreview(capture.url.lastPathComponent))
+                            if preparing == capture {
+                                ProgressView().accessibilityLabel("Preparing capture")
+                                Button("Cancel") { preparing = nil }
+                            } else {
+                                Button("Share") {
+                                    libraryError = nil
+                                    preparing = capture
+                                }
+                                .disabled(preparing != nil)
                                 .accessibilityIdentifier("send-" + capture.id)
+                            }
                         }
                         .buttonStyle(.bordered)
                         NavigationLink("Send to Mac") { MacsScreen(capture: capture) }
@@ -66,8 +79,24 @@ struct LibraryScreen: View {
                 }
             }
             .onAppear { model.store.reload() }
+            .onDisappear { preparing = nil }
+            .task(id: preparing) {
+                guard let capture = preparing else { return }
+                do {
+                    let package = try await capture.prepareShare()
+                    guard !Task.isCancelled, preparing == capture else { return }
+                    try model.store.checkCurrent(capture)
+                    share = package
+                } catch {
+                    guard !Task.isCancelled, preparing == capture else { return }
+                    libraryError = error.localizedDescription
+                }
+                preparing = nil
+            }
+            .sheet(item: $share) { CaptureShareSheet(package: $0) }
             .onChange(of: model.store.captures) {
                 if model.opened == nil { model.closeReview() }
+                if let preparing, !model.store.captures.contains(preparing) { self.preparing = nil }
             }
         }
     }

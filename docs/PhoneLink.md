@@ -2,6 +2,10 @@
 
 Both devices need the same local network. Keep the phone unlocked during delivery. The link sends one saved capture at a time, with no cloud relay. To use AirDrop or Files instead, choose **Share** on the phone and **File → Import Capture…** on the Mac.
 
+**Share** prepares a temporary copy of the selected capture before opening the system share sheet. It checks the manifest and each listed file, including the original brackets. Unlisted files stay in the library. Allow space for one extra copy and keep the phone unlocked. You can cancel preparation without changing the saved capture.
+
+If Files replaces the selected manifest or a listed file fails its size or hash check, sharing stops. Return to Library and select the updated capture. The Mac checks the copied manifest against the exact version selected for import before adding it to the project.
+
 1. In Neural Light Studio, choose **File → Pair iPhone…** and keep the window open. Only this window starts a listener. **Stop Listening** or closing the window stops new connections.
 2. In Light Reference, choose **Library → Macs → Scan Pairing Code**. Allow camera and local network access. The iPhone stores the certificate pin in its Keychain. The QR code expires after five minutes and works once. Scanning alone sends no capture.
 3. Choose **Send to Mac** beside a saved capture in Library. Check the paired Mac, then tap **Send to Mac** on the transfer screen.

@@ -96,7 +96,7 @@ private struct CaptureImportModifier: ViewModifier {
         do { checked = try CaptureBundle(url: bundle) } catch let error as CaptureError { throw StudioError(error.message) }
         let role = CaptureImport.defaultRole(checked.manifest)
         guard !roles.contains(role) else { throw StudioError(String(localized: "This capture is already in the project.")) }
-        let copied = try CaptureImport.copy(bundle: bundle, besideProject: project)
+        let copied = try CaptureImport.copy(checked: checked, besideProject: project)
         do {
             let reference = try HistoryReference.make(file: copied.url, relativeTo: project, kind: "capture", role: role)
             return (reference, LightReferenceInfo.shots(copied.manifest).count)

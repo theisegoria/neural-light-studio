@@ -15,11 +15,10 @@ public struct CaptureTransfer: Sendable {
     public let files: [LinkFile]
 
     public init(bundle: URL) throws {
-        let manifestURL = bundle.appendingPathComponent(CaptureBundle.manifestName)
-        let manifest = try CaptureBundle(url: bundle).manifest
-        let data = try Data(contentsOf: manifestURL)
-        let listing = [LinkFile(path: CaptureBundle.manifestName, bytes: Int64(data.count),
-                                sha256: CompanionLink.sha256(data))]
+        let checked = try CaptureBundle(url: bundle)
+        let manifest = checked.manifest
+        let listing = [LinkFile(path: CaptureBundle.manifestName, bytes: Int64(checked.manifestBytes),
+                                sha256: checked.manifestSHA256)]
             + manifest.files.map { LinkFile(path: $0.path, bytes: Int64($0.bytes), sha256: $0.sha256) }
         try LinkHeader(bundle: Self.format, token: "", captureId: manifest.captureId, files: listing).validate()
         self.bundle = bundle

@@ -114,6 +114,24 @@ private func rewriteManifest(_ bundle: URL, _ change: (inout [String: Any]) -> V
     #expect(throws: CaptureError.self) { try bundle.copy(to: copy.url) }
 }
 
+@Test func aCheckedCopyRefusesAReplacedManifestEvenWithTheSameIDAndPayloads() throws {
+    let original = try scratch("selected")
+    let root = original.deletingLastPathComponent()
+    defer { try? FileManager.default.removeItem(at: root) }
+    try SyntheticLightReference.write(to: original)
+    try rewriteManifest(original) { $0["extraNotes"] = ["internal"] }
+    let checked = try CaptureBundle(url: original)
+    let destination = root.appendingPathComponent("shared.lightreference")
+    try rewriteManifest(original) { $0["extraNotes"] = ["external"] }
+    let replacement = try CaptureBundle(url: original)
+    #expect(replacement.manifest == checked.manifest)
+    #expect(throws: CaptureError.self) { try checked.copy(to: destination) }
+    #expect(try FileManager.default.contentsOfDirectory(atPath: root.path) == [original.lastPathComponent])
+    if !FileManager.default.fileExists(atPath: destination.path) {
+        #expect(try replacement.copy(to: destination).manifest == replacement.manifest)
+    }
+}
+
 @Test func radianceFileRoundTripsAndRejectsDamage() throws {
     var image = try RadianceImage(width: 3, height: 2)
     image.set(1, 1, SIMD3(0.25, 4, 1e-3))

@@ -115,7 +115,9 @@ import Observation
 
     @concurrent private static func checked(_ capture: StoredCapture) async throws -> CaptureTransfer {
         let transfer = try CaptureTransfer(bundle: capture.checkedURL())
-        guard transfer.captureId == capture.manifest.captureId, try capture.checkedURL() == transfer.bundle else {
+        guard transfer.captureId == capture.manifest.captureId,
+              transfer.files.first?.sha256 == capture.manifestSHA256,
+              try capture.checkedURL() == transfer.bundle else {
             throw LinkError("The capture changed. Select it again in the Library.")
         }
         return transfer
