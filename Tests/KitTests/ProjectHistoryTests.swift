@@ -110,3 +110,39 @@ private struct ReplayEdits {
         }
     }
 }
+
+@Test func projectHistoryReadsPlainAndEnrolledDocuments() throws {
+    var project = Project()
+    project.name = "試作"
+    // Only a top-level suite key denotes saved history.
+    project.values["suite"] = 1
+    let plain = try project.encoded()
+    var history = try HistoryTimeline(data: plain, tool: Studio.cli)
+    history.enable()
+    let saved = try history.encoded()
+    for encoding in [String.Encoding.utf8, .utf16, .utf16LittleEndian, .utf16BigEndian,
+                     .utf32, .utf32LittleEndian, .utf32BigEndian] {
+        for bytes in [plain, saved] {
+            let input = try #require(String(decoding: bytes, as: UTF8.self).data(using: encoding))
+            #expect(try Project.read(input) == project)
+        }
+    }
+}
+
+@Test func projectHistoryRejectsConflictingAndMalformedDocuments() throws {
+    let plain = try Project().encoded()
+    var history = try HistoryTimeline(data: plain, tool: Studio.cli)
+    history.enable()
+    var fields = try #require(JSONSerialization.jsonObject(with: history.encoded()) as? [String: Any])
+    fields["name"] = "外部の変更"
+    let conflict = try JSONSerialization.data(withJSONObject: fields)
+    #expect(throws: HistoryError.self) { try Project.read(conflict) }
+    let escaped = String(decoding: conflict, as: UTF8.self)
+        .replacingOccurrences(of: #""suite":"#, with: #""su\u0069te":"#)
+    let utf16 = try #require(escaped.data(using: .utf16))
+    #expect(throws: HistoryError.self) { try Project.read(utf16) }
+
+    fields["suite"] = NSNull()
+    let malformed = try JSONSerialization.data(withJSONObject: fields)
+    #expect(throws: (any Error).self) { try Project.read(malformed) }
+}

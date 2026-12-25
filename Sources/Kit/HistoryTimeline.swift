@@ -232,6 +232,28 @@ public struct HistoryTimeline: Sendable, Equatable {
     public var storedBytes: Int { objects.values.reduce(0) { $0 + $1.count } }
     public func originalData() throws -> Data { try original.read(objects) }
 
+    // Plain documents and individual undo states decode in one pass. A top-level
+    // suite key (even null) must go through the same history checks as the editor.
+    private struct DocumentInput<State: Decodable>: Decodable {
+        private enum Keys: CodingKey { case suite }
+        let plain: State?
+
+        init(from decoder: Decoder) throws {
+            let fields = try decoder.container(keyedBy: Keys.self)
+            plain = fields.contains(.suite) ? nil : try State(from: decoder)
+        }
+    }
+
+    static func decodeDocument<State: Decodable>(_ type: State.Type, from data: Data, tool: String) throws -> State {
+        let decoder = JSONDecoder()
+        let visible = try HistoryCodec.visibleUTF8(data)
+        if let plain = try decoder.decode(DocumentInput<State>.self, from: visible).plain {
+            return plain
+        }
+        let current = try HistoryTimeline(data: visible, tool: tool).current
+        return try decoder.decode(type, from: HistoryCodec.visibleUTF8(current))
+    }
+
     public init(data: Data, tool: String) throws {
         try self.init(data:data,tool:tool,external:nil)
     }

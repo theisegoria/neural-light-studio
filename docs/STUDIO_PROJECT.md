@@ -4,6 +4,8 @@
 
 A document keeps its existing JSON fields, filename and extension. A version 1 "suite" object adds history when the author chooses to keep it. Its fields are `format` equal to `studio.project`, `schemaVersion` 1, `projectId` (UUID), `tool` (CLI identifier), `toolFormatVersion` (current inner version), `createdWith`, `references` and `history`. The new schema has its own version so older tool readers can keep accepting their existing version numbers. Copying or moving one file carries every retained step and does not move an external dataset. A copied file retains the lineage UUID. The two files can diverge independently. There is no global index.
 
+When you open a project in the editor or use it as command-line input, the visible settings must agree with the current history step. If they differ, keep the original file and check a copy with `history verify`.
+
 Unmodified legacy JSON opens without an upgrade. Before enabling persistent history, consider whether old edits, inputs and dialogue text should travel with the document. Enabling it retains the exact first input, including its formatting, and previously recorded changes still in memory. Export a clean current copy with `history extract` before sharing. Saving with an older editor can remove the history block. Keep an enrolled copy separately. Runtime exports and game-facing documents are independent.
 
 ## On disk
