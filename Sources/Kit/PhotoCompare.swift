@@ -62,45 +62,83 @@ public enum PhotoCompare {
 
     /// One positive scale per layer, by least squares on log(photo) − log(Σ scale × layer)
     /// over every channel of every sample. Gauss–Newton on the logarithms of the
-    /// scales, with damping. `layers[k][i]` and `photo[i]` are the same sample.
-    static func fitScales(photo: [V3], layers: [[V3]]) throws -> [Double] {
+    /// scales, with damping. A masked photo can select pixels from the original
+    /// render planes without gathering another image for every light.
+    static func fitScales(photo: [V3], layers: [[V3]], pixels: [Int]? = nil) throws -> [Double] {
         let count = layers.count
-        guard count >= 1, !photo.isEmpty, layers.allSatisfy({ $0.count == photo.count }) else {
+        guard let planeSize = layers.first?.count, !photo.isEmpty,
+              (pixels?.count ?? planeSize) == photo.count, layers.allSatisfy({ $0.count == planeSize }) else {
             throw StudioError("Nothing to fit: no matte pixels are lit in both the photo and the render.")
         }
-        var samples = [(target: Double, parts: [Double])]()
+        // Retain only the log target and its address. Materializing a Double
+        // vector for every RGB channel can exceed 3 GB at 4 MP and 32 lamps.
+        try Task.checkCancellation()
+        var samples = [(target: Double, component: Int)]()
+        var ratios = [Double]()
+        samples.reserveCapacity(3 * photo.count)
+        ratios.reserveCapacity(3 * photo.count)
         for i in photo.indices {
+            if i & 2047 == 0 { try Task.checkCancellation() }
+            let pixel = pixels?[i] ?? i
+            guard (0..<planeSize).contains(pixel) else { throw StudioError("The mask refers to a missing render pixel.") }
             for c in 0..<3 where photo[i][c] > 0 {
-                let parts = layers.map { Double(max(0,$0[i][c])) }
-                if parts.reduce(0,+) > 0 { samples.append((log(Double(photo[i][c])),parts)) }
+                var sum = 0.0
+                for k in 0..<count { sum += Double(max(0,layers[k][pixel][c])) }
+                guard sum > 0 else { continue }
+                let target = log(Double(photo[i][c]))
+                samples.append((target,3*pixel+c))
+                ratios.append(target-log(sum))
             }
         }
         guard samples.count >= count else { throw StudioError("Too few lit pixels to fit \(count) layer scales.") }
-        func cost(_ theta: [Double]) -> Double {
+        func cost(_ theta: [Double]) throws -> Double {
             let scale = theta.map(exp)
-            return samples.reduce(0) { sum,s in
-                let model = zip(scale,s.parts).reduce(0) { $0+$1.0*$1.1 }
+            var sum = 0.0
+            for i in samples.indices {
+                if i & 4095 == 0 { try Task.checkCancellation() }
+                let s = samples[i], pixel = s.component/3, c = s.component%3
+                var model = 0.0
+                for k in 0..<count { model += scale[k]*Double(max(0,layers[k][pixel][c])) }
                 let r = s.target-log(model)
-                return sum+r*r
+                sum += r*r
             }
+            return sum
         }
         // Start every layer at the one scale that matches the median ratio.
-        let ratios = samples.map { $0.target-log($0.parts.reduce(0,+)) }.sorted()
+        try Task.checkCancellation()
+        ratios.sort()
         var theta = [Double](repeating:ratios[ratios.count/2],count:count)
-        var current = cost(theta), damping = 1e-3
+        ratios = []
+        var current = try cost(theta), damping = 1e-3
+        var share = [Double](repeating:0,count:count)
         for _ in 0..<200 {
             try Task.checkCancellation()
-            var normal = [[Double]](repeating:[Double](repeating:0,count:count),count:count)
+            var lower = [Double](repeating:0,count:count*count)
             var gradient = [Double](repeating:0,count:count)
             let scale = theta.map(exp)
-            for s in samples {
-                let model = zip(scale,s.parts).reduce(0) { $0+$1.0*$1.1 }
+            for i in samples.indices {
+                if i & 4095 == 0 { try Task.checkCancellation() }
+                let s = samples[i], pixel = s.component/3, c = s.component%3
+                var model = 0.0
+                for k in 0..<count {
+                    share[k] = scale[k]*Double(max(0,layers[k][pixel][c]))
+                    model += share[k]
+                }
                 let r = s.target-log(model)
                 // d log(model) / d theta_k is layer k's share of the model.
-                let share = (0..<count).map { scale[$0]*s.parts[$0]/model }
                 for a in 0..<count {
+                    share[a] /= model
                     gradient[a] += share[a]*r
-                    for b in 0..<count { normal[a][b] += share[a]*share[b] }
+                    for b in 0...a { lower[a*count+b] += share[a]*share[b] }
+                }
+            }
+            // The normal matrix is symmetric. Mirror once per iteration,
+            // preserving the accumulation order for every entry.
+            var normal = [[Double]](repeating:[Double](repeating:0,count:count),count:count)
+            for a in 0..<count {
+                for b in 0...a {
+                    normal[a][b] = lower[a*count+b]
+                    normal[b][a] = lower[a*count+b]
                 }
             }
             var improved = false
@@ -109,7 +147,7 @@ public enum PhotoCompare {
                 for k in 0..<count { matrix[k][k] += damping*max(matrix[k][k],1e-12) }
                 guard let step = solve(matrix,gradient) else { damping *= 10; continue }
                 let next = zip(theta,step).map { $0+max(-3,min(3,$1)) }
-                let value = cost(next)
+                let value = try cost(next)
                 if value <= current {
                     let gain = current-value
                     theta = next; current = value; damping = max(1e-9,damping/3); improved = true
@@ -183,6 +221,7 @@ public enum PhotoCompare {
         var clipped = 0, black = 0, glossy = 0, outside = 0
         var kept = [Int]()
         for i in 0..<(photo.width*photo.height) {
+            if i & 8191 == 0 { try Task.checkCancellation() }
             let flag = photo.pixels[i*4+3]
             if flag == RadianceImage.Flag.clipped { clipped += 1; continue }
             if flag == RadianceImage.Flag.black { black += 1; continue }
@@ -194,7 +233,10 @@ public enum PhotoCompare {
         }
         // A layer that gives under a millionth of the light here cannot be fitted.
         let active = (0..<render.layers).filter { lit[$0] }
-        var energy = active.map { k in kept.reduce(0.0) { $0+Double(luminance(render.radiance[k][$1])) } }
+        var energy = try active.map { k in
+            try Task.checkCancellation()
+            return kept.reduce(0.0) { $0+Double(luminance(render.radiance[k][$1])) }
+        }
         let total = energy.reduce(0,+)
         guard total > 0 else { throw StudioError("The render is dark at every matte pixel of this shot.") }
         energy = energy.map { $0/total }
@@ -204,7 +246,7 @@ public enum PhotoCompare {
         }
         kept = kept.filter { i in fitted.contains { luminance(render.radiance[$0][i]) > 0 } }
         let photoSamples = kept.map { V3(photo.pixels[$0*4],photo.pixels[$0*4+1],photo.pixels[$0*4+2]) }
-        let scales = try fitScales(photo:photoSamples,layers:fitted.map { k in kept.map { render.radiance[k][$0] } })
+        let scales = try fitScales(photo:photoSamples,layers:fitted.map { render.radiance[$0] },pixels:kept)
 
         var gains = [Float](repeating:0,count:render.layers)
         for (j,k) in fitted.enumerated() { gains[k] = Float(scales[j]) }
@@ -213,6 +255,7 @@ public enum PhotoCompare {
         for i in 0..<(photo.width*photo.height) { error.pixels[i*4+3] = RadianceImage.Flag.empty }
         var absolute = [Double](), perChannel = [[Double]](repeating:[],count:3), within = 0
         for (j,i) in kept.enumerated() {
+            if j & 8191 == 0 { try Task.checkCancellation() }
             let rendered = V3(model.pixels[i*4],model.pixels[i*4+1],model.pixels[i*4+2])
             let y = luminance(rendered)
             guard y > 0 else { continue }

@@ -396,6 +396,57 @@ private func cameraField(_ layers: Int, overflow: Bool = false) throws -> Field 
     #expect(throws: StudioError.self) { try PhotoCompare.fitScales(photo:[],layers:[[]]) }
 }
 
+@Test func indexedLampFitsMatchGatheredSamplesThroughThirtyTwoLayers() throws {
+    // Reversed, noncontiguous matte pixels, with bright distractions left out.
+    let kept = Array((0..<160).filter { $0 % 4 != 1 }.reversed())
+    for count in [1,2,8,32] {
+        var layers = [[V3]](repeating:[V3](repeating:V3(repeating:10_000),count:160),count:count)
+        let gains = (0..<count).map { Float($0 % 11 + 1) / 4 }
+        var photo = [V3]()
+        for (j,pixel) in kept.enumerated() {
+            var sum = V3.zero
+            for k in 0..<count {
+                let dominant = j % count == k
+                let light = V3(dominant ? 1 : 0.01, j % 3 == 0 ? 0 : 0.02, dominant ? 0.5 : 0.03)
+                layers[k][pixel] = light
+                sum += gains[k] * light
+            }
+            // Skip both unmatched cases, where only one side has a positive channel.
+            if j % 3 == 0 { sum.y = 4 }
+            if j % 5 == 0 { sum.z = 0 }
+            photo.append(sum)
+        }
+        let indexed = try PhotoCompare.fitScales(photo:photo,layers:layers,pixels:kept)
+        let gathered = layers.map { layer in kept.map { layer[$0] } }
+        #expect(try PhotoCompare.fitScales(photo:photo,layers:gathered) == indexed)
+        for k in gains.indices { #expect(abs(indexed[k] - Double(gains[k])) < 1e-4) }
+    }
+}
+
+@Test func indexedLampFitsRejectMismatchedOrMissingPixels() throws {
+    let cases: [[Int]] = [[],[-1],[2],[0,1]]
+    for pixels in cases {
+        #expect(throws: StudioError.self) {
+            try PhotoCompare.fitScales(photo:[.one],layers:[[.one,.zero]],pixels:pixels)
+        }
+    }
+    #expect(throws: StudioError.self) {
+        try PhotoCompare.fitScales(photo:[.one],layers:[[.one],[.one,.zero]],pixels:[0])
+    }
+}
+
+@Test func cancelledLampFitStopsBeforeProcessingDarkSamples() async throws {
+    let task = Task.detached {
+        while !Task.isCancelled { await Task.yield() }
+        return try PhotoCompare.fitScales(photo:[.zero],layers:[[.one]])
+    }
+    task.cancel()
+    do {
+        _ = try await task.value
+        Issue.record("A cancelled comparison produced a fit.")
+    } catch is CancellationError {}
+}
+
 @Test func rigidAlignmentRecoversARotationAndATranslation() throws {
     let rotation = simd_quatf(angle:0.7,axis:simd_normalize(V3(0.2,1,-0.3)))
     let offset = V3(1.5,-0.25,3)
