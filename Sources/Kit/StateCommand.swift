@@ -19,11 +19,9 @@ enum StateCommand {
                 throw StudioError("Choose a group list under 1 MiB and a new lighting project.")
             }
             let groups = try JSONDecoder().decode([LightStateGroup].self,from:Data(contentsOf:recipe))
-            var history = try HistoryTimeline(data:data,tool:Studio.cli)
-            var p = try Project.read(history.current)
-            p.stateGroups = groups.isEmpty ? nil : groups
-            try history.record(p.encoded(),op:"Edit geometry states",params:["groups":String(groups.count)])
-            try history.encoded().write(to:output,options:.withoutOverwriting)
+            try Engine.editProject(data,source:source,to:output,op:"Edit geometry states",params:["groups":String(groups.count)]) {
+                $0.stateGroups = groups.isEmpty ? nil : groups
+            }
             return output.path
         case "state-bake" where args.count >= 4 && args[2] == "--out":
             guard !args[3].isEmpty, !args[3].hasPrefix("--") else {

@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 import simd
 
 private final class Cache: @unchecked Sendable {
@@ -184,12 +185,47 @@ public enum Engine {
     }
 
     public static func export(_ project: Project, to url: URL) throws {
+        guard ![Studio.projectExtension,LightNames.fileExtension].contains(url.pathExtension.lowercased()) else {
+            throw StudioError("Choose a field file with the .nlight extension.")
+        }
+        _ = try LightNames.prepareSidecar(for:project,beside:url)
         if project.stateGroups != nil {
             try GeometryBake(project,study:false).bytes.write(to:url,options:.atomic)
         } else {
             try cache.get(project).field.bytes.write(to: url, options: .atomic)
         }
         try LightNames.writeSidecar(for:project,beside:url)
+    }
+
+    /// A saved undo or redo step can refer to files beside the source even
+    /// when the active project has no links. Keep the whole timeline together.
+    @discardableResult
+    static func editProject(_ data: Data, source: URL, to output: URL, op: String,
+                            params: [String:String] = [:], _ change: (inout Project) throws -> Void) throws -> Project {
+        let destination = output.standardizedFileURL
+        guard destination.pathExtension == Studio.projectExtension else { throw StudioError(help) }
+        var history = try HistoryTimeline(data:data,tool:Studio.cli)
+        if history.enrolled {
+            var info = stat()
+            guard lstat(source.path,&info) == 0, info.st_mode & S_IFMT == S_IFREG,
+                  source.standardizedFileURL.deletingLastPathComponent() == destination.deletingLastPathComponent() else {
+                throw StudioError("Choose a new .nlightproject beside the original to keep history links valid.")
+            }
+        }
+        let original = try Project.read(history.current)
+        var result = original
+        try change(&result)
+        // Serializing a legacy document can change whitespace alone. Keep
+        // the exact bytes on a no-op so its pending redo steps survive.
+        let bytes: Data
+        if result == original {
+            bytes = data
+        } else {
+            try history.record(result.encoded(),op:op,params:params)
+            bytes = try history.encoded()
+        }
+        try bytes.write(to:destination,options:.withoutOverwriting)
+        return result
     }
 
     public static func run(_ args: [String]) throws -> String {
@@ -238,10 +274,10 @@ public enum Engine {
         case "curves" where args.count == 7 && args[3] == "--time" && args[5] == "--out":
             guard let t = Float(args[4]) else { throw StudioError(help) }
             let curves = try Data(contentsOf: URL(fileURLWithPath: args[2]))
-            let result = try applyCurves(curves, to: Project.read(data), at: t)
             let url = URL(fileURLWithPath: args[6])
-            guard url.pathExtension == Studio.projectExtension else { throw StudioError(help) }
-            try result.encoded().write(to: url, options: .withoutOverwriting)
+            try editProject(data,source:URL(fileURLWithPath:args[1]),to:url,op:"Apply gains",params:["seconds":String(t)]) {
+                $0 = try applyCurves(curves,to:$0,at:t)
+            }
             return args[6]
         case "layer-study" where args.count == 2:
             let result = try LayerStudy.run(Project.read(data))
@@ -254,7 +290,7 @@ public enum Engine {
             p.name = p.inputName ?? Studio.sample
             p.input = data
             _ = try BakeScene(p)
-            try p.encoded().write(to: URL(fileURLWithPath: args[3]), options: .atomic)
+            try p.encoded().write(to: URL(fileURLWithPath: args[3]), options: .withoutOverwriting)
             return args[3]
         case "scan":
             let p = try Project.read(data)

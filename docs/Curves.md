@@ -20,6 +20,8 @@ mkdir -p build/curves
 "$cli" inspect build/curves/Recovered.nlightproject
 ```
 
+Choose a new output file. If the source has saved history, keep the copy in the same folder so links still resolve. A changed mix records **Apply gains** as one undoable step. Undo restores the previous mix without needing the curves file. An unchanged mix keeps any pending redo steps.
+
 ## Schema 1
 
 Use UTF-8 JSON. The writer sorts object keys. Each layer ID matches the project control, from `lamp0` for the first lamp to `lamp31` for the thirty-second. A two-layer project accepts only `lamp0` and `lamp1`. [Custom layer names](Lights.md#name-a-layer) are labels only. Curves always use the IDs. Unknown IDs cause the entire operation to fail and the error names the missing layer. Unlisted layers keep their previous gains.

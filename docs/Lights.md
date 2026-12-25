@@ -107,9 +107,11 @@ With different gains the ratio moves into the stored colours of the quieter ligh
 
 A layer without a moved slider takes its default from the warm or cool control by position. When such a layer moves down, the merge writes its gain into the project so the value does not change. The built-in ring has no stored lights and cannot be merged. Lower the layer count instead.
 
-Each of these commands writes a new project. When the input keeps [project history](STUDIO_PROJECT.md), the output records the edit and `history undo` reverses it.
+Each of these commands writes a new project. For input with [project history](STUDIO_PROJECT.md), choose a new name in the same folder so links in undo and redo steps still resolve. Use `history undo` to reverse an edit. If the project is unchanged, the copy keeps any pending redo steps.
 
 ## Names beside an exported field
+
+Field export checks the neighboring names file before baking. It reuses an identical file. If another file, link or folder occupies that path, choose another field name or move the previous export first.
 
 The NLGT file stores no strings and is unchanged by names. When a project has custom names or explicit lights, **Export**, `export` and `train` also write `<field name>.nlightnames` next to the field. Readers of NLGT v1, v2 and v3 need no change and may ignore the sidecar. A lighting states folder gains `States.nlightnames` in the same case. A project with default names and the built-in ring writes no sidecar. Write one on its own with `names <project> --out <file.nlightnames>` and print it with `inspect <file.nlightnames>`.
 

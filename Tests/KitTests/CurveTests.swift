@@ -7,6 +7,63 @@ private func sidecar(_ layers: String) -> Data {
     Data(#"{"format":"neurallight.curves","schemaVersion":1,"layers":{\#(layers)}}"#.utf8)
 }
 
+@Test func lightingEditsKeepRelativeLinksAndExactRedoOnNoOp() throws {
+    let fm = FileManager.default
+    let folder = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    func file(_ name: String) -> URL { folder.appendingPathComponent(name) }
+    try fm.createDirectory(at:file("Other"),withIntermediateDirectories:true)
+    defer { try? fm.removeItem(at:folder) }
+
+    var project = Project()
+    project["lamp0"] = 0.25
+    try project.renameLayer(0,to:"Window")
+    let raw = try project.encoded() + Data("\n".utf8)
+    var history = try HistoryTimeline(data:raw,tool:Studio.cli)
+    history.enable()
+    let source = file("Source.nlightproject")
+    try Data("mesh".utf8).write(to:file("Rig.bin"))
+    try history.link(HistoryReference.make(file:file("Rig.bin"),relativeTo:source,kind:"mesh",role:"source"))
+    // The link exists only in redo. Reformatting the visible JSON here would
+    // create a new edit and discard the only record of the linked rig.
+    try history.undo()
+    let original = try history.encoded()
+    try original.write(to:source)
+    let gains = file("Gains.nlightcurves")
+    try sidecar(#""lamp0":{"kind":"steady","gain":0.25}"#).write(to:gains)
+    try Data("[]".utf8).write(to:file("Empty.json"))
+    let curves = ["curves",source.path,gains.path,"--time","1","--out"]
+    let commands = [curves,["layer-name",source.path,"lamp0","Window","--out"],
+                    ["states",source.path,"--groups",file("Empty.json").path,"--out"]]
+    for command in commands {
+        let destination = file(command[0]+".nlightproject")
+        _ = try Engine.run(command + [destination.path])
+        let output = try Data(contentsOf:destination)
+        #expect(output == original)
+        var restored = try HistoryTimeline(data:output,tool:Studio.cli)
+        try restored.redo()
+        #expect(restored.current == raw)
+        #expect(restored.references.first?.status(relativeTo:destination) == "current")
+        let moved = file("Other/"+destination.lastPathComponent)
+        #expect(throws:StudioError.self) { try Engine.run(command + [moved.path]) }
+        #expect(!fm.fileExists(atPath:moved.path))
+    }
+
+    try history.redo()
+    let linked = try history.encoded()
+    try linked.write(to:source)
+    try sidecar(#""lamp0":{"kind":"steady","gain":0.75}"#).write(to:gains)
+    let target = file("Edited.nlightproject")
+    _ = try Engine.run(curves + [target.path])
+    var edited = try HistoryTimeline(data:Data(contentsOf:target),tool:Studio.cli)
+    #expect(edited.projectId == history.projectId)
+    #expect(edited.references.first?.status(relativeTo:target) == "current")
+    #expect(edited.undoName == "Apply gains")
+    #expect(try Project.read(edited.current)["lamp0"] == 0.75)
+    try edited.undo()
+    #expect(edited.current == raw)
+    #expect(try Data(contentsOf:source) == linked)
+}
+
 @Test func sharedGainEvaluationAndAbsoluteMix() throws {
     let source = sidecar("""
         "lamp0":{"kind":"steady","gain":2.5},

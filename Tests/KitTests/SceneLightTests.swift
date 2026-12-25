@@ -188,6 +188,31 @@ private let punctual = """
     #expect(wide.resettingControls() == Project())
 }
 
+@Test func implicitNamesPreserveConflictsBeforeBaking() throws {
+    let fm = FileManager.default
+    let folder = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    func file(_ name: String) -> URL { folder.appendingPathComponent(name) }
+    try fm.createDirectory(at:folder,withIntermediateDirectories:false)
+    defer { try? fm.removeItem(at:folder) }
+    let target = file("Room.nlight")
+    let existing = Data("previous field".utf8)
+    try existing.write(to:target)
+    var project = Project()
+    try project.renameLayer(0,to:"Sun")
+    let names = try #require(try LightNames.writeSidecar(for:project,beside:target))
+    let bytes = try Data(contentsOf:names)
+    #expect(try LightNames.prepareSidecar(for:project,beside:target)?.bytes == nil)
+    #expect(try LightNames.writeSidecar(for:project,beside:target) == names)
+    try project.renameLayer(0,to:"Moon")
+    for url in [target,names,file("Test.NLIGHTNAMES"),file("Source.nlightproject")] {
+        #expect(throws:StudioError.self) { try Engine.export(project,to:url) }
+    }
+    #expect(try Data(contentsOf:names) == bytes)
+    #expect(try Data(contentsOf:target) == existing)
+    #expect(!fm.fileExists(atPath:file("Source.nlightproject").path))
+    #expect(!fm.fileExists(atPath:file("Test.NLIGHTNAMES").path))
+}
+
 @Test func layerNameSidecarRoundTripsAndLeavesFieldBytesAlone() throws {
     var named = try ringProject(4,layers:2)
     let plain = named

@@ -85,7 +85,7 @@ Screen’s 96 blocked receivers still had relative MSE 0.355843 after correction
 
 Use an embedded glTF with at least two mesh nodes. Select one or more mesh nodes per group and leave at least one stationary receiver. The original pose is the base for each group. The [editable group list](../Examples/Shutters.json) uses node indices from the glTF. A positive yaw applies a right-handed rotation about world Y at the specified pivot. Translation follows rotation. Pivots and offsets use metres. A weight of 0.5 previews half of the rotation and translation. Move groups earlier or later to set the order for overlapping lamps. A later replacement at full weight takes precedence.
 
-Names fit 31 UTF-8 bytes. A file supports up to 64 non-base variants in total. Pass an empty JSON array to `states` to clear the groups. Ordinary projects keep their v1 or v2 format. Grouped projects and runtime fields require v3 readers. Project history is optional.
+Names fit 31 UTF-8 bytes. A file supports up to 64 non-base variants in total. Pass an empty JSON array to `states` to clear the groups. Ordinary projects keep their v1 or v2 format. Grouped projects and runtime fields require v3 readers. Project history is optional. When history is enabled, write the new project beside the source to preserve relative links. Applying unchanged groups keeps pending redo steps.
 
 ## How to read Report.json
 

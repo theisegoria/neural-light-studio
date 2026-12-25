@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 import simd
 
 /// One explicit light. `color` is linear RGB including its relative
@@ -530,15 +531,31 @@ public struct LightNames: Equatable, Sendable {
         field.deletingPathExtension().appendingPathExtension(fileExtension)
     }
 
+    /// Resolve the implicit destination before baking. An earlier export with
+    /// identical labels is reusable. Never replace a file the user didn't pick.
+    static func prepareSidecar(for project: Project, beside field: URL) throws -> (url: URL, bytes: Data?)? {
+        guard project.layerNames != nil || project.lights != nil else { return nil }
+        guard field.pathExtension.lowercased() != fileExtension else {
+            throw StudioError("Choose a field name that does not end in .\(fileExtension).")
+        }
+        let url = sidecar(for:field)
+        let bytes = try LightNames(project).encoded()
+        var info = stat()
+        if lstat(url.path,&info) != 0, errno == ENOENT { return (url,bytes) }
+        guard info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1, info.st_size == bytes.count,
+              try HistoryTimeline.file(url) == bytes else {
+            throw StudioError("Choose another field name. \(url.lastPathComponent) already exists.")
+        }
+        return (url,nil)
+    }
+
     /// Writes names beside an exported field when the project has custom
     /// names or explicit lights. Returns nil when the defaults apply.
     @discardableResult
     public static func writeSidecar(for project: Project, beside field: URL) throws -> URL? {
-        guard project.layerNames != nil || project.lights != nil else { return nil }
-        let url = sidecar(for:field)
-        guard url != field else { throw StudioError("Choose a field name that does not end in .\(fileExtension).") }
-        try LightNames(project).encoded().write(to:url,options:.atomic)
-        return url
+        guard let sidecar = try prepareSidecar(for:project,beside:field) else { return nil }
+        try sidecar.bytes?.write(to:sidecar.url,options:.withoutOverwriting)
+        return sidecar.url
     }
 }
 
@@ -570,30 +587,21 @@ enum LightCommand {
         return index
     }
 
-    /// Records the edit in the document's own history when it keeps one, so
-    /// `history undo` restores the previous rig, names and gains.
-    private static func edit(_ data: Data, _ path: String, op: String, params: [String:String] = [:],
-                             _ change: (inout Project) throws -> Void) throws -> Project {
-        let url = URL(fileURLWithPath:path)
-        guard url.pathExtension == Studio.projectExtension else { throw StudioError(Engine.help) }
-        var history = try HistoryTimeline(data:data,tool:Studio.cli)
-        var p = try Project.read(history.current)
-        try change(&p)
-        try history.record(p.encoded(),op:op,params:params)
-        try history.encoded().write(to:url,options:.withoutOverwriting)
-        return p
-    }
-
     static func run(_ args: [String]) throws -> String {
         guard args.count >= 2 else { throw StudioError(Engine.help) }
-        let data = try Data(contentsOf:URL(fileURLWithPath:args[1]))
+        let source = URL(fileURLWithPath:args[1])
+        let data = try Data(contentsOf:source)
         let p = try Project.read(data)
+        func edit(_ path: String, op: String, params: [String:String] = [:],
+                  _ change: (inout Project) throws -> Void) throws -> Project {
+            try Engine.editProject(data,source:source,to:URL(fileURLWithPath:path),op:op,params:params,change)
+        }
         switch args[0] {
         case "lights" where args.count == 2:
             return try listing(p)
         case "lights" where args.count == 5 && args[2] == "--clear" && args[3] == "--out":
             guard p.lights != nil else { throw StudioError("This project has no explicit lights.") }
-            return try listing(edit(data,args[4],op:"Remove explicit lights") { $0.removeLights() })
+            return try listing(edit(args[4],op:"Remove explicit lights") { $0.removeLights() })
         case "lights" where (args.count == 6 || args.count == 8) && args[2] == "--from" && args[4] == "--out":
             var count: Int?
             if args.count == 8 {
@@ -601,13 +609,13 @@ enum LightCommand {
                 count = value
             }
             let found = try Project.sceneLights(gltf:Data(contentsOf:URL(fileURLWithPath:args[3])))
-            let next = try edit(data,args[5],op:"Import lights",params:["lights":String(found.lights.count)]) {
+            let next = try edit(args[5],op:"Import lights",params:["lights":String(found.lights.count)]) {
                 try $0.setLights(found.lights,layers:count)
             }
             return try listing(next,skipped:found.skipped)
         case "layer-name" where args.count == 6 && args[4] == "--out":
             let index = try layer(args[2],in:p)
-            return try listing(edit(data,args[5],op:"Rename light layer",params:["layer":args[2]]) {
+            return try listing(edit(args[5],op:"Rename light layer",params:["layer":args[2]]) {
                 try $0.renameLayer(index,to:args[3])
             })
         case "layer-split" where (args.count == 7 || args.count == 9) && args[3] == "--lights" && args[5] == "--out":
@@ -619,7 +627,7 @@ enum LightCommand {
             let parts = args[4].split(separator:",",omittingEmptySubsequences:false).map { Int($0) }
             guard !parts.isEmpty, !parts.contains(nil) else { throw StudioError("List light indices such as 0,2.") }
             let index = try layer(args[2],in:p)
-            return try listing(edit(data,args[6],op:"Split light layer",params:["layer":args[2],"lights":args[4]]) {
+            return try listing(edit(args[6],op:"Split light layer",params:["layer":args[2],"lights":args[4]]) {
                 try $0.splitLayer(index,moving:parts.compactMap { $0 },name:title)
             })
         case "layer-merge" where (args.count == 7 || args.count == 9) && args[3] == "--from" && args[5] == "--out":
@@ -629,7 +637,7 @@ enum LightCommand {
                 title = args[8]
             }
             let target = try layer(args[2],in:p), source = try layer(args[4],in:p)
-            return try listing(edit(data,args[6],op:"Merge light layers",params:["layer":args[2],"from":args[4]]) {
+            return try listing(edit(args[6],op:"Merge light layers",params:["layer":args[2],"from":args[4]]) {
                 try $0.mergeLayer(source,into:target,name:title)
             })
         case "names" where args.count == 4 && args[2] == "--out":
