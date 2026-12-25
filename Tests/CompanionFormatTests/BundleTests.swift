@@ -154,6 +154,41 @@ private func rewriteManifest(_ bundle: URL, _ change: (inout [String: Any]) -> V
     #expect(small.flag(1, 0) == RadianceImage.Flag.clipped)
 }
 
+@Test func fractionalPhotoFootprintsConserveLightAndSymmetry() throws {
+    var image = try RadianceImage(width: 3, height: 3)
+    // Every 1.5 x 1.5 footprint receives a quarter of the centre pixel.
+    image.set(1, 1, SIMD3(9, 18, 36))
+    let small = try image.downsampled(maxWidth: 2)
+    for y in 0..<2 {
+        for x in 0..<2 {
+            #expect(small.rgb(x, y) == SIMD3(1, 2, 4))
+        }
+    }
+    var matte = [Bool](repeating: true, count: 9)
+    matte[4] = false
+    let filtered = try image.downsampled(maxWidth: 2, matte: matte)
+    #expect(filtered.matte == [true, true, true, true])
+    #expect(filtered.image.pixels.allSatisfy { $0 == 0 })
+}
+
+@Test func matteCoverageKeepsSensorFlagsSeparateFromReflections() throws {
+    var image = try RadianceImage(width: 4, height: 2)
+    for y in 0..<2 {
+        for x in 0..<4 { image.set(x, y, SIMD3(repeating: y == 0 ? 3 : 90)) }
+    }
+    let matte = [true, true, true, false, false, false, false, false]
+    let filtered = try image.downsampled(maxWidth: 2, matte: matte)
+    #expect(filtered.matte == [true, false])
+    #expect(filtered.image.rgb(0, 0) == SIMD3(repeating: 3))
+    #expect(filtered.image.flag(1, 0) == RadianceImage.Flag.valid)
+    image.set(2, 0, .zero, flag: RadianceImage.Flag.black)
+    image.set(3, 0, .zero, flag: RadianceImage.Flag.clipped)
+    image.set(3, 1, .zero, flag: RadianceImage.Flag.clipped)
+    let clipped = try image.downsampled(maxWidth: 2, matte: matte)
+    #expect(clipped.image.flag(1, 0) == RadianceImage.Flag.clipped)
+    #expect(throws: CaptureError.self) { try image.downsampled(maxWidth: 2, matte: [true]) }
+}
+
 @Test func cameraScalingKeepsTheFieldOfView() throws {
     let camera = SyntheticLightReference.camera().scaled(width: 32, height: 24)
     #expect(camera.imageSize == [32, 24] && camera.intrinsics == [32, 32, 16, 12])

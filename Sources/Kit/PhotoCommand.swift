@@ -125,7 +125,10 @@ public struct PhotoOptions: Equatable, Sendable {
         guard camera.hasPose else {
             throw StudioError("Shot \(selected) records no camera pose, so it cannot be compared with a render.")
         }
-        let photo = try full.downsampled(maxWidth: width)
+        // Reject glossy and emissive source samples before they can brighten a
+        // neighbouring matte surface in the reduced comparison.
+        let sourceMatte = try mask.map { try PhotoCompare.matteMask($0, width: full.width, height: full.height) }
+        let (photo, matte) = try full.downsampled(maxWidth: width, matte: sourceMatte)
         camera = camera.scaled(width: full.width, height: full.height).scaled(width: photo.width, height: photo.height)
         var warnings = [String]()
         if bundle.manifest.studio.linear == false { warnings.append("The capture says its photos are not linear.") }
@@ -136,7 +139,6 @@ public struct PhotoOptions: Equatable, Sendable {
             warnings.append(String(format: "Aligned from picked points, RMS %.3f m.", fit.rmsMeters))
         }
         let model = try field.map { try Data(contentsOf: $0) }
-        let matte = try mask.map { try PhotoCompare.matteMask($0, width: photo.width, height: photo.height) }
         try Task.checkCancellation()
         let view = try Engine.renderView(project, camera: camera, direct: direct, field: model, alignment: transform)
         try Task.checkCancellation()

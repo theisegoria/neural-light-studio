@@ -1,6 +1,8 @@
 import CompanionFixtures
 import CompanionFormat
+import CoreGraphics
 import Foundation
+import ImageIO
 import simd
 import Testing
 @testable import StudioKit
@@ -106,6 +108,49 @@ private func syntheticPhoto(_ view: ViewRender, scales: [Float], noise amount: F
     #expect(report.shareWithinOneStop == 1)
     #expect(result.error.pixels[lit[0]*4+3] == RadianceImage.Flag.empty)
     #expect(result.error.pixels[lit[10]*4+3] == RadianceImage.Flag.valid)
+}
+
+@Test func reducedPhotoFitExcludesBrightMaskedSourceSamples() throws {
+    let folder = try workFolder("reduced-matte")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let project = quickProject()
+    let camera = SyntheticLightReference.camera().scaled(width: 32, height: 24)
+    let view = try Engine.renderView(project, camera: camera, direct: true)
+    let gains: [Float] = [1.2, 0.8]
+    let target = try view.image(gains: gains)
+    var photo = try RadianceImage(width: 64, height: 48)
+    var mask = [UInt8](repeating: 255, count: photo.width * photo.height)
+    // A narrow emissive strip covers the right half of every 2 × 2 block.
+    // Blending before masking would quadruple both fitted gains.
+    for y in 0..<photo.height {
+        for x in 0..<photo.width {
+            let reflective = !x.isMultiple(of: 2)
+            if reflective { mask[y * photo.width + x] = 0 }
+            photo.set(x, y, target.rgb(x / 2, y / 2) * (reflective ? 7 : 1), flag: target.flag(x / 2, y / 2))
+        }
+    }
+    let file = folder.appendingPathComponent("matte.png")
+    let provider = try #require(CGDataProvider(data: Data(mask) as CFData))
+    let png = try #require(CGImage(width: photo.width, height: photo.height, bitsPerComponent: 8, bitsPerPixel: 8,
+                                   bytesPerRow: photo.width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: [],
+                                   provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent))
+    let destination = try #require(CGImageDestinationCreateWithURL(file as CFURL, "public.png" as CFString, 1, nil))
+    CGImageDestinationAddImage(destination, png, nil)
+    try #require(CGImageDestinationFinalize(destination))
+    var files = try SyntheticLightReference.files()
+    let i = try #require(files.firstIndex { $0.path == LightReferenceInfo.radiancePath("01") })
+    files[i].data = try photo.encoded()
+    let bundle = try CaptureBundle.write(to: folder.appendingPathComponent("Masked.lightreference"), files: files,
+                                         manifest: SyntheticLightReference.manifest())
+    let masked = try PhotoOptions(width: 32, mask: file).compare(project, capture: bundle.url).report
+    let open = try PhotoOptions(width: 32).compare(project, capture: bundle.url).report
+    #expect(masked.pixels > 0 && masked.pixels == open.pixels)
+    for k in gains.indices {
+        let fitted = try #require(masked.layers[k].scale)
+        let unmasked = try #require(open.layers[k].scale)
+        #expect(abs(fitted / Double(gains[k]) - 1) < 0.01)
+        #expect(abs(unmasked / fitted - 4) < 0.01)
+    }
 }
 
 @Test func theMatteMaskKeepsGlossyPixelsOutOfTheFit() throws {

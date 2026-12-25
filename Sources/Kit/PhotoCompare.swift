@@ -240,7 +240,7 @@ public enum PhotoCompare {
         return Result(report:report,error:error,fitted:model)
     }
 
-    /// A PNG mask resampled to the comparison size. Pixels brighter than mid-grey are matte.
+    /// Sample a PNG mask at source pixel centres. Mid-grey or brighter is matte.
     static func matteMask(_ url: URL, width: Int, height: Int) throws -> [Bool] {
         guard let source = CGImageSourceCreateWithURL(url as CFURL,nil),
               let image = CGImageSourceCreateImageAtIndex(source,0,nil), image.width > 0, image.height > 0 else {
@@ -256,7 +256,8 @@ public enum PhotoCompare {
         }
         guard drawn else { throw StudioError("The mask could not be decoded.") }
         return (0..<(width*height)).map { i in
-            let x = (i % width)*image.width/width, y = (i/width)*image.height/height
+            let x = (2 * (i % width) + 1) * image.width / (2 * width)
+            let y = (2 * (i / width) + 1) * image.height / (2 * height)
             return bytes[y*image.width+x] >= 128
         }
     }
