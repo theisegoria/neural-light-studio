@@ -103,6 +103,15 @@ final class ReplayUITests: XCTestCase {
         tap(app, id: "save-capture")
         app.tabBars.buttons["Library"].tap()
         see(app, id: "capture-row")
+        // Open a saved bundle through its row, not the Review tab for the draft.
+        let review = app.buttons.matching(NSPredicate(
+            format: "identifier BEGINSWITH %@ OR (identifier == %@ AND label == %@)", "review-", "capture-row", "Review"
+        )).firstMatch
+        XCTAssertTrue(review.waitForExistence(timeout: 8))
+        review.tap()
+        see(app, id: "review-image")
+        XCTAssertTrue(app.buttons["Back to the Capture in Progress"].waitForExistence(timeout: 8))
+        app.tabBars.buttons["Library"].tap()
         tap(app, id: "macs")
         see(app, id: "no-macs")
         see(app, id: "scan-pairing-code")

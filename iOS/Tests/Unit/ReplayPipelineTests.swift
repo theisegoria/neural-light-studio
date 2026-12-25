@@ -188,7 +188,13 @@ import Testing
     #expect(bundle.manifest.files(role: "raw").count == 6)
     #expect(try RoomGLTF.readLamps(bundle.data("lights.gltf")).map(\.name) == ["Warm lamp", "Cool lamp"])
     #expect(try RoomGLTF.readRoom(bundle.data("room.gltf")).reduce(0) { $0 + $1.triangleCount } == 30)
-    let reviewed = try CaptureContent(reviewing: stored)
+    let request = model.requestReview(stored)
+    let loaded = try await model.open(request) { selected in
+        #expect(!Thread.isMainThread)
+        return try CaptureContent(reviewing: selected)
+    }
+    #expect(loaded && model.opening == nil)
+    let reviewed = try #require(model.opened)
     #expect(reviewed.shots.count == 2 && reviewed.room.count == 6 && reviewed.lamps.count == 2)
     #expect(model.store.storageBytes == bundle.totalBytes)
     #expect(model.notes.isEmpty && model.surfaceColors.isEmpty)
@@ -317,16 +323,49 @@ import Testing
     store.reload()
     let a = try #require(store.captures.first { $0.url.lastPathComponent == first.lastPathComponent })
     let b = try #require(store.captures.first { $0.url.lastPathComponent == second.lastPathComponent })
-    #expect(model.open(a))
+    let firstReview = try await model.open(model.requestReview(a))
+    #expect(firstReview)
     try FileManager.default.removeItem(at: second)
-    #expect(!model.open(b))
+    let removed = model.requestReview(b)
+    await #expect(throws: CaptureError.self) { try await model.open(removed) }
     #expect(model.opened == nil && model.content == model.draft)
-    #expect(model.open(a))
+    let secondReview = try await model.open(model.requestReview(a))
+    #expect(secondReview)
     try await store.delete(a)
     #expect(model.opened == nil && model.content == model.draft)
 }
 
-@MainActor @Test func reviewRefusesAResealedShotUntilTheNewTakeIsSelected() throws {
+@MainActor @Test func cancelledReviewAndSupersededRetryLeaveTheDraftAndNewSelectionAlone() async throws {
+    let (model, _) = try replayModel()
+    let store = model.store
+    defer { try? FileManager.default.removeItem(at: store.root) }
+    _ = try SyntheticLightReference.write(to: store.root.appendingPathComponent("Lamp.lightreference", isDirectory: true))
+    store.reload()
+    let selected = try #require(store.captures.first)
+    model.message = "Draft retained"
+    let first = model.requestReview(selected)
+    let cancelled = Task { @MainActor in
+        try await model.open(first) { capture in
+            let result = try CaptureContent(reviewing: capture)
+            // Cancel after decoding, immediately before the result returns to the Library.
+            withUnsafeCurrentTask { $0?.cancel() }
+            return result
+        }
+    }
+    let didOpen = try await cancelled.value
+    #expect(!didOpen && model.opening == nil && model.opened == nil)
+    #expect(model.message == "Draft retained" && model.content == model.draft)
+
+    let abandoned = model.requestReview(selected)
+    model.cancelOpening()
+    let retry = model.requestReview(selected)
+    let stale = try await model.open(abandoned)
+    #expect(!stale && model.opening?.id == retry.id && model.opened == nil)
+    let reopened = try await model.open(retry)
+    #expect(reopened && model.reviewID == selected.id && model.message == nil)
+}
+
+@MainActor @Test func reviewRefusesAResealedShotUntilTheNewTakeIsSelected() async throws {
     let (model, _) = try replayModel()
     let store = model.store
     defer { try? FileManager.default.removeItem(at: store.root) }
@@ -339,14 +378,23 @@ import Testing
     // Same directory and capture UUID. Only the camera and its manifest entry changed.
     var camera = SyntheticLightReference.camera()
     camera.intrinsics[0] += 1
-    try camera.encoded().write(to: url.appendingPathComponent(LightReferenceInfo.cameraPath("01")), options: .atomic)
-    try CaptureBundle.seal(url, entries: bundle.manifest.files.map { ($0.path, $0.role) }, manifest: bundle.manifest)
+    let replacementBytes = try camera.encoded()
+    let request = model.requestReview(selected)
+    await #expect(throws: CaptureError.self) {
+        try await model.open(request) { capture in
+            let old = try CaptureContent(reviewing: capture)
+            // Files reseals the same folder after the last payload was read.
+            try replacementBytes.write(to: url.appendingPathComponent(LightReferenceInfo.cameraPath("01")), options: .atomic)
+            try CaptureBundle.seal(url, entries: bundle.manifest.files.map { ($0.path, $0.role) }, manifest: bundle.manifest)
+            return old
+        }
+    }
     #expect(throws: CaptureError.self) { try CaptureContent(reviewing: selected) }
-    #expect(!model.open(selected))
-    #expect(model.opened == nil && model.content == model.draft)
+    #expect(model.opening == nil && model.opened == nil && model.content == model.draft)
     let replacement = try #require(store.captures.first)
     #expect(replacement.id == selected.id && replacement.manifestSHA256 != selected.manifestSHA256)
-    #expect(model.open(replacement))
+    let reopened = try await model.open(model.requestReview(replacement))
+    #expect(reopened)
     #expect(model.opened?.shots.first?.camera == camera)
 }
 

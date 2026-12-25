@@ -38,11 +38,18 @@ struct LibraryScreen: View {
                         Text("\(capture.created.formatted(date: .abbreviated, time: .shortened)) · \(capture.shots) shot\(capture.shots == 1 ? "" : "s") · \(ByteCountFormatter.string(fromByteCount: Int64(capture.bytes), countStyle: .file))")
                             .font(.footnote).foregroundStyle(.secondary)
                         HStack {
-                            Button("Review") {
-                                if model.open(capture) { libraryError = nil; showReview() }
-                                else { libraryError = model.message }
-                            }
+                            if model.opening?.capture == capture {
+                                ProgressView().accessibilityLabel("Opening capture")
+                                Button("Cancel") { model.cancelOpening() }
+                                    .accessibilityLabel("Cancel opening capture")
+                            } else {
+                                Button("Review") {
+                                    libraryError = nil
+                                    model.requestReview(capture)
+                                }
+                                .disabled(preparing != nil)
                                 .accessibilityIdentifier("review-" + capture.id)
+                            }
                             Spacer()
                             if preparing == capture {
                                 ProgressView().accessibilityLabel("Preparing capture")
@@ -52,7 +59,7 @@ struct LibraryScreen: View {
                                     libraryError = nil
                                     preparing = capture
                                 }
-                                .disabled(preparing != nil)
+                                .disabled(preparing != nil || model.opening != nil)
                                 .accessibilityIdentifier("send-" + capture.id)
                             }
                         }
@@ -83,7 +90,18 @@ struct LibraryScreen: View {
                 }
             }
             .onAppear { model.store.reload() }
-            .onDisappear { preparing = nil }
+            .onDisappear {
+                preparing = nil
+                model.cancelOpening()
+            }
+            .task(id: model.opening?.id) { [request = model.opening] in
+                guard let request else { return }
+                do {
+                    if try await model.open(request) { showReview() }
+                } catch {
+                    libraryError = error.localizedDescription
+                }
+            }
             .task(id: preparing) {
                 guard let capture = preparing else { return }
                 do {
@@ -99,7 +117,11 @@ struct LibraryScreen: View {
             }
             .sheet(item: $share) { CaptureShareSheet(package: $0) }
             .onChange(of: model.store.captures) {
-                if model.opened == nil { model.closeReview() }
+                if let request = model.opening {
+                    if !model.store.captures.contains(request.capture) { model.cancelOpening() }
+                } else if model.opened == nil {
+                    model.closeReview()
+                }
                 if let preparing, !model.store.captures.contains(preparing) { self.preparing = nil }
             }
         }

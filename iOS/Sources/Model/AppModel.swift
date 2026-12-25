@@ -12,7 +12,7 @@ struct LampEntry: Identifiable, Equatable {
     var color = SIMD3<Float>(repeating: 1)
 }
 
-struct ShotSummary: Identifiable, Equatable {
+struct ShotSummary: Identifiable, Equatable, Sendable {
     let id: String
     // Shot numbers restart at 01 in every capture. SwiftUI uses this local
     // identity to discard a prior image without comparing millions of floats.
@@ -24,7 +24,7 @@ struct ShotSummary: Identifiable, Equatable {
 }
 
 /// What the Review screen shows: the capture in progress or one from the library.
-struct CaptureContent: Equatable {
+struct CaptureContent: Equatable, Sendable {
     var title: String
     var shots: [ShotSummary] = []
     var room: [RoomSurface] = []
@@ -35,13 +35,17 @@ struct CaptureContent: Equatable {
 
     init(reviewing selected: StoredCapture) throws {
         // Files can replace a take between the library row check and this read.
-        let bundle = try CaptureBundle(url: selected.url)
+        guard let url = try? selected.checkedURL() else {
+            throw CaptureError("The library changed. Review the captures and try again.")
+        }
+        let bundle = try CaptureBundle(url: url)
         guard bundle.manifestSHA256 == selected.manifestSHA256 else {
             throw CaptureError("The capture changed. Select it again in the Library.")
         }
         title = selected.url.deletingPathExtension().lastPathComponent
         let manifest = bundle.manifest
         for shot in LightReferenceInfo.shots(manifest) {
+            try Task.checkCancellation()
             shots.append(ShotSummary(id: shot, radiance: try RadianceImage(bundle.data(LightReferenceInfo.radiancePath(shot))),
                                      camera: try ShotCamera(bundle.data(LightReferenceInfo.cameraPath(shot))),
                                      lampsOn: manifest.studio.lampsOn[shot] ?? [], linear: manifest.studio.linear ?? true))
@@ -53,6 +57,20 @@ struct CaptureContent: Equatable {
             lamps = try RoomGLTF.readLamps(bundle.data(LightReferenceInfo.lightsPath))
         }
         grayCard = manifest.studio.grayCard
+    }
+}
+
+/// Each tap has a separate lifetime, including a retry of the same library row.
+struct ReviewRequest: Sendable {
+    let id = UUID()
+    let capture: StoredCapture
+
+    // The bundle reader checks cancellation as it hashes each MiB of RAW data.
+    @concurrent func read(using reader: @Sendable (StoredCapture) throws -> CaptureContent) async throws -> CaptureContent {
+        try Task.checkCancellation()
+        let content = try reader(capture)
+        try Task.checkCancellation()
+        return content
     }
 }
 
@@ -89,12 +107,16 @@ struct CaptureSettings: Equatable {
     var notes = ""
     /// A library capture opened for review, or nil to review the draft.
     private var review: (source: StoredCapture, content: CaptureContent)?
+    private(set) var opening: ReviewRequest?
     var opened: CaptureContent? {
         guard let review, store.captures.contains(review.source) else { return nil }
         return review.content
     }
     var reviewID: String? { opened == nil ? nil : review?.source.id }
-    func closeReview() { review = nil }
+    func closeReview() {
+        opening = nil
+        review = nil
+    }
     var busy = false
     var message: String?
     private var draftFolder: URL?
@@ -301,18 +323,38 @@ struct CaptureSettings: Equatable {
         draft = CaptureContent(title: "New capture")
     }
 
-    func open(_ capture: StoredCapture) -> Bool {
-        closeReview()
+    @discardableResult func requestReview(_ capture: StoredCapture) -> ReviewRequest {
+        let request = ReviewRequest(capture: capture)
+        review = nil
+        opening = request
+        return request
+    }
+
+    func cancelOpening() { opening = nil }
+
+    /// Publish only the current selection. A cancelled request must leave any
+    /// later selection, its progress indicator and its error message alone.
+    func open(_ request: ReviewRequest,
+              using reader: @Sendable (StoredCapture) throws -> CaptureContent = { try CaptureContent(reviewing: $0) }) async throws -> Bool {
+        guard opening?.id == request.id else { return false }
+        defer { if opening?.id == request.id { opening = nil } }
+        let capture = request.capture
         do {
+            guard store.captures.contains(capture) else {
+                throw CaptureError("The library changed. Review the captures and try again.")
+            }
+            let content = try await request.read(using: reader)
+            guard !Task.isCancelled, opening?.id == request.id else { return false }
+            // Files can replace the package after the reader opened its last file.
             try store.checkCurrent(capture)
-            let content = try CaptureContent(reviewing: capture)
             review = (capture, content)
             message = nil
             return true
         } catch {
+            guard !Task.isCancelled, opening?.id == request.id else { return false }
             store.reload()
             message = error.localizedDescription
-            return false
+            throw error
         }
     }
 }
