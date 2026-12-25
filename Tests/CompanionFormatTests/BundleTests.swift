@@ -41,6 +41,49 @@ private func rewriteManifest(_ bundle: URL, _ change: (inout [String: Any]) -> V
     #expect(try SyntheticLightReference.manifest().encoded() == SyntheticLightReference.manifest().encoded())
 }
 
+@Test func rejectedResealPreservesPreviousManifestAndAcceptsExactLimit() throws {
+    let url = try scratch()
+    defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+    let original = try SyntheticLightReference.write(to: url)
+    let entries = original.manifest.files.map { ($0.path, $0.role) }
+    let index = url.appendingPathComponent(CaptureBundle.manifestName)
+    let before = try Data(contentsOf: index)
+    var candidate = original.manifest
+    candidate.notes = "光\n\""
+    let padding = (4 << 20) - (try candidate.encoded().count)
+    candidate.notes?.append(String(repeating: "x", count: padding + 1))
+    #expect(throws: CaptureError.self) {
+        try CaptureBundle.seal(url, entries: entries, manifest: candidate)
+    }
+    #expect(try Data(contentsOf: index) == before)
+    #expect(throws: CaptureError.self) {
+        try CaptureBundle.seal(url, entries: entries + [entries[0]], manifest: original.manifest)
+    }
+    #expect(try Data(contentsOf: index) == before)
+    #expect(try CaptureBundle(url: url).manifestSHA256 == original.manifestSHA256)
+
+    candidate.notes?.removeLast()
+    let saved = try CaptureBundle.seal(url, entries: entries, manifest: candidate)
+    #expect(saved.manifestBytes == 4 << 20)
+    #expect(try CaptureBundle(url: url).manifestSHA256 == saved.manifestSHA256)
+}
+
+@Test func failedWriteLeavesDestinationFreeForImmediateRetry() throws {
+    let url = try scratch()
+    let parent = url.deletingLastPathComponent()
+    defer { try? FileManager.default.removeItem(at: parent) }
+    let files = try SyntheticLightReference.files()
+    let template = SyntheticLightReference.manifest()
+    #expect(throws: CaptureError.self) {
+        try CaptureBundle.write(to: url, files: files + [files[0]], manifest: template)
+    }
+    #expect(try FileManager.default.contentsOfDirectory(atPath: parent.path).isEmpty)
+    let saved = try CaptureBundle.write(to: url, files: files, manifest: template)
+    #expect(saved.url == url)
+    #expect(throws: CaptureError.self) { try SyntheticLightReference.write(to: url) }
+    #expect(try CaptureBundle(url: url).manifestSHA256 == saved.manifestSHA256)
+}
+
 @Test func hashMismatchRejectsTheWholeBundle() throws {
     let url = try scratch()
     try SyntheticLightReference.write(to: url)

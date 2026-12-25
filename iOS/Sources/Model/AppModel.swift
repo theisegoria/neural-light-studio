@@ -238,14 +238,26 @@ struct CaptureSettings: Equatable {
         do {
             let directory = try folder()
             var all = entries
-            if !draft.room.isEmpty {
-                try RoomGLTF.room(draft.room).write(to: directory.appendingPathComponent(LightReferenceInfo.roomPath))
-                all.append((LightReferenceInfo.roomPath, CaptureBundle.Role.geometry))
+            // The store adopts the entire private draft. A failed save can
+            // leave generated geometry that the user has since removed.
+            func stage(_ bytes: Data?, path: String, role: String) throws {
+                let file = directory.appendingPathComponent(path)
+                if let bytes {
+                    try bytes.write(to: file, options: .atomic)
+                    all.append((path, role))
+                } else if FileManager.default.fileExists(atPath: file.path) {
+                    let info = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+                    guard info.isRegularFile == true, info.isSymbolicLink == false else {
+                        throw CaptureError("The draft changed. Check \(path) before saving.")
+                    }
+                    try FileManager.default.removeItem(at: file)
+                }
             }
-            if !placedLamps.isEmpty {
-                try RoomGLTF.lights(placedLamps).write(to: directory.appendingPathComponent(LightReferenceInfo.lightsPath))
-                all.append((LightReferenceInfo.lightsPath, CaptureBundle.Role.lights))
-            }
+            let placed = placedLamps
+            try stage(draft.room.isEmpty ? nil : RoomGLTF.room(draft.room),
+                      path: LightReferenceInfo.roomPath, role: CaptureBundle.Role.geometry)
+            try stage(placed.isEmpty ? nil : RoomGLTF.lights(placed),
+                      path: LightReferenceInfo.lightsPath, role: CaptureBundle.Role.lights)
             let info = Bundle.main.infoDictionary ?? [:]
             let trimmed = notes.trimmingCharacters(in: .whitespacesAndNewlines)
             let colors = draft.room.isEmpty ? nil : Dictionary(draft.room.map { ($0.name, [$0.baseColor.x, $0.baseColor.y, $0.baseColor.z]) },
@@ -265,8 +277,9 @@ struct CaptureSettings: Equatable {
             let formatter = DateFormatter()
             formatter.locale = Locale(identifier: "en_US_POSIX")
             formatter.dateFormat = "yyyyMMdd-HHmmss"
-            let stored = try store.adopt(sealed, name: "Room-" + formatter.string(from: now))
-            discardDraft()
+            let stored = try store.adopt(sealed, name: "Room-" + formatter.string(from: now)) { _ in
+                resetDraft()
+            }
             message = "Saved \(stored.url.lastPathComponent)."
         } catch { message = error.localizedDescription }
     }
@@ -274,6 +287,10 @@ struct CaptureSettings: Equatable {
     func discardDraft() {
         guard !busy else { return }
         if let draftFolder { try? FileManager.default.removeItem(at: draftFolder) }
+        resetDraft()
+    }
+
+    private func resetDraft() {
         draftFolder = nil
         entries = []
         shotBytes = 0

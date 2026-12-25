@@ -186,6 +186,14 @@ public struct CaptureBundle: Sendable {
         guard let data = try stream.read(upToCount: maximumManifestBytes + 1), data.count == size else {
             throw CaptureError("The capture manifest changed while reading it.")
         }
+        return try snapshot(data)
+    }
+
+    // A replacement must pass the same checks as a capture opened from Files.
+    private static func snapshot(_ data: Data) throws -> (manifest: CaptureManifest, sha256: String, bytes: Int) {
+        guard data.count <= maximumManifestBytes else {
+            throw CaptureError("The capture description exceeds 4 MiB. Shorten the notes and save again.")
+        }
         struct Head: Decodable { let format: String; let formatVersion: Int }
         guard let head = try? JSONDecoder().decode(Head.self, from: data) else {
             throw CaptureError("The capture manifest is not valid JSON with a format and version.")
@@ -223,7 +231,11 @@ public struct CaptureBundle: Sendable {
 
     /// Reads and fully checks a bundle. Any failed check rejects the whole bundle.
     public init(url: URL) throws {
-        let (manifest, digest, bytes) = try Self.readManifestSnapshot(at: url)
+        try self.init(url: url, snapshot: Self.readManifestSnapshot(at: url))
+    }
+
+    private init(url: URL, snapshot: (manifest: CaptureManifest, sha256: String, bytes: Int)) throws {
+        let (manifest, digest, bytes) = snapshot
         for file in manifest.files {
             _ = try Self.readVerified(file, in: url, keepBytes: false)
         }
@@ -278,44 +290,48 @@ public struct CaptureBundle: Sendable {
     public static func seal(_ directory: URL, entries: [(path: String, role: String)],
                             manifest template: CaptureManifest) throws -> CaptureBundle {
         var manifest = template
+        var remaining = maximumBytes
         manifest.files = try entries.map { entry in
             guard isSafe(path: entry.path) else { throw CaptureError("Unsafe capture path: \(entry.path)") }
-            let (bytes, digest) = try sha256(of: checkedFile(entry.path, in: directory))
+            let target = try checkedFile(entry.path, in: directory)
+            let size = try regularFileSize(target)
+            guard size <= remaining else { throw CaptureError("The capture is larger than 1 GiB.") }
+            let (bytes, digest) = try stream(target, atMost: size + 1) { _ in }
+            guard bytes == size else { throw CaptureError("The capture changed while saving \(entry.path).") }
+            remaining -= bytes
             return CaptureManifest.File(path: entry.path, role: entry.role, bytes: bytes, sha256: digest)
         }
-        try manifest.encoded().write(to: directory.appendingPathComponent(manifestName), options: .atomic)
-        return try CaptureBundle(url: directory)
+        // Validate the exact encoded bytes and recheck each payload before the
+        // atomic replacement. A failed reseal must leave the old index intact.
+        let data = try manifest.encoded()
+        let verified = try CaptureBundle(url: directory, snapshot: snapshot(data))
+        try Task.checkCancellation()
+        try data.write(to: directory.appendingPathComponent(manifestName), options: .atomic)
+        return verified
     }
 
     /// Writes a small bundle from memory into a new folder.
     @discardableResult
     public static func write(to directory: URL, files: [(path: String, role: String, data: Data)],
                              manifest: CaptureManifest) throws -> CaptureBundle {
-        let fm = FileManager.default
-        guard !fm.fileExists(atPath: directory.path) else { throw CaptureError("Choose a new folder for the capture.") }
-        try fm.createDirectory(at: directory, withIntermediateDirectories: true)
-        for file in files {
-            guard isSafe(path: file.path) else { throw CaptureError("Unsafe capture path: \(file.path)") }
-            let target = directory.appendingPathComponent(file.path)
-            try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try file.data.write(to: target)
+        try publish(to: directory) { stage in
+            for file in files {
+                try Task.checkCancellation()
+                guard isSafe(path: file.path) else { throw CaptureError("Unsafe capture path: \(file.path)") }
+                let target = stage.appendingPathComponent(file.path)
+                try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try file.data.write(to: target)
+            }
+            return try seal(stage, entries: files.map { ($0.path, $0.role) }, manifest: manifest)
         }
-        return try seal(directory, entries: files.map { ($0.path, $0.role) }, manifest: manifest)
     }
 
     /// Copies the manifest and the files it lists into a new folder, then checks the copy.
     /// The copy is staged beside the destination, so a failure leaves nothing behind.
     @discardableResult
     public func copy(to destination: URL) throws -> CaptureBundle {
-        let fm = FileManager.default
-        guard !fm.fileExists(atPath: destination.path) else {
-            throw CaptureError("A capture named \(destination.lastPathComponent) is already there.")
-        }
-        let parent = destination.deletingLastPathComponent()
-        try fm.createDirectory(at: parent, withIntermediateDirectories: true)
-        let stage = parent.appendingPathComponent("capture-import-" + UUID().uuidString, isDirectory: true)
-        try fm.createDirectory(at: stage, withIntermediateDirectories: false)
-        do {
+        try Self.publish(to: destination) { stage in
+            let fm = FileManager.default
             let listed = [(Self.manifestName, manifestBytes)] + manifest.files.map { ($0.path, $0.bytes) }
             for (path, bytes) in listed {
                 try Task.checkCancellation()
@@ -331,6 +347,21 @@ public struct CaptureBundle: Sendable {
             guard verified.manifestSHA256 == manifestSHA256 else {
                 throw CaptureError("The selected capture changed. Select it again.")
             }
+            return verified
+        }
+    }
+
+    private static func publish(to destination: URL, populate: (URL) throws -> CaptureBundle) throws -> CaptureBundle {
+        let fm = FileManager.default
+        guard !fm.fileExists(atPath: destination.path) else {
+            throw CaptureError("A capture named \(destination.lastPathComponent) is already there.")
+        }
+        let parent = destination.deletingLastPathComponent()
+        try fm.createDirectory(at: parent, withIntermediateDirectories: true)
+        let stage = parent.appendingPathComponent("capture-import-" + UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: stage, withIntermediateDirectories: false)
+        do {
+            let verified = try populate(stage)
             try Task.checkCancellation()
             try fm.moveItem(at: stage, to: destination)
             return CaptureBundle(moving: verified, to: destination)

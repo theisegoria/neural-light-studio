@@ -69,6 +69,67 @@ import Testing
     }
 }
 
+@MainActor @Test func publishingEndsDraftOwnershipEvenIfFilesRenamesTheSavedCapture() throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    defer { try? fm.removeItem(at: root) }
+    let store = CaptureStore(root: root.appendingPathComponent("Library", isDirectory: true))
+    let stage = root.appendingPathComponent("Draft", isDirectory: true)
+    let saved = try SyntheticLightReference.write(to: stage)
+    var committed: [URL] = []
+    let renamed = store.root.appendingPathComponent("Renamed.lightreference", isDirectory: true)
+    do {
+        _ = try store.adopt(saved, name: "Room") { target in
+            committed.append(target)
+            try? fm.moveItem(at: target, to: renamed)
+        }
+        Issue.record("The original name is no longer in the library.")
+    } catch let error as CaptureError {
+        #expect(error.message.contains("was saved"))
+    }
+    #expect(committed.count == 1)
+    #expect(!fm.fileExists(atPath: stage.path))
+    #expect(try CaptureBundle(url: renamed).manifestSHA256 == saved.manifestSHA256)
+    #expect(store.captures.map(\.manifestSHA256) == [saved.manifestSHA256])
+}
+
+@MainActor @Test func oversizedNotesKeepTheShotForRetryWithoutRetakingIt() async throws {
+    let (model, _) = try replayModel()
+    defer {
+        model.discardDraft()
+        try? FileManager.default.removeItem(at: model.store.root)
+    }
+    await model.shoot()
+    await model.scanRoom()
+    let previous = model.draft
+    let bytes = model.shotBytes
+    try #require(previous.shots.count == 1 && bytes > 0 && !previous.room.isEmpty && !model.placedLamps.isEmpty)
+    // The common and studio fields both contain the notes. JSON also escapes quotes.
+    model.notes = String(repeating: "光\"", count: 420_000)
+    model.saveCapture()
+    #expect(model.store.captures.isEmpty)
+    #expect(model.message?.contains("4 MiB") == true)
+    #expect(model.draft == previous && model.shotBytes == bytes && !model.notes.isEmpty)
+
+    // Neither stale geometry nor an old lamp position should follow the
+    // corrected capture into Files or prevent a subsequent library deletion.
+    model.draft.room = []
+    for index in model.lamps.indices { model.lamps[index].position = nil }
+    model.notes = "テスト"
+    model.saveCapture()
+    let stored = try #require(model.store.captures.first)
+    let reopened = try CaptureBundle(url: stored.url)
+    #expect(reopened.manifest.notes == "テスト" && reopened.manifest.studio.notes == "テスト")
+    #expect(LightReferenceInfo.shots(reopened.manifest) == ["01"])
+    #expect(model.draft.shots.isEmpty && model.shotBytes == 0)
+    for path in [LightReferenceInfo.roomPath, LightReferenceInfo.lightsPath] {
+        #expect(reopened.manifest.file(path) == nil)
+        #expect(!FileManager.default.fileExists(atPath: stored.url.appendingPathComponent(path).path))
+    }
+    try await model.store.delete(stored)
+    #expect(model.store.captures.isEmpty)
+}
+
 @MainActor @Test func rejectedBracketSetKeepsEarlierShotsAndRoomSaveable() async throws {
     let (probe, source) = try replayModel()
     defer { probe.discardDraft() }

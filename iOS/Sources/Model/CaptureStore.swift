@@ -149,7 +149,7 @@ final class PreparedCaptureShare: Identifiable, Sendable {
 
     /// Moves a sealed bundle into the library and applies complete file protection.
     @discardableResult
-    func adopt(_ staged: CaptureBundle, name: String) throws -> StoredCapture {
+    func adopt(_ staged: CaptureBundle, name: String, didPublish: (URL) -> Void = { _ in }) throws -> StoredCapture {
         let fm = FileManager.default
         guard !name.contains("/"), CaptureBundle.isSafe(path: name) else {
             throw CaptureError("Choose a file name inside the capture library.")
@@ -167,8 +167,13 @@ final class PreparedCaptureShare: Identifiable, Sendable {
         try? fm.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: root.path)
         Self.protect(staged.url)
         try fm.moveItem(at: staged.url, to: target)
+        // The move commits the save. Files can rename the capture before
+        // reload finishes, but the caller no longer owns the draft path.
+        didPublish(target)
         reload()
-        guard let stored = captures.first(where: { $0.url.lastPathComponent == target.lastPathComponent }) else {
+        guard let stored = captures.first(where: {
+            $0.url.lastPathComponent == target.lastPathComponent && $0.manifestSHA256 == staged.manifestSHA256
+        }) else {
             throw CaptureError("The capture was saved but could not be listed. Check Files.")
         }
         return stored
