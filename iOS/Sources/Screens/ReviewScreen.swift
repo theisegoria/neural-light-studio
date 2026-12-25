@@ -46,16 +46,11 @@ struct ReviewScreen: View {
                 }
                 if let shot {
                     Section("Shot \(shot.id)") {
-                        GeometryReader { area in
-                            if let image = RadianceRenderer.image(shot.radiance, exposureEV: exposureEV, showFlags: showFlags) {
-                                Image(decorative: image, scale: 1).resizable().interpolation(.none)
-                                    .onTapGesture { point in
-                                        sample(shot, at: CGPoint(x: point.x / max(1, area.size.width), y: point.y / max(1, area.size.height)))
-                                    }
-                            }
+                        ShotPreview(radiance: shot.radiance, exposureEV: exposureEV, showFlags: showFlags) {
+                            sample(shot, at: $0)
                         }
+                        .id(shot.previewID)
                         .aspectRatio(CGFloat(shot.radiance.width) / CGFloat(shot.radiance.height), contentMode: .fit)
-                        .accessibilityIdentifier("review-image")
                         VStack(alignment: .leading) {
                             Text("Exposure \(exposureEV, specifier: "%+.1f") EV")
                             Slider(value: $exposureEV, in: -10...10, step: 0.5)
@@ -93,10 +88,77 @@ struct ReviewScreen: View {
                 }
             }
             .navigationTitle("Review")
+            .onChange(of: shot?.previewID) { lastSample = "" }
             .onChange(of: model.reviewID) {
                 shotID = ""
                 sampleTarget = ""
                 lastSample = ""
+            }
+        }
+    }
+}
+
+/// The parent resets this view for each captured image. Sampling always uses
+/// the original linear radiance, even while a new exposure is rendering.
+private struct ShotPreview: View {
+    let radiance: RadianceImage
+    let exposureEV: Double
+    let showFlags: Bool
+    let sample: (CGPoint) -> Void
+
+    private struct Request: Equatable {
+        let ev: Double
+        let flags: Bool
+    }
+
+    @State private var displayed: (request: Request, image: CGImage)?
+    @State private var failed = false
+
+    var body: some View {
+        let request = Request(ev: exposureEV, flags: showFlags)
+        GeometryReader { area in
+            ZStack {
+                if let displayed {
+                    Image(decorative: displayed.image, scale: 1).resizable().interpolation(.none)
+                        .onTapGesture { point in
+                            sample(CGPoint(x: point.x / max(1, area.size.width), y: point.y / max(1, area.size.height)))
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Shot preview")
+                        .accessibilityValue(Text("Exposure \(displayed.request.ev, specifier: "%+.1f") EV"))
+                        .accessibilityIdentifier("review-image")
+                        .overlay(alignment: .topTrailing) {
+                            if displayed.request != request {
+                                ProgressView().controlSize(.small).padding(8)
+                                    .background(.regularMaterial, in: Circle())
+                                    .padding(8).allowsHitTesting(false)
+                            }
+                        }
+                } else if failed {
+                    Text("Could not render this shot.")
+                } else {
+                    ProgressView()
+                }
+            }.frame(width: area.size.width, height: area.size.height)
+        }
+        .task(id: request) {
+            guard displayed?.request != request else { return }
+            failed = false
+            do {
+                let image = try await RadianceRenderer.reviewImage(radiance, exposureEV: request.ev, showFlags: request.flags)
+                try Task.checkCancellation()
+                if let image {
+                    displayed = (request, image)
+                } else {
+                    displayed = nil
+                    failed = true
+                }
+            } catch is CancellationError {
+                // A newer exposure or a different shot owns the preview.
+            } catch {
+                guard !Task.isCancelled else { return }
+                displayed = nil
+                failed = true
             }
         }
     }

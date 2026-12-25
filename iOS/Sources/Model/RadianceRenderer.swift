@@ -8,17 +8,45 @@ enum RadianceRenderer {
     /// 8-bit sRGB-like RGBA, row-major from the top. `value × 2^EV` is tone mapped
     /// with x ÷ (1 + x). Flagged pixels are magenta (clipped), blue (black) or grey.
     static func bytes(_ radiance: RadianceImage, exposureEV: Double, showFlags: Bool) -> [UInt8] {
+        bytes(radiance, exposureEV: exposureEV, showFlags: showFlags, check: {})
+    }
+
+    /// Every image is one immutable exposure request. Stop obsolete slider
+    /// renders before allocating the output, between tiles and before upload.
+    @concurrent static func reviewImage(_ radiance: RadianceImage, exposureEV: Double, showFlags: Bool) async throws -> CGImage? {
+        let result = try bytes(radiance, exposureEV: exposureEV, showFlags: showFlags, check: Task.checkCancellation)
+        try Task.checkCancellation()
+        return cgImage(result, width: radiance.width, height: radiance.height, alpha: .noneSkipLast)
+    }
+
+    private static func bytes(_ radiance: RadianceImage, exposureEV: Double, showFlags: Bool,
+                              check: () throws -> Void) rethrows -> [UInt8] {
+        try check()
         let gain = Float(pow(2, exposureEV))
-        var out = [UInt8](repeating: 255, count: radiance.width * radiance.height * 4)
-        for i in 0..<(radiance.width * radiance.height) {
-            let flag = radiance.pixels[i * 4 + 3]
-            var rgb = SIMD3(radiance.pixels[i * 4], radiance.pixels[i * 4 + 1], radiance.pixels[i * 4 + 2]) * gain
-            rgb = rgb / (rgb + 1)
-            var display = SIMD3(pow(max(0, rgb.x), 1 / 2.2), pow(max(0, rgb.y), 1 / 2.2), pow(max(0, rgb.z), 1 / 2.2))
-            if flag == RadianceImage.Flag.clipped { display = showFlags ? SIMD3(1, 0, 1) : SIMD3(repeating: 1) }
-            else if flag == RadianceImage.Flag.black { display = showFlags ? SIMD3(0, 0, 0.6) : .zero }
-            else if flag != RadianceImage.Flag.valid { display = SIMD3(repeating: 0.25) }
-            for c in 0..<3 { out[i * 4 + c] = UInt8(max(0, min(255, (display[c] * 255).rounded()))) }
+        let count = radiance.width * radiance.height
+        var out = [UInt8](repeating: 255, count: count * 4)
+        for start in stride(from: 0, to: count, by: 4096) {
+            try check()
+            for i in start..<min(count, start + 4096) {
+                let offset = i * 4
+                let flag = radiance.pixels[offset + 3]
+                if flag == RadianceImage.Flag.clipped {
+                    if showFlags { out[offset + 1] = 0 }
+                } else if flag == RadianceImage.Flag.black {
+                    out[offset] = 0
+                    out[offset + 1] = 0
+                    out[offset + 2] = showFlags ? 153 : 0
+                } else if flag != RadianceImage.Flag.valid {
+                    for c in 0..<3 { out[offset + c] = 64 }
+                } else {
+                    var rgb = SIMD3(radiance.pixels[offset], radiance.pixels[offset + 1], radiance.pixels[offset + 2]) * gain
+                    rgb = rgb / (rgb + 1)
+                    for c in 0..<3 {
+                        let display = pow(max(0, rgb[c]), 1 / 2.2)
+                        out[offset + c] = UInt8(max(0, min(255, (display * 255).rounded())))
+                    }
+                }
+            }
         }
         return out
     }

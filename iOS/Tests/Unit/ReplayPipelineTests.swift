@@ -326,3 +326,27 @@ import Testing
     #expect(try Data(contentsOf: image) == data)
     #expect(store.captures == selected && !store.deleting)
 }
+
+@Test func reviewExposureUsesTheSamePixelsAndStopsCancelledWork() async throws {
+    var image = try RadianceImage(width: 4097, height: 1)
+    image.set(0, 0, [0.125, 0.2, 6])
+    image.set(1, 0, .zero, flag: RadianceImage.Flag.clipped)
+    image.set(2, 0, .zero, flag: RadianceImage.Flag.black)
+    image.set(3, 0, .zero, flag: RadianceImage.Flag.empty)
+    image.set(4096, 0, [1, 2, 3])
+    for ev in [-10.0, 0.0, 2.5, 10.0] {
+        for flags in [false, true] {
+            let preview = try await RadianceRenderer.reviewImage(image, exposureEV: ev, showFlags: flags)
+            let bytes = try #require(preview?.dataProvider?.data) as Data
+            #expect(bytes == Data(RadianceRenderer.bytes(image, exposureEV: ev, showFlags: flags)))
+            let expected: [UInt8] = flags ? [255,0,255,255,0,0,153,255,64,64,64,255]
+                                          : [255,255,255,255,0,0,0,255,64,64,64,255]
+            #expect(Array(bytes[4..<16]) == expected)
+        }
+    }
+    let cancelled = Task { [image] in
+        withUnsafeCurrentTask { $0?.cancel() }
+        _ = try await RadianceRenderer.reviewImage(image, exposureEV: 0, showFlags: true)
+    }
+    await #expect(throws: CancellationError.self) { try await cancelled.value }
+}

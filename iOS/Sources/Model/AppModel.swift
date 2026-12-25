@@ -14,7 +14,10 @@ struct LampEntry: Identifiable, Equatable {
 
 struct ShotSummary: Identifiable, Equatable {
     let id: String
-    var radiance: RadianceImage
+    // Shot numbers restart at 01 in every capture. SwiftUI uses this local
+    // identity to discard a prior image without comparing millions of floats.
+    let previewID = UUID()
+    let radiance: RadianceImage
     var camera: ShotCamera
     var lampsOn: [String]
     var linear: Bool

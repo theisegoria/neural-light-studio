@@ -85,6 +85,16 @@ final class ReplayUITests: XCTestCase {
         app.tabBars.buttons["Review"].tap()
         see(app, id: "review-image")
         see(app, id: "exposure")
+        let slider = app.sliders["exposure"]
+        let preview = element(app, "review-image")
+        // The image announces the exposure of the completed render. Wait for
+        // that value, not the immediately updated slider label.
+        for (position, sign) in [(0.18, "-"), (0.82, "+")] {
+            slider.adjust(toNormalizedSliderPosition: CGFloat(position))
+            let expected = NSPredicate(format: "value BEGINSWITH %@", "Exposure " + sign)
+            let updated = XCTNSPredicateExpectation(predicate: expected, object: preview)
+            XCTAssertEqual(XCTWaiter.wait(for: [updated], timeout: 8), .completed)
+        }
         see(app, id: "review-pose")
         see(app, id: "gray-card")
 
