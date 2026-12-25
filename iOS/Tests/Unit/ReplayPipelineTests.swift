@@ -350,3 +350,42 @@ import Testing
     }
     await #expect(throws: CancellationError.self) { try await cancelled.value }
 }
+
+/// Exercise both edges of every exposure interval, intermediate values,
+/// all 255 half-byte transitions, and the scalar fallback beyond the table.
+private func toneBoundaryFixture() throws -> RadianceImage {
+    var image = try RadianceImage(width: 256, height: 257)
+    let first = Float(0x1p-20).bitPattern
+    for i in 0..<32_768 {
+        let low = first + UInt32(i) * 8192
+        image.set(i % 256, i / 256, [Float(bitPattern: low), Float(bitPattern: low + 4096), Float(bitPattern: low + 8191)])
+        image.set(i % 256, 128 + i / 256, [Float(bitPattern: low + 1), Float(bitPattern: low + 512), Float(bitPattern: low + 8190)])
+    }
+    for i in 0..<255 {
+        let normalized = pow((Float(i) + 0.5) / 255, Float(2.2))
+        let linear = normalized / (1 - normalized)
+        image.set(i, 256, [linear.nextDown, linear, linear.nextUp])
+    }
+    image.set(255, 256, [0, Float.leastNormalMagnitude, Float(0x1p22)])
+    return image
+}
+
+@Test func fullResolutionExposureMatchesScalarToneCurveAtByteBoundaries() async throws {
+    let image = try toneBoundaryFixture()
+    let card = RadianceRenderer.mean(image, x: 120, y: 64, radius: 2)
+    for ev in [-10.0, 0.0, 2.5, 10.0] {
+        let preview = try await RadianceRenderer.reviewImage(image, exposureEV: ev, showFlags: true)
+        let bytes = try #require(preview?.dataProvider?.data) as Data
+        let gain = Float(pow(2, ev))
+        try #require(bytes.count == image.pixels.count)
+        for i in bytes.indices {
+            let linear = image.pixels[i] * gain
+            let expected: UInt8 = i % 4 == 3 ? 255 : UInt8((pow(linear / (linear + 1), 1 / 2.2) * 255).rounded())
+            if bytes[i] != expected {
+                Issue.record("EV \(ev), byte \(i) expected \(expected) but received \(bytes[i])")
+                return
+            }
+        }
+    }
+    #expect(RadianceRenderer.mean(image, x: 120, y: 64, radius: 2) == card)
+}

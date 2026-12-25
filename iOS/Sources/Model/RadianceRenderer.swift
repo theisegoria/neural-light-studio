@@ -5,54 +5,88 @@ import Foundation
 /// Turns linear radiance into something a screen can show. Display only: the
 /// stored values are never changed.
 enum RadianceRenderer {
+    /// Each lookup covers 8,192 consecutive positive Float encodings, so the
+    /// intervals grow with exposure. Only use the table if every input in the
+    /// interval has the same display byte. Keep the scalar path at transitions.
+    private enum ToneCurve {
+        static let shift = 13
+        static let first = Int(Float(0x1p-20).bitPattern >> shift)
+        static let last = Int(Float(0x1p12).bitPattern >> shift)
+        static let table: [UInt16] = (first..<last).map { key in
+            let low = Float(bitPattern: UInt32(key) << shift)
+            let high = Float(bitPattern: (UInt32(key + 1) << shift) - 1)
+            // Bound numerator and denominator separately, including Float rounding
+            // in the addition. Leave a margin around half-byte gamma thresholds.
+            let lower = (gamma(low / (high + 1)) - 0.001).rounded()
+            let upper = (gamma(high / (low + 1)) + 0.001).rounded()
+            return lower == upper ? UInt16(lower) : UInt16.max
+        }
+
+        private static func gamma(_ value: Float) -> Float {
+            pow(max(0, value), 1 / 2.2) * 255
+        }
+
+        @inline(__always) static func byte(_ value: Float, table: [UInt16]) -> UInt8 {
+            let index = Int(value.bitPattern >> shift) - first
+            if table.indices.contains(index) {
+                let result = table[index]
+                if result != .max { return UInt8(truncatingIfNeeded: result) }
+            }
+            return UInt8(max(0, min(255, gamma(value / (value + 1)).rounded())))
+        }
+    }
+
     /// 8-bit sRGB-like RGBA, row-major from the top. `value × 2^EV` is tone mapped
     /// with x ÷ (1 + x). Flagged pixels are magenta (clipped), blue (black) or grey.
     static func bytes(_ radiance: RadianceImage, exposureEV: Double, showFlags: Bool) -> [UInt8] {
-        bytes(radiance, exposureEV: exposureEV, showFlags: showFlags, check: {})
+        Array(render(radiance, exposureEV: exposureEV, showFlags: showFlags, check: {}))
     }
 
     /// Every image is one immutable exposure request. Stop obsolete slider
     /// renders before allocating the output, between tiles and before upload.
     @concurrent static func reviewImage(_ radiance: RadianceImage, exposureEV: Double, showFlags: Bool) async throws -> CGImage? {
-        let result = try bytes(radiance, exposureEV: exposureEV, showFlags: showFlags, check: Task.checkCancellation)
+        let result = try render(radiance, exposureEV: exposureEV, showFlags: showFlags, check: Task.checkCancellation)
         try Task.checkCancellation()
         return cgImage(result, width: radiance.width, height: radiance.height, alpha: .noneSkipLast)
     }
 
-    private static func bytes(_ radiance: RadianceImage, exposureEV: Double, showFlags: Bool,
-                              check: () throws -> Void) rethrows -> [UInt8] {
+    private static func render(_ radiance: RadianceImage, exposureEV: Double, showFlags: Bool,
+                               check: () throws -> Void) rethrows -> Data {
         try check()
         let gain = Float(pow(2, exposureEV))
         let count = radiance.width * radiance.height
-        var out = [UInt8](repeating: 255, count: count * 4)
-        for start in stride(from: 0, to: count, by: 4096) {
-            try check()
-            for i in start..<min(count, start + 4096) {
-                let offset = i * 4
-                let flag = radiance.pixels[offset + 3]
-                if flag == RadianceImage.Flag.clipped {
-                    if showFlags { out[offset + 1] = 0 }
-                } else if flag == RadianceImage.Flag.black {
-                    out[offset] = 0
-                    out[offset + 1] = 0
-                    out[offset + 2] = showFlags ? 153 : 0
-                } else if flag != RadianceImage.Flag.valid {
-                    for c in 0..<3 { out[offset + c] = 64 }
-                } else {
-                    var rgb = SIMD3(radiance.pixels[offset], radiance.pixels[offset + 1], radiance.pixels[offset + 2]) * gain
-                    rgb = rgb / (rgb + 1)
-                    for c in 0..<3 {
-                        let display = pow(max(0, rgb[c]), 1 / 2.2)
-                        out[offset + c] = UInt8(max(0, min(255, (display * 255).rounded())))
+        // Avoid table initialization for thumbnails and fill the provider's Data
+        // directly, without holding a second full-size RGBA array during upload.
+        let table = count >= 65_536 ? ToneCurve.table : []
+        try check()
+        var result = Data(repeating: 255, count: count * 4)
+        try result.withUnsafeMutableBytes { (out: UnsafeMutableRawBufferPointer) in
+            for start in stride(from: 0, to: count, by: 4096) {
+                try check()
+                for i in start..<min(count, start + 4096) {
+                    let offset = i * 4
+                    let flag = radiance.pixels[offset + 3]
+                    if flag == RadianceImage.Flag.clipped {
+                        if showFlags { out[offset + 1] = 0 }
+                    } else if flag == RadianceImage.Flag.black {
+                        out[offset] = 0
+                        out[offset + 1] = 0
+                        out[offset + 2] = showFlags ? 153 : 0
+                    } else if flag != RadianceImage.Flag.valid {
+                        for c in 0..<3 { out[offset + c] = 64 }
+                    } else {
+                        for c in 0..<3 {
+                            out[offset + c] = ToneCurve.byte(radiance.pixels[offset + c] * gain, table: table)
+                        }
                     }
                 }
             }
         }
-        return out
+        return result
     }
 
     static func image(_ radiance: RadianceImage, exposureEV: Double, showFlags: Bool) -> CGImage? {
-        cgImage(bytes(radiance, exposureEV: exposureEV, showFlags: showFlags), width: radiance.width,
+        cgImage(render(radiance, exposureEV: exposureEV, showFlags: showFlags, check: {}), width: radiance.width,
                 height: radiance.height, alpha: .noneSkipLast)
     }
 
@@ -86,7 +120,11 @@ enum RadianceRenderer {
     }
 
     static func cgImage(_ bytes: [UInt8], width: Int, height: Int, alpha: CGImageAlphaInfo) -> CGImage? {
-        guard bytes.count == width * height * 4, let provider = CGDataProvider(data: Data(bytes) as CFData),
+        cgImage(Data(bytes), width: width, height: height, alpha: alpha)
+    }
+
+    private static func cgImage(_ bytes: Data, width: Int, height: Int, alpha: CGImageAlphaInfo) -> CGImage? {
+        guard bytes.count == width * height * 4, let provider = CGDataProvider(data: bytes as CFData),
               let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
         return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
                        space: space, bitmapInfo: CGBitmapInfo(rawValue: alpha.rawValue), provider: provider,
