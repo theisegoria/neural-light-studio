@@ -114,13 +114,20 @@ public struct CaptureBundle: Sendable {
 
     /// Hashes a file in 1 MiB pieces so a large bracket never has to fit in memory.
     public static func sha256(of file: URL) throws -> (bytes: Int, digest: String) {
+        try stream(file, atMost: Int.max) { _ in }
+    }
+
+    private static func stream(_ file: URL, atMost limit: Int,
+                               receive: (Data) -> Void) throws -> (bytes: Int, digest: String) {
         let handle = try FileHandle(forReadingFrom: file)
         defer { try? handle.close() }
         var hash = SHA256(), count = 0
-        while let piece = try handle.read(upToCount: 1 << 20), !piece.isEmpty {
+        while count < limit {
             try Task.checkCancellation()
+            guard let piece = try handle.read(upToCount: min(1 << 20, limit - count)), !piece.isEmpty else { break }
             hash.update(data: piece)
             count += piece.count
+            receive(piece)
         }
         return (count, hash.finalize().map { String(format: "%02x", $0) }.joined())
     }
@@ -218,13 +225,7 @@ public struct CaptureBundle: Sendable {
     public init(url: URL) throws {
         let (manifest, digest, bytes) = try Self.readManifestSnapshot(at: url)
         for file in manifest.files {
-            guard let target = try? Self.checkedFile(file.path, in: url),
-                  try Self.regularFileSize(target) == file.bytes else {
-                throw CaptureError("Missing file or wrong size: \(file.path)")
-            }
-            guard try Self.sha256(of: target).digest == file.sha256 else {
-                throw CaptureError("Hash mismatch for \(file.path). The bundle was rejected.")
-            }
+            _ = try Self.readVerified(file, in: url, keepBytes: false)
         }
         self.url = url
         self.manifest = manifest
@@ -247,9 +248,28 @@ public struct CaptureBundle: Sendable {
         return size
     }
 
+    /// A file can be replaced after opening the capture. Only return the bytes
+    /// hashed in this read against the original manifest.
     public func data(_ path: String) throws -> Data {
-        guard manifest.file(path) != nil else { throw CaptureError("The capture has no file \(path).") }
-        return try Data(contentsOf: Self.checkedFile(path, in: url))
+        guard let file = manifest.file(path) else { throw CaptureError("The capture has no file \(path).") }
+        return try Self.readVerified(file, in: url, keepBytes: true)
+    }
+
+    private static func readVerified(_ file: CaptureManifest.File, in url: URL, keepBytes: Bool) throws -> Data {
+        try Task.checkCancellation()
+        guard let target = try? checkedFile(file.path, in: url),
+              try regularFileSize(target) == file.bytes else {
+            throw CaptureError("Missing file or wrong size: \(file.path)")
+        }
+        var data = Data(capacity: keepBytes ? file.bytes : 0)
+        // Read at most one extra byte to detect growth after the size check.
+        let result = try stream(target, atMost: file.bytes + 1) { piece in
+            if keepBytes && piece.count <= file.bytes - data.count { data.append(piece) }
+        }
+        guard result.bytes == file.bytes, result.digest == file.sha256 else {
+            throw CaptureError("Hash mismatch for \(file.path). The bundle was rejected.")
+        }
+        return data
     }
 
     /// Hashes the payload files already in `directory` and writes the manifest last.

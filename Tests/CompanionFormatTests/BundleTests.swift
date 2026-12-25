@@ -51,6 +51,75 @@ private func rewriteManifest(_ bundle: URL, _ change: (inout [String: Any]) -> V
     #expect(throws: CaptureError.self) { try CaptureBundle(url: url) }
 }
 
+@Test func checkedCaptureRefusesAReplacementCameraEvenAfterResealing() throws {
+    let url = try scratch()
+    defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+    let checked = try SyntheticLightReference.write(to: url)
+    let path = LightReferenceInfo.cameraPath("01")
+    let original = try checked.data(path)
+    var changed = try ShotCamera(original)
+    changed.intrinsics[0] += 1
+    let replacement = try changed.encoded()
+    try #require(replacement.count == original.count)
+    try replacement.write(to: url.appendingPathComponent(path), options: .atomic)
+    #expect(throws: CaptureError.self) { try checked.data(path) }
+
+    // A newer take can be valid on its own but must not be mixed with the
+    // radiance and metadata of the already selected take.
+    let latest = try CaptureBundle.seal(url, entries: checked.manifest.files.map { ($0.path, $0.role) },
+                                        manifest: checked.manifest)
+    #expect(try ShotCamera(latest.data(path)) == changed)
+    #expect(throws: CaptureError.self) { try checked.data(path) }
+}
+
+@Test func checkedCaptureRefusesChangedRadianceAndAllowsRestoration() throws {
+    let url = try scratch()
+    defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+    let checked = try SyntheticLightReference.write(to: url)
+    let path = LightReferenceInfo.radiancePath("01")
+    let target = url.appendingPathComponent(path)
+    let original = try checked.data(path)
+    var image = try RadianceImage(original)
+    image.set(10, 10, SIMD3(2, 4, 1))
+    let changed = try image.encoded()
+    try #require(changed.count == original.count && changed != original)
+    try changed.write(to: target)
+    #expect(throws: CaptureError.self) { try checked.data(path) }
+    try original.write(to: target)
+    #expect(try checked.data(path) == original)
+}
+
+@Test func checkedCaptureVerifiesEveryChunkAndExactLength() throws {
+    let url = try scratch()
+    let root = url.deletingLastPathComponent()
+    let fm = FileManager.default
+    defer { try? fm.removeItem(at: root) }
+    var files = try SyntheticLightReference.files()
+    let path = "shots/01/bracket-large.dng"
+    var raw = Data(repeating: 42, count: (1 << 20) + 17)
+    files.append((path, CaptureBundle.Role.raw, raw))
+    files.append(("empty.bin", "extra", Data()))
+    let checked = try CaptureBundle.write(to: url, files: files, manifest: SyntheticLightReference.manifest())
+    #expect(try checked.data("empty.bin").isEmpty)
+    #expect(throws: CaptureError.self) { try checked.data("unlisted.bin") }
+    #expect(try checked.data(path) == raw)
+    let target = url.appendingPathComponent(path)
+    let identical = root.appendingPathComponent("other.dng")
+    try raw.write(to: identical)
+    raw[raw.count - 1] ^= 1
+    try raw.write(to: target)
+    #expect(throws: CaptureError.self) { try checked.data(path) }
+    raw[raw.count - 1] ^= 1
+    try raw.dropLast().write(to: target)
+    #expect(throws: CaptureError.self) { try checked.data(path) }
+    raw.append(0)
+    try raw.write(to: target)
+    #expect(throws: CaptureError.self) { try checked.data(path) }
+    try fm.removeItem(at: target)
+    try fm.createSymbolicLink(at: target, withDestinationURL: identical)
+    #expect(throws: CaptureError.self) { try checked.data(path) }
+}
+
 @Test func missingFileAndWrongSizeAreRejected() throws {
     let url = try scratch()
     let bundle = try SyntheticLightReference.write(to: url)

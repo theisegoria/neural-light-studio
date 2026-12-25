@@ -31,7 +31,7 @@ The replay source feeds the recorded brackets through the same merge, the same s
 
 ## File formats in a capture
 
-A capture is a folder named `<name>.lightreference`. A reader checks the size and SHA-256 of every file listed in `manifest.json` and rejects the whole folder if one differs. It rejects a `formatVersion` above 1 and names both versions. Fields it does not know are ignored and are kept by a copy.
+A capture is a folder named `<name>.lightreference`. A reader checks the size and SHA-256 of every file listed in `manifest.json` and rejects the whole folder if one differs. The Mac and iPhone also check each payload against that same manifest when reading it. If you replace a capture with an updated copy in Files, reopen it to use the new version. The reader rejects a `formatVersion` above 1 and names both versions. Fields it does not know are ignored and are kept by a copy.
 
 `manifest.json` → `studio` holds: `units` (always `relative`), `lampsOn` (shot → lamp names that were lit), `linear` (false when a shot was not shot as RAW), `notes`, and optionally `grayCard` (shot, mean linear RGB, reflectance) and `surfaceColors` (surface class → linear base colour).
 

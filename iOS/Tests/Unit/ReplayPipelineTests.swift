@@ -127,7 +127,7 @@ import Testing
     #expect(bundle.manifest.files(role: "raw").count == 6)
     #expect(try RoomGLTF.readLamps(bundle.data("lights.gltf")).map(\.name) == ["Warm lamp", "Cool lamp"])
     #expect(try RoomGLTF.readRoom(bundle.data("room.gltf")).reduce(0) { $0 + $1.triangleCount } == 30)
-    let reviewed = try CaptureContent(bundle: bundle, title: "saved")
+    let reviewed = try CaptureContent(reviewing: stored)
     #expect(reviewed.shots.count == 2 && reviewed.room.count == 6 && reviewed.lamps.count == 2)
     #expect(model.store.storageBytes == bundle.totalBytes)
     #expect(model.notes.isEmpty && model.surfaceColors.isEmpty)
@@ -263,6 +263,30 @@ import Testing
     #expect(model.open(a))
     try await store.delete(a)
     #expect(model.opened == nil && model.content == model.draft)
+}
+
+@MainActor @Test func reviewRefusesAResealedShotUntilTheNewTakeIsSelected() throws {
+    let (model, _) = try replayModel()
+    let store = model.store
+    defer { try? FileManager.default.removeItem(at: store.root) }
+    let url = store.root.appendingPathComponent("Lamp.lightreference", isDirectory: true)
+    let bundle = try SyntheticLightReference.write(to: url)
+    store.reload()
+    let selected = try #require(store.captures.first)
+    try store.checkCurrent(selected)
+
+    // Same directory and capture UUID. Only the camera and its manifest entry changed.
+    var camera = SyntheticLightReference.camera()
+    camera.intrinsics[0] += 1
+    try camera.encoded().write(to: url.appendingPathComponent(LightReferenceInfo.cameraPath("01")), options: .atomic)
+    try CaptureBundle.seal(url, entries: bundle.manifest.files.map { ($0.path, $0.role) }, manifest: bundle.manifest)
+    #expect(throws: CaptureError.self) { try CaptureContent(reviewing: selected) }
+    #expect(!model.open(selected))
+    #expect(model.opened == nil && model.content == model.draft)
+    let replacement = try #require(store.captures.first)
+    #expect(replacement.id == selected.id && replacement.manifestSHA256 != selected.manifestSHA256)
+    #expect(model.open(replacement))
+    #expect(model.opened?.shots.first?.camera == camera)
 }
 
 @Test func toneMappingMarksFlaggedPixels() throws {

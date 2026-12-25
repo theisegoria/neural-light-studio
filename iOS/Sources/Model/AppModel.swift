@@ -33,8 +33,13 @@ struct CaptureContent: Equatable {
 
     init(title: String) { self.title = title }
 
-    init(bundle: CaptureBundle, title: String) throws {
-        self.title = title
+    init(reviewing selected: StoredCapture) throws {
+        // Files can replace a take between the library row check and this read.
+        let bundle = try CaptureBundle(url: selected.url)
+        guard bundle.manifestSHA256 == selected.manifestSHA256 else {
+            throw CaptureError("The capture changed. Select it again in the Library.")
+        }
+        title = selected.url.deletingPathExtension().lastPathComponent
         let manifest = bundle.manifest
         for shot in LightReferenceInfo.shots(manifest) {
             shots.append(ShotSummary(id: shot, radiance: try RadianceImage(bundle.data(LightReferenceInfo.radiancePath(shot))),
@@ -283,7 +288,7 @@ struct CaptureSettings: Equatable {
         closeReview()
         do {
             try store.checkCurrent(capture)
-            let content = try CaptureContent(bundle: CaptureBundle(url: capture.url), title: capture.url.deletingPathExtension().lastPathComponent)
+            let content = try CaptureContent(reviewing: capture)
             review = (capture, content)
             message = nil
             return true
