@@ -803,7 +803,9 @@ private func cameraField(_ layers: Int, overflow: Bool = false) throws -> Field 
     let command = folder.appendingPathComponent("command")
     let inspector = folder.appendingPathComponent("inspector")
     _ = try Engine.run(["compare-photo", file.path, source.url.path, "--shot", "01", "--width", "32", "--out", command.path])
-    let result = try PhotoOptions(shot: "01", width: 32).compare(project, capture: checked)
+    let selection = try PhotoOptions.Selection(capture: checked, reference: pin)
+    #expect(selection.shots == ["01"])
+    let result = try PhotoOptions(shot: "01", width: 32).compare(project, capture: checked, selection: selection)
     try result.export(to: inspector)
     for name in ["report.json", "error.png", "render.f32", "error.f32"] {
         let expected = try Data(contentsOf: command.appendingPathComponent(name))
@@ -817,6 +819,48 @@ private func cameraField(_ layers: Int, overflow: Bool = false) throws -> Field 
     let manifest = checked.appendingPathComponent("manifest.json")
     try (Data(contentsOf: manifest) + Data("\n".utf8)).write(to: manifest)
     #expect(throws: StudioError.self) { try PhotoOptions.resolve(pin, relativeTo: file) }
+    // Replacement after URL resolution must also be detected at listing time.
+    #expect(throws: StudioError.self) { try PhotoOptions.Selection(capture: checked, reference: pin) }
+}
+
+@Test func photoInspectorRejectsChangedLampAssignmentsUntilReselection() throws {
+    let folder = try workFolder("changed-shot")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let source = try SyntheticLightReference.write(to: folder.appendingPathComponent("Room.lightreference"))
+    let original = try PhotoOptions.Selection(capture: source.url)
+    let options = PhotoOptions(shot: "01", width: 32)
+
+    // Files replaced the package at the same URL. Both versions are valid,
+    // with identical capture IDs, shot names and camera and radiance bytes.
+    var changed = source.manifest
+    changed.studio.lampsOn["01"] = ["Lamp 1"]
+    try changed.encoded().write(to: source.url.appendingPathComponent("manifest.json"), options: .atomic)
+    let replacement = try CaptureBundle(url: source.url)
+    #expect(replacement.manifest.captureId == source.manifest.captureId)
+    #expect(LightReferenceInfo.shots(replacement.manifest) == original.shots)
+    #expect(throws: StudioError.self) {
+        try options.compare(quickProject(), capture: source.url, selection: original)
+    }
+    let updated = try PhotoOptions.Selection(capture: source.url)
+    let result = try options.compare(quickProject(), capture: source.url, selection: updated)
+    #expect(result.report.layers.map(\.lit) == [true, false])
+}
+
+@Test func photoInspectorListsFromManifestButVerifiesEvenUnusedPayloadsBeforeFitting() throws {
+    let folder = try workFolder("changed-payload")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let source = try SyntheticLightReference.write(to: folder.appendingPathComponent("Room.lightreference"))
+    // Editing geometry in place leaves the manifest and the selected shot
+    // unchanged. The camera renderer uses the project geometry instead.
+    let url = source.url.appendingPathComponent(LightReferenceInfo.roomPath)
+    var room = try Data(contentsOf: url)
+    room[0] ^= 1
+    try room.write(to: url, options: .atomic)
+    let selection = try PhotoOptions.Selection(capture: source.url)
+    #expect(selection.shots == ["01"])
+    #expect(throws: CaptureError.self) {
+        try PhotoOptions(width: 32).compare(quickProject(), capture: source.url, selection: selection)
+    }
 }
 
 /// This fixture uses the public room and light importers, the CPU camera path,

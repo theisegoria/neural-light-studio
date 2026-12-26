@@ -25,7 +25,9 @@ LIGHT_REFERENCE_WRITE_FIXTURE=1 swift test --filter committedFixtureMatchesTheGe
 
 ## Replay source
 
-Launch the app with `-replay` to use the fixture in place of the phone's sensors. The simulator always uses it, because the simulator has no back camera. `-resetState` clears the stored settings, the first-run flag and saved captures.
+Launch the app with `-replay` to use the fixture in place of the phone's sensors. The simulator uses replay automatically. Replay alone keeps the usual settings, trusted Macs and capture library and adds the sample if it is missing.
+
+Use `-replay -resetState` for an isolated test. Each reset starts at the welcome screen with default settings, an empty in-memory trust list and its own temporary library. Replay adds the sample to that library. Even a second reset leaves the first session's files alone. The normal capture library, preferences and Keychain entries are untouched. Hosted unit tests start in isolated replay. On a phone, `-resetState` alone changes storage and leaves the live source available.
 
 The replay source feeds the recorded brackets through the same merge, the same shot writer and the same bundle writer as a live shot. Its room scan returns the fixture room as mesh anchors, one per surface class. Its lamps are the two fixture lamps.
 

@@ -21,11 +21,14 @@ private enum PhotoSource: Equatable, Sendable {
         }
     }
 
-    @concurrent func listShots() async throws -> [String] {
+    @concurrent func listShots() async throws -> PhotoOptions.Selection {
         let url = try resolve()
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
-        return try LightReferenceInfo.shots(CaptureBundle(url: url).manifest)
+        switch self {
+        case .file: return try PhotoOptions.Selection(capture: url)
+        case .linked(let pin, _): return try PhotoOptions.Selection(capture: url, reference: pin)
+        }
     }
 }
 
@@ -46,12 +49,13 @@ private struct PhotoStudy: Sendable {
     let value: PhotoCompare.Result
     let png: Data
 
-    @concurrent static func run(_ project: Project, source: PhotoSource, options: PhotoOptions) async throws -> PhotoStudy {
+    @concurrent static func run(_ project: Project, source: PhotoSource, selection: PhotoOptions.Selection,
+                                options: PhotoOptions) async throws -> PhotoStudy {
         let capture = try source.resolve()
         let scoped = [capture, options.field, options.mask, options.alignment]
             .compactMap { $0 }.filter { $0.startAccessingSecurityScopedResource() }
         defer { scoped.forEach { $0.stopAccessingSecurityScopedResource() } }
-        let result = try options.compare(project, capture: capture)
+        let result = try options.compare(project, capture: capture, selection: selection)
         return try PhotoStudy(value: result, png: result.errorImagePNG())
     }
 
@@ -69,7 +73,7 @@ struct PhotoComparisonSheet: View {
     @State private var choosing = false
     @State private var source: PhotoSource?
     @State private var requestID = 0
-    @State private var shots = [String]()
+    @State private var selection: PhotoOptions.Selection?
     @State private var options = PhotoOptions()
     @State private var loading = false
     @State private var comparing = false
@@ -128,9 +132,9 @@ struct PhotoComparisonSheet: View {
         .fileDialogDefaultDirectory(input == .capture ? PhoneInbox.inbox : nil)
         .task(id: requestID) { await checkSource() }
         .task(id: comparing) {
-            guard comparing, let source else { return }
+            guard comparing, let source, let selection else { return }
             do {
-                let next = try await PhotoStudy.run(document.project, source: source, options: options)
+                let next = try await PhotoStudy.run(document.project, source: source, selection: selection, options: options)
                 try Task.checkCancellation()
                 study = next
             } catch {
@@ -156,7 +160,7 @@ struct PhotoComparisonSheet: View {
             }
         }
         HStack(spacing: 18) {
-            if !shots.isEmpty {
+            if let shots = selection?.shots, !shots.isEmpty {
                 Picker("Shot", selection: $options.shot) {
                     ForEach(shots, id: \.self) { name in Text(verbatim: name).tag(Optional(name)) }
                 }.fixedSize()
@@ -205,7 +209,7 @@ struct PhotoComparisonSheet: View {
                 Button("Cancel Comparison") { comparing = false }
             } else {
                 Button("Compare") { clear(); comparing = true }
-                    .keyboardShortcut(.defaultAction).disabled(busy || options.shot == nil || source == nil)
+                    .keyboardShortcut(.defaultAction).disabled(busy || options.shot == nil || source == nil || selection == nil)
             }
         }
     }
@@ -223,23 +227,24 @@ struct PhotoComparisonSheet: View {
 
     private func select(_ capture: PhotoSource) {
         // Reselecting the same path should re-read a repaired or replaced bundle.
+        clear()
+        selection = nil
+        options.shot = nil
+        loading = true
         source = capture
         requestID += 1
     }
 
     private func checkSource() async {
-        clear()
-        shots = []
-        options.shot = nil
         guard let source else { loading = false; return }
-        loading = true
+        let request = requestID
         do {
-            let names = try await source.listShots()
-            try Task.checkCancellation()
-            shots = names
-            options.shot = names.first
+            let listed = try await source.listShots()
+            guard !Task.isCancelled, requestID == request else { return }
+            selection = listed
+            options.shot = listed.shots.first
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, requestID == request else { return }
             failure = error.localizedDescription
         }
         loading = false

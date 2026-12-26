@@ -2,6 +2,7 @@
 import CompanionFixtures
 #endif
 import CompanionFormat
+import CompanionLink
 import Foundation
 import Testing
 @testable import LightReference
@@ -20,6 +21,75 @@ import Testing
     let url = try #require(ReplaySource.fixtureURL())
     let bundle = try CaptureBundle(url: url)
     for file in try SyntheticLightReference.files() { #expect(try bundle.data(file.path) == file.data) }
+}
+
+@MainActor @Test func resetLaunchIsolatesSettingsCapturesAndTrustedMacs() throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("normal-" + UUID().uuidString, isDirectory: true)
+    let suite = "LightReferenceTests-" + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer {
+        defaults.removePersistentDomain(forName: suite)
+        try? fm.removeItem(at: root)
+    }
+    // Seed a local trust record directly. No pairing, discovery or Keychain access.
+    let secrets = MemorySecretStore()
+    let code = PairingCode(leafSHA256: String(repeating: "ab", count: 32), token: String(repeating: "A", count: 43),
+                           expires: Date().addingTimeInterval(300), name: "Test Mac")
+    let known = try TrustedMacs(store: secrets).trust(code)
+    let link = PhoneLink(store: secrets)
+    func launch(reset: Bool) -> AppModel {
+        AppModel.launch(arguments: reset ? ["-replay", "-resetState"] : ["-replay"],
+                        defaults: defaults, link: link, libraryRoot: root)
+    }
+    let normal = launch(reset: false)
+    let saved = CaptureSettings(bracketCount: 2, stepEV: 1.5, mergedWidth: 512)
+    normal.settings = saved
+    normal.firstRunDone = true
+    #expect(normal.link === link && normal.link.macs == [known])
+    let original = try #require(normal.store.captures.first)
+
+    let first = launch(reset: true)
+    try #require(first.store.root.lastPathComponent.hasPrefix("LightTest-"))
+    defer { try? fm.removeItem(at: first.store.root) }
+    #expect(first.source.isReplay && first.settings == CaptureSettings() && !first.firstRunDone)
+    #expect(first.link !== link && first.link.macs.isEmpty)
+    let sample = try #require(first.store.captures.first)
+    #expect(sample.url != original.url)
+    first.settings.stepEV = 3
+    first.firstRunDone = true
+
+    // A second reset must not erase the first launch's library or inherit its state.
+    let second = launch(reset: true)
+    try #require(second.store.root.lastPathComponent.hasPrefix("LightTest-"))
+    defer { try? fm.removeItem(at: second.store.root) }
+    #expect(second.store.root != first.store.root && second.link !== first.link)
+    #expect(second.settings == CaptureSettings() && !second.firstRunDone && second.link.macs.isEmpty)
+    #expect(try CaptureBundle(url: sample.checkedURL()).manifestSHA256 == sample.manifestSHA256)
+    #expect(try CaptureBundle(url: original.checkedURL()).manifestSHA256 == original.manifestSHA256)
+    let reopened = launch(reset: false)
+    #expect(reopened.store.captures == [original])
+    #expect(reopened.settings == saved && reopened.firstRunDone)
+    #expect(try TrustedMacs(store: secrets).all() == [known])
+}
+
+@MainActor @Test func missingReplayFixtureNeverOpensLiveSensors() async throws {
+    let model = AppModel.launch(arguments: ["-replay", "-resetState"], fixtureURL: { nil })
+    let source = model.source
+    // Refuse to start a live source even if this check regresses on a phone.
+    try #require(source.isReplay && source.captureSession == nil && source.roomSession == nil)
+    let failure = try #require(model.message)
+    #expect(failure.contains("missing") && source.capabilities == Capabilities())
+    await source.start()
+    #expect(source.preview.status == failure)
+    await #expect(throws: SourceError.self) { try await source.lock(at: .zero) }
+    await model.shoot()
+    #expect(model.message == failure && model.draft.shots.isEmpty)
+    await source.setRoomTracking(true)
+    await model.scanRoom()
+    #expect(model.message == failure && model.draft.room.isEmpty)
+    #expect(source.captureSession == nil && source.roomSession == nil && model.store.captures.isEmpty)
+    source.stop()
 }
 
 @MainActor @Test func replayedBracketsMergeToTheKnownRadiance() async throws {

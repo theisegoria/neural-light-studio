@@ -112,10 +112,36 @@ public struct PhotoOptions: Equatable, Sendable {
         return project.deletingLastPathComponent().appendingPathComponent(reference.path, isDirectory: true)
     }
 
+    /// Bind the shot picker to the exact manifest it displayed. The same
+    /// capture ID and shot names can survive edits to lamp assignments or
+    /// replacement of the camera and radiance files in a copied package.
+    public struct Selection: Sendable {
+        public let shots: [String]
+        fileprivate let manifestSHA256: String
+
+        public init(capture url: URL, reference: HistoryReference? = nil) throws {
+            let snapshot = try CaptureBundle.readManifestSnapshot(at: url)
+            if let reference, reference.kind != "capture" || reference.sha256 != snapshot.sha256 {
+                throw StudioError("The photo capture is missing or changed. Check its reference in Project History.")
+            }
+            shots = LightReferenceInfo.shots(snapshot.manifest)
+            manifestSHA256 = snapshot.sha256
+        }
+    }
+
     public func compare(_ project: Project, capture url: URL) throws -> PhotoCompare.Result {
+        try compare(project, capture: url, selection: nil)
+    }
+
+    public func compare(_ project: Project, capture url: URL, selection: Selection?) throws -> PhotoCompare.Result {
         guard (8...2048).contains(width) else { throw StudioError("Use a width of 8 to 2,048 pixels.") }
         try Task.checkCancellation()
+        // Validate every payload, then compare the digest from that same
+        // verified bundle. Never reopen the manifest to approve a result.
         let bundle = try CaptureBundle(url: url)
+        if let selection, selection.manifestSHA256 != bundle.manifestSHA256 {
+            throw StudioError(String(localized: "The capture changed after you chose it. Select it again to review the current shots."))
+        }
         let shots = LightReferenceInfo.shots(bundle.manifest)
         guard let selected = shot ?? shots.first, shots.contains(selected) else {
             throw StudioError("The capture has shots \(shots.joined(separator: ", ")).")

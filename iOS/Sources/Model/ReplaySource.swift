@@ -4,6 +4,27 @@ import CompanionFormat
 import CoreGraphics
 import Foundation
 
+/// A failed replay must stay offline even when the view starts the source
+/// automatically or switches to the room tab.
+@MainActor final class UnavailableReplaySource: CaptureSource {
+    let isReplay = true
+    let deviceModel = "Replay"
+    let capabilities = Capabilities()
+    let preview = PreviewState()
+    let captureSession: AVCaptureSession? = nil
+    let roomSession: ARSession? = nil
+    private let failure = SourceError("The replay fixture is missing or unreadable. Camera and room tracking are off.")
+
+    init() { preview.status = failure.message }
+
+    func start() async {}
+    func stop() {}
+    func setRoomTracking(_ on: Bool) async {}
+    func lock(at point: CGPoint) async throws { throw failure }
+    func shoot(_ plan: BracketPlan) async throws -> ShotInput { throw failure }
+    func scanRoom() async throws -> [ScanAnchor] { throw failure }
+}
+
 /// Reads a recorded bundle and returns its brackets, camera and room as if they
 /// had just been captured. The simulator and every automated test use it.
 @MainActor final class ReplaySource: CaptureSource {

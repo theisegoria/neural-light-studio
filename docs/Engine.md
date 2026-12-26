@@ -167,7 +167,7 @@ The renderer generates both sides of this control, so it cannot test the physica
 
 ### Compare in the Mac app
 
-Select **Compare → Compare Reference Photo…**. Choose a saved project capture or open a `.lightreference` folder from Files or the [local inbox](PhoneLink.md). The inspector checks linked manifests against the saved history pin, reads the shot list and checks each payload hash. The current scene includes unsaved edits. Choose a shot with a recorded pose, set the maximum render width and choose whether to include direct light.
+Select **Compare → Compare Reference Photo…**. Choose a saved project capture or open a `.lightreference` folder from Files or the [local inbox](PhoneLink.md). The inspector lists shots from the manifest and checks linked captures against the saved history pin. **Compare** verifies every payload hash and checks that the manifest still matches the shot list you reviewed. If the capture changed, select it again, even if the name and shot numbers are unchanged. For a changed project reference, check its link in Project History first. The current scene includes unsaved edits. Choose a shot with a recorded pose, set the maximum render width and choose whether to include direct light.
 
 Open **Field, matte and alignment** to load a trained `.nlight`, a PNG matte or alignment points. Without these files, the studio uses its CPU reference, all eligible surfaces and the original camera coordinates. Photo and scene coordinates must agree. The first run can be slower for a large scene or many layers. The width presets limit the size of the interactive comparison. The CLI accepts 8–2,048 pixels.
 

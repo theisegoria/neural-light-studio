@@ -1,4 +1,5 @@
 import CompanionFormat
+import CompanionLink
 import Foundation
 import Observation
 import UIKit
@@ -79,7 +80,7 @@ struct CaptureSettings: Equatable {
     var stepEV = 2.0
     var mergedWidth = 1024
 
-    static func load(_ defaults: UserDefaults = .standard) -> CaptureSettings {
+    static func load(_ defaults: UserDefaults) -> CaptureSettings {
         var settings = CaptureSettings()
         if defaults.object(forKey: "bracketCount") != nil { settings.bracketCount = defaults.integer(forKey: "bracketCount") }
         if defaults.object(forKey: "stepEV") != nil { settings.stepEV = defaults.double(forKey: "stepEV") }
@@ -87,7 +88,7 @@ struct CaptureSettings: Equatable {
         return settings
     }
 
-    func save(_ defaults: UserDefaults = .standard) {
+    func save(_ defaults: UserDefaults) {
         defaults.set(bracketCount, forKey: "bracketCount")
         defaults.set(stepEV, forKey: "stepEV")
         defaults.set(mergedWidth, forKey: "mergedWidth")
@@ -97,8 +98,10 @@ struct CaptureSettings: Equatable {
 @MainActor @Observable final class AppModel {
     let source: any CaptureSource
     let store: CaptureStore
-    var settings: CaptureSettings { didSet { settings.save() } }
-    var firstRunDone: Bool { didSet { UserDefaults.standard.set(firstRunDone, forKey: "firstRunDone") } }
+    let link: PhoneLink
+    private let preferences: UserDefaults?
+    var settings: CaptureSettings { didSet { if let preferences { settings.save(preferences) } } }
+    var firstRunDone: Bool { didSet { preferences?.set(firstRunDone, forKey: "firstRunDone") } }
 
     var lamps: [LampEntry] = []
     /// The capture being made. Its files are in `draftFolder` until it is saved.
@@ -126,37 +129,52 @@ struct CaptureSettings: Equatable {
     private(set) var shotBytes = 0
     @ObservationIgnored private var roomBytes: Int? = 0
 
-    init(source: any CaptureSource, store: CaptureStore = CaptureStore(),
-         captureByteLimit: Int = CaptureBundle.maximumBytes) {
+    init(source: any CaptureSource, store: CaptureStore, captureByteLimit: Int = CaptureBundle.maximumBytes,
+         preferences: UserDefaults? = nil, link: PhoneLink = PhoneLink(store: MemorySecretStore())) {
         self.source = source
         self.store = store
+        self.link = link
+        self.preferences = preferences
         self.captureByteLimit = min(CaptureBundle.maximumBytes, max(1, captureByteLimit))
-        settings = CaptureSettings.load()
-        firstRunDone = UserDefaults.standard.bool(forKey: "firstRunDone")
+        settings = preferences.map(CaptureSettings.load) ?? CaptureSettings()
+        firstRunDone = preferences?.bool(forKey: "firstRunDone") ?? false
     }
 
-    /// The live source on a phone with a camera, the replay source otherwise or when asked.
-    static func launch(arguments: [String] = ProcessInfo.processInfo.arguments) -> AppModel {
-        if arguments.contains("-resetState") {
-            for key in ["firstRunDone", "bracketCount", "stepEV", "mergedWidth"] { UserDefaults.standard.removeObject(forKey: key) }
+    static func launch() -> AppModel {
+        // Hosted unit tests start the application before constructing their
+        // own models. Keep that launch out of the normal library as well.
+        let process = ProcessInfo.processInfo
+        if process.environment["XCTestConfigurationFilePath"] != nil || process.environment["XCTestBundlePath"] != nil {
+            return launch(arguments: ["-replay", "-resetState"])
         }
-        let store: CaptureStore
-        if arguments.contains("-resetState") {
-            let root = FileManager.default.temporaryDirectory.appendingPathComponent("ui-captures", isDirectory: true)
-            try? FileManager.default.removeItem(at: root)
-            store = CaptureStore(root: root)
-        } else { store = CaptureStore() }
+        return launch(arguments: process.arguments)
+    }
+
+    /// Choose the session's storage before selecting a source. Reset never
+    /// opens the normal library or Keychain, even on the missing-fixture path.
+    static func launch(arguments: [String], defaults: UserDefaults? = nil, link: PhoneLink? = nil,
+                       libraryRoot: URL? = nil, fixtureURL: @MainActor () -> URL? = ReplaySource.fixtureURL) -> AppModel {
+        let reset = arguments.contains("-resetState")
+        let root = reset
+            ? FileManager.default.temporaryDirectory.appendingPathComponent("LightTest-" + UUID().uuidString, isDirectory: true)
+            : libraryRoot
+        let store = CaptureStore(root: root)
+        let preferences = reset ? nil : (defaults ?? UserDefaults.standard)
+        let sessionLink = reset ? PhoneLink(store: MemorySecretStore()) : (link ?? PhoneLink())
+        func session(_ source: any CaptureSource) -> AppModel {
+            AppModel(source: source, store: store, preferences: preferences, link: sessionLink)
+        }
         let wantsReplay = arguments.contains("-replay") || !LiveSource.isAvailable
-        if !wantsReplay { return AppModel(source: LiveSource(), store: store) }
-        if let url = ReplaySource.fixtureURL(), let bundle = try? CaptureBundle(url: url),
+        if !wantsReplay { return session(LiveSource()) }
+        if let url = fixtureURL(), let bundle = try? CaptureBundle(url: url),
            let replay = try? ReplaySource(bundle: bundle) {
-            let model = AppModel(source: replay, store: store)
+            let model = session(replay)
             model.lamps = replay.recordedLamps().map { LampEntry(name: $0.name, position: $0.position, color: $0.color) }
             _ = try? store.importCopy(of: bundle, name: "Sample")
             return model
         }
-        let model = AppModel(source: LiveSource(), store: store)
-        model.message = "The replay fixture is missing from this build."
+        let model = session(UnavailableReplaySource())
+        model.message = model.source.preview.status
         return model
     }
 
