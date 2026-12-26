@@ -60,6 +60,42 @@ public enum PhotoCompare {
 
     static func luminance(_ rgb: V3) -> Float { simd_dot(rgb,V3(0.2126,0.7152,0.0722)) }
 
+    /// Each column describes one lamp's share across the retained RGB samples.
+    /// Normalize its length so a faint but distinct lamp remains measurable.
+    private static func independentResponses(_ gram: [[Double]]) -> Bool {
+        let lengths = gram.indices.map { gram[$0][$0].squareRoot() }
+        guard lengths.allSatisfy({ $0.isFinite && $0 > 0 }) else { return false }
+        // Factor the normalized Gram matrix G = L Lᵀ once. Each diagonal
+        // pivot alone sees only the layers preceding it in the input.
+        var lower = gram
+        for i in gram.indices {
+            for j in 0...i {
+                var value = i == j ? 1.0 : gram[i][j] / (lengths[i] * lengths[j])
+                for k in 0..<j { value -= lower[i][k] * lower[j][k] }
+                if i == j {
+                    guard value > 0 else { return false }
+                    lower[i][j] = value.squareRoot()
+                } else {
+                    lower[i][j] = value / lower[j][j]
+                }
+            }
+        }
+        // Project each lamp against *all* others. Its squared residual is
+        // 1 / (G⁻¹)ᵢᵢ, where (G⁻¹)ᵢᵢ = ‖L⁻¹ eᵢ‖² by forward substitution.
+        var column = [Double](repeating:0,count:gram.count)
+        for lamp in gram.indices {
+            var squaredLength = 0.0
+            for i in lamp..<gram.count {
+                var value = i == lamp ? 1.0 : 0.0
+                for j in lamp..<i { value -= lower[i][j] * column[j] }
+                column[i] = value / lower[i][i]
+                squaredLength += column[i] * column[i]
+            }
+            guard 1 / squaredLength > 1e-8 else { return false }
+        }
+        return true
+    }
+
     /// One positive scale per layer, by least squares on log(photo) − log(Σ scale × layer)
     /// over every channel of every sample. Gauss–Newton on the logarithms of the
     /// scales, with damping. A masked photo can select pixels from the original
@@ -111,7 +147,7 @@ public enum PhotoCompare {
         ratios = []
         var current = try cost(theta), damping = 1e-3
         var share = [Double](repeating:0,count:count)
-        for _ in 0..<200 {
+        for iteration in 0..<200 {
             try Task.checkCancellation()
             var lower = [Double](repeating:0,count:count*count)
             var gradient = [Double](repeating:0,count:count)
@@ -140,6 +176,12 @@ public enum PhotoCompare {
                     normal[a][b] = lower[a*count+b]
                     normal[b][a] = lower[a*count+b]
                 }
+            }
+            // At the common starting gain these shares depend only on the
+            // selected render samples. Damping would hide dependent columns
+            // and return arbitrary gains, even with a perfect image match.
+            if iteration == 0 && count > 1 && !independentResponses(normal) {
+                throw StudioError(String(localized: "These pixels cannot distinguish the light layers. Include more matte surfaces, choose another shot or merge lights that illuminate the same areas."))
             }
             var improved = false
             for _ in 0..<12 {

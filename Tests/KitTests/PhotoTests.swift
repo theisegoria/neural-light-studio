@@ -396,6 +396,82 @@ private func cameraField(_ layers: Int, overflow: Bool = false) throws -> Field 
     #expect(throws: StudioError.self) { try PhotoCompare.fitScales(photo:[],layers:[[]]) }
 }
 
+@Test func lampFitRequiresDistinctResponsesInsideTheMatte() throws {
+    // The second lamp is twice as bright everywhere except the last patch.
+    // Masking just that patch leaves six samples but only one measurable gain.
+    let a: [V3] = [.one, V3(1,2,3), .one]
+    let b: [V3] = [V3(repeating:2), V3(2,4,6), V3(3,1,1)]
+    let view = ViewRender(width:3,height:1,layers:2,hit:[true,true,true],radiance:[a,b])
+    let photo = try view.image(gains:[2,0.5])
+    func compare(_ matte: [Bool]) throws -> PhotoComparison {
+        try PhotoCompare.compare(project:quickProject(),photo:photo,render:view,lampsOn:nil,matte:matte,
+                                 captureId:"test",shot:"01",direct:true,indirectSource:"cpu-reference").report
+    }
+    #expect(throws: StudioError.self) { try compare([true,true,false]) }
+    let fit = try compare([true,true,true])
+    #expect(abs(try #require(fit.layers[0].scale) - 2) < 1e-4)
+    #expect(abs(try #require(fit.layers[1].scale) - 0.5) < 1e-4)
+
+    // Three distinct layers can also be dependent without any duplicate pair.
+    let sum = a.indices.map { a[$0] + b[$0] }
+    for planes in [[a,b,sum], [sum,a,b], [b,sum,a]] {
+        #expect(throws: StudioError.self) { try PhotoCompare.fitScales(photo:sum,layers:planes) }
+    }
+    // Low absolute power alone does not imply ambiguity. Both layers
+    // contribute to every pixel but their channel ratios differ.
+    let faint = b.map { $0 / 65_536 }
+    let gains = try PhotoCompare.fitScales(photo:a.indices.map { a[$0]+faint[$0] },layers:[a,faint])
+    #expect(gains.count == 2 && gains.allSatisfy { $0.isFinite && $0 > 0 })
+}
+
+@Test func lampFitThresholdIsIndependentOfLayerAndSampleOrder() throws {
+    // Two lamps cover separate patches. A third nearly duplicates their sum.
+    // Its normalized residual is 4d/(1 + 4d²). At 11/524288 this is 0.0084%,
+    // while either patch lamp alone has over 0.01% independent amplitude.
+    let powers: [Float] = [1.0 / 1024, 1, 1024]
+    for step in [11,15] {
+        let d = Float(step) / 524_288
+        for power in powers {
+            let patch = V3(0.5+d,0.5-d,0) * power
+            let both = V3(0.5-d,0.5+d,0) * power
+            let a: [V3] = [patch,.zero], b: [V3] = [.zero,patch], c = [both,both]
+            let photo = [patch + both, patch + both]
+            for layers in [[a,b,c], [a,c,b], [b,a,c], [b,c,a], [c,a,b], [c,b,a]] {
+                for pixels in [[0,1], [1,0]] {
+                    if step == 11 {
+                        #expect(throws: StudioError.self) {
+                            try PhotoCompare.fitScales(photo:photo,layers:layers,pixels:pixels)
+                        }
+                    } else {
+                        let gains = try PhotoCompare.fitScales(photo:photo,layers:layers,pixels:pixels)
+                        #expect(gains.allSatisfy { abs($0 - 1) < 1e-6 })
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Test func lampFitRejectsCoincidentLightsBeforeSavingAComparison() throws {
+    let folder = try workFolder("coincident")
+    defer { try? FileManager.default.removeItem(at:folder) }
+    var project = quickProject()
+    try project.setLights(SyntheticLightReference.lampNames.map {
+        SceneLight(name:$0,positionMeters:V3(1,1.8,1))
+    })
+    let file = folder.appendingPathComponent("Duplicate.nlightproject")
+    try project.encoded().write(to:file)
+    let capture = try SyntheticLightReference.write(to:folder.appendingPathComponent("Sample.lightreference"))
+    let output = folder.appendingPathComponent("comparison")
+    let bench = folder.appendingPathComponent("bench.jsonl")
+    #expect(throws: StudioError.self) {
+        try Engine.run(["compare-photo",file.path,capture.url.path,"--width","32",
+                        "--out",output.path,"--bench",bench.path])
+    }
+    #expect(!FileManager.default.fileExists(atPath:output.path))
+    #expect(!FileManager.default.fileExists(atPath:bench.path))
+}
+
 @Test func indexedLampFitsMatchGatheredSamplesThroughThirtyTwoLayers() throws {
     // Reversed, noncontiguous matte pixels, with bright distractions left out.
     let kept = Array((0..<160).filter { $0 % 4 != 1 }.reversed())
