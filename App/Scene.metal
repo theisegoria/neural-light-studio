@@ -10,14 +10,32 @@ float3 rotateScene(float3 p, float4 camera) {
     return float3(q.x, c*q.y-s*q.z, s*q.y+c*q.z);
 }
 
+float4 projectScene(float3 point, float4 camera) {
+    float3 pos = rotateScene(point, camera);
+    float scale = min(0.78f, 0.61f * camera.w) * camera.z;
+    float w = 1.0f - 0.105f * pos.z;
+    return float4(pos.x * scale / camera.w, pos.y * scale, 0.5f - 0.18f*pos.z, w);
+}
+
 vertex Surface sceneVertex(const device Vertex *vertices [[buffer(0)]], constant float4 &camera [[buffer(1)]],
                           uint index [[vertex_id]]) {
     Vertex in = vertices[index];
-    float3 pos = rotateScene(in.position, camera);
-    float scale = min(0.78f, 0.61f * camera.w) * camera.z;
-    float w = 1.0f - 0.105f * pos.z;
-    float4 clip = float4(pos.x * scale / camera.w, pos.y * scale, 0.5f - 0.18f*pos.z, w);
-    return { clip, rotateScene(in.normal, camera), in.color };
+    return { projectScene(in.position, camera), rotateScene(in.normal, camera), in.color };
+}
+
+// Every method uses the same triangle order, including optional leak markers.
+// Select the measured colour in drawable pixels after a single projection.
+struct ComparisonSurface { float4 position [[position]]; float3 leftColor, rightColor; };
+
+vertex ComparisonSurface comparisonVertex(const device Vertex *left [[buffer(0)]],
+                                           constant float4 &camera [[buffer(1)]],
+                                           const device Vertex *right [[buffer(2)]],
+                                           uint index [[vertex_id]]) {
+    return { projectScene(left[index].position, camera), left[index].color, right[index].color };
+}
+
+fragment float4 comparisonFragment(ComparisonSurface in [[stage_in]], constant float &divider [[buffer(0)]]) {
+    return float4(max(in.position.x < divider ? in.leftColor : in.rightColor, 0.0f), 1);
 }
 
 // Keep the measured colour independent of the orbit camera and normal.

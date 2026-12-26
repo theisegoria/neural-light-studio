@@ -9,10 +9,17 @@ struct Camera: Equatable {
 }
 
 struct Viewport: NSViewRepresentable {
+    struct Wipe {
+        let right: Mesh
+        let revision: Int
+        let fraction: Double
+    }
+
     let mesh: Mesh
     let revision: Int
     let camera: Camera
     var unlit = false
+    var comparison: Wipe? = nil
     let onError: @MainActor (String) -> Void
 
     func makeCoordinator() -> Renderer { Renderer() }
@@ -24,7 +31,7 @@ struct Viewport: NSViewRepresentable {
         view.depthStencilPixelFormat = .depth32Float
         view.clearColor = MTLClearColorMake(0.009, 0.013, 0.022, 1)
         do {
-            try context.coordinator.prepare(view, unlit: unlit)
+            try context.coordinator.prepare(view, unlit: unlit, comparing: comparison != nil)
         } catch {
             let message = error.localizedDescription
             Task { @MainActor in onError(message) }
@@ -32,34 +39,37 @@ struct Viewport: NSViewRepresentable {
         return view
     }
     func updateNSView(_ view: MTKView, context: Context) {
-        let renderer = context.coordinator
-        if renderer.revision != revision {
-            renderer.upload(mesh, to: view)
-            renderer.revision = revision
+        do {
+            try context.coordinator.update(mesh, revision: revision, camera: camera, comparison: comparison, in: view)
+        } catch {
+            let message = error.localizedDescription
+            Task { @MainActor in onError(message) }
         }
-        renderer.camera = camera
-        view.needsDisplay = true
     }
 }
 
 @MainActor final class Renderer: NSObject, MTKViewDelegate {
-    var camera = Camera()
-    var revision = -1
+    private var camera = Camera()
+    private var revision = -1
+    private var rightRevision: Int?
+    private var fraction: Double?
     private var queue: MTLCommandQueue?
     private var pipeline: MTLRenderPipelineState?
     private var vertices: MTLBuffer?
+    private var rightVertices: MTLBuffer?
     private var depthState: MTLDepthStencilState?
     private var count = 0
 
-    func prepare(_ view: MTKView, multisample: Bool = true, unlit: Bool = false) throws {
+    func prepare(_ view: MTKView, multisample: Bool = true, unlit: Bool = false, comparing: Bool = false) throws {
         guard let gpu = MTLCreateSystemDefaultDevice(), let queue = gpu.makeCommandQueue(),
               let library = gpu.makeDefaultLibrary() else { throw StudioError("Metal is unavailable on this Mac.") }
         self.queue = queue
         view.device = gpu
         view.sampleCount = multisample && gpu.supportsTextureSampleCount(4) ? 4 : 1
         let desc = MTLRenderPipelineDescriptor()
-        desc.vertexFunction = library.makeFunction(name: "sceneVertex")
-        desc.fragmentFunction = library.makeFunction(name: unlit ? "inspectionFragment" : "sceneFragment")
+        desc.vertexFunction = library.makeFunction(name: comparing ? "comparisonVertex" : "sceneVertex")
+        desc.fragmentFunction = library.makeFunction(name: comparing ? "comparisonFragment" :
+            (unlit ? "inspectionFragment" : "sceneFragment"))
         desc.colorAttachments[0].pixelFormat = view.colorPixelFormat
         desc.depthAttachmentPixelFormat = view.depthStencilPixelFormat
         desc.rasterSampleCount = view.sampleCount
@@ -71,12 +81,39 @@ struct Viewport: NSViewRepresentable {
         if multisample { view.delegate = self }
     }
 
-    func upload(_ mesh: Mesh, to view: MTKView) {
-        count = mesh.vertices.count
-        vertices = mesh.vertices.withUnsafeBytes { bytes in
-            guard let base = bytes.baseAddress, bytes.count > 0 else { return nil }
-            return view.device?.makeBuffer(bytes: base, length: bytes.count, options: .storageModeShared)
+    func update(_ mesh: Mesh, revision: Int, camera: Camera, comparison: Viewport.Wipe?, in view: MTKView) throws {
+        guard self.revision != revision || rightRevision != comparison?.revision ||
+                self.camera != camera || fraction != comparison?.fraction else { return }
+        guard comparison == nil || comparison?.right.vertices.count == mesh.vertices.count else {
+            throw StudioError(String(localized: "The comparison surfaces have different vertex counts."))
         }
+        // Keep both buffers when moving the wipe or orbiting, and reuse either
+        // side when the user selects one method or swaps the two methods.
+        func buffer(_ source: Mesh, _ key: Int) throws -> MTLBuffer? {
+            if self.revision == key { return vertices }
+            if rightRevision == key { return rightVertices }
+            guard !source.vertices.isEmpty else { return nil }
+            let result = source.vertices.withUnsafeBytes { bytes in
+                view.device?.makeBuffer(bytes: bytes.baseAddress!, length: bytes.count, options: .storageModeShared)
+            }
+            guard let result else { throw StudioError(String(localized: "Could not allocate the preview geometry.")) }
+            return result
+        }
+        let primary = try buffer(mesh, revision)
+        let secondary: MTLBuffer?
+        if let comparison, comparison.revision != revision {
+            secondary = try buffer(comparison.right, comparison.revision)
+        } else {
+            secondary = comparison == nil ? nil : primary
+        }
+        vertices = primary
+        rightVertices = secondary
+        self.revision = revision
+        rightRevision = comparison?.revision
+        fraction = comparison?.fraction
+        self.camera = camera
+        count = mesh.vertices.count
+        view.needsDisplay = true
     }
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) { view.needsDisplay = true }
     func draw(in view: MTKView) {
@@ -84,18 +121,23 @@ struct Viewport: NSViewRepresentable {
         guard size.width > 0, size.height > 0, let descriptor = view.currentRenderPassDescriptor,
               let drawable = view.currentDrawable, let command = queue?.makeCommandBuffer(),
               let encoder = command.makeRenderCommandEncoder(descriptor: descriptor) else { return }
-        encode(encoder, aspect: Float(size.width / size.height))
+        encode(encoder, aspect: Float(size.width / size.height), width: drawable.texture.width)
         command.present(drawable)
         command.commit()
     }
 
-    private func encode(_ encoder: MTLRenderCommandEncoder, aspect: Float) {
+    private func encode(_ encoder: MTLRenderCommandEncoder, aspect: Float, width: Int) {
         if let vertices, let pipeline, count > 0 {
             var uniforms = SIMD4<Float>(Float(camera.yaw), Float(camera.pitch), Float(camera.zoom), aspect)
             encoder.setRenderPipelineState(pipeline)
             encoder.setDepthStencilState(depthState)
             encoder.setVertexBuffer(vertices, offset: 0, index: 0)
             encoder.setVertexBytes(&uniforms, length: MemoryLayout<SIMD4<Float>>.stride, index: 1)
+            if let rightVertices, let fraction {
+                var divider = Float((Double(width) * fraction).rounded())
+                encoder.setVertexBuffer(rightVertices, offset: 0, index: 2)
+                encoder.setFragmentBytes(&divider, length: MemoryLayout<Float>.stride, index: 0)
+            }
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: count)
         }
         encoder.endEncoding()
@@ -139,7 +181,7 @@ struct Viewport: NSViewRepresentable {
         view.colorPixelFormat = .bgra8Unorm_srgb
         view.depthStencilPixelFormat = .depth32Float
         try prepare(view, multisample: false)
-        upload(mesh, to: view)
+        try update(mesh, revision: 0, camera: Camera(), comparison: nil, in: view)
         let size = 512
         func target(_ format: MTLPixelFormat, _ storage: MTLStorageMode) throws -> MTLTexture {
             let spec = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: size, height: size, mipmapped: false)
@@ -164,7 +206,7 @@ struct Viewport: NSViewRepresentable {
               let encoder = command.makeRenderCommandEncoder(descriptor: pass) else {
             throw StudioError("Could not encode the Metal test frame.")
         }
-        encode(encoder, aspect: 1)
+        encode(encoder, aspect: 1, width: size)
         command.commit()
         command.waitUntilCompleted()
         guard command.status == .completed else { throw StudioError("GPU completion failed.") }

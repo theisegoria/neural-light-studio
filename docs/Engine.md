@@ -45,6 +45,8 @@ Use **Scene** to change the room or import glTF. The inspector estimates the exa
 
 **Compare** splits the same camera between two selectable methods. Drag the divider or use the Wipe slider. Toggle **Show leak set** to inspect the actual receiver positions in orange. The table reports CPU milliseconds for one evaluation of every sampled patch, including Swift call overhead. This is independent of display refresh rate. **Profile GPU** measures each decoder separately. The viewport reports nanoseconds per query in left-to-right order. **Export** writes the field alone or a folder with the runtime sources and reports. For a project with geometry groups, the Export workspace writes the independently fitted states.
 
+**Split** projects the mesh once. The divider selects the colour source at a drawable pixel boundary and reuses both buffers as you drag. Orbiting keeps each patch's colour fixed. **Error** maps the RGB distance between the neural field and the selected reference before exposure and surface tint. Zero is dark blue, 0.25 is orange and 1 or greater is yellow. **Probes** uses the right-hand probe selection or defaults to SH order 2 with visibility when that side shows a different kind of result.
+
 Additional CLI operations include `scan <project>`, `sample <project> --out samples.f32`, `probes <project> --out probes.f32` and `export-decoder --out <directory>`. Raw sample rows contain a normalised XYZ position, a unit XYZ normal, then one RGB triplet per light. Probe rows contain nine coefficients per colour per light, X fastest. Both raw arrays are little-endian Float32 and require their project metadata.
 
 ## Equal-size comparison

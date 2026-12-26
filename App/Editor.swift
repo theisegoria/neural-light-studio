@@ -44,6 +44,13 @@ struct Editor: View {
     private var selectedDesk: Binding<Desk?> { Binding(get: {desk},set: { if let value = $0 { desk = value } }) }
     private let methods = ["Reference","Neural field","SH order 2","SH 2 + visibility","SH order 1","Error"]
     private let displayModes = ["Split","Neural","Probes","Reference","Error"]
+    // The split menu also offers Reference, Neural and Error. The dedicated
+    // Probes tab must still show a probe and report that probe's timing.
+    private var probe: Int { (2...4).contains(right) ? right : 3 }
+    private var singleMethod: Int { [1, 1, probe, 0, 5][mode] }
+    private var baseline: Binding<Int> {
+        Binding(get: { mode == 2 ? probe : right }, set: { right = $0 })
+    }
 
     var body: some View {
         NavigationSplitView {
@@ -67,7 +74,7 @@ struct Editor: View {
             }
             .inspector(isPresented: $inspector) {
                 Controls(document: document, workspace: desk.rawValue, extent: report?.extent,
-                         baseline: $right, markers: $markers, cpuReference: $cpuReference)
+                         baseline: baseline, markers: $markers, cpuReference: $cpuReference)
                     .inspectorColumnWidth(min: 220,ideal:Theme.Size.inspector,max:330)
             }
         }
@@ -149,9 +156,16 @@ struct Editor: View {
         }.padding(Theme.Spacing.content)
     }
 
-    @ViewBuilder private func canvas(_ result: Comparison, _ index: Int) -> some View {
+    private func canvas(_ result: Comparison, split: Bool) -> some View {
+        let comparing = desk == .compare && result.surfaces.count == methods.count
+        let index = comparing ? (split ? left : singleMethod) : 1
         let id = result.surfaces.indices.contains(index) ? index : 0
-        Viewport(mesh:result.surfaces[id],revision:revision*10+id,camera:camera) { failure = $0 }
+        let other = split ? right : id
+        let pair = comparing ? Viewport.Wipe(right: result.surfaces[other], revision: revision*10+other,
+                                             fraction: split ? wipe : 1) : nil
+        return Viewport(mesh: result.surfaces[id], revision: revision*10+id, camera: camera,
+                        comparison: pair) { failure = $0 }
+            .id(comparing)
             .allowsHitTesting(false)
     }
     private func sourceMenu(_ side: Binding<Int>) -> some View {
@@ -174,12 +188,7 @@ struct Editor: View {
             ZStack {
                 Theme.viewportBackground
                 if let report {
-                    if split && report.surfaces.count > 1 {
-                        canvas(report,right)
-                        canvas(report,left).mask(alignment:.leading) { Rectangle().frame(width:width*wipe) }
-                    } else {
-                        canvas(report,desk == .compare ? [1,1,right,0,5][mode] : 1)
-                    }
+                    canvas(report, split: split)
                     Color.clear.contentShape(Rectangle())
                         .gesture(DragGesture().onChanged { event in
                             let origin = dragStart ?? camera
@@ -197,7 +206,7 @@ struct Editor: View {
                                 .padding(7).background(Theme.hudFill,in:Circle())
                         }.frame(width:30).contentShape(Rectangle()).position(x:width*wipe,y:size.size.height/2)
                             .gesture(DragGesture(minimumDistance:0,coordinateSpace:.named("field")).onChanged { v in
-                                wipe = min(0.98,max(0.02,v.location.x/max(1,width)))
+                                wipe = min(1,max(0,v.location.x/max(1,width)))
                             })
                         VStack {
                             HStack { sourceMenu($left); Spacer(); sourceMenu($right) }
@@ -226,7 +235,7 @@ struct Editor: View {
                   let gpu = report.results[method-1].gpu else { return nil }
             return String(format:"%.2f",gpu.nanosecondsPerPoint)
         }
-        let ids = mode == 0 ? [left,right] : [[1,1,right,0,5][mode]]
+        let ids = mode == 0 ? [left,right] : [singleMethod]
         guard ids.contains(where:{ cost($0) != nil }) else { return nil }
         return "GPU · "+ids.map { cost($0) ?? "—" }.joined(separator:" / ")+" "+String(localized:"ns/query")
     }

@@ -33,6 +33,11 @@ public struct Comparison: Sendable {
 }
 
 extension Engine {
+    /// Absolute RGB distance in the unexposed, untextured irradiance samples.
+    static func errorColor(_ distance: Float) -> V3 {
+        V3(min(1, distance * 5), min(1, distance), max(0, 0.25 - distance))
+    }
+
     public static func byteCount(_ p: Project) -> Int {
         64 + Int(nl_grid_bytes(1 << Int(p["level"]))) + 4 * Int(nl_weights(UInt32(p["layers"])))
     }
@@ -144,7 +149,7 @@ extension Engine {
                 let color: V3
                 if j == 5 {
                     let diff = simd_length(grids[0][i]-grids[1][i])
-                    color = V3(min(1,diff*5),min(1,diff),max(0,0.25-diff))
+                    color = errorColor(diff)
                 } else {
                     let light = (grids[j][i]*exposure+0.032)*f.color
                     color = light/(1+light)

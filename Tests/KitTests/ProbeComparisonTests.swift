@@ -119,7 +119,15 @@ private let probeRoot = URL(fileURLWithPath:#filePath).deletingLastPathComponent
     #expect(plain.heldOutCount==840 && !plain.wallSamples.isEmpty)
     #expect(plain.wallSamples.allSatisfy { $0.index%7==3 && $0.blockedWeight>0 && $0.blockedWeight<=1 })
     #expect(plain.wallSamples.count != plain.boundaryCount)
+    try #require(marked.surfaces.count == 6)
     #expect(marked.surfaces[0].vertices.count > plain.surfaces[0].vertices.count)
+    // Split projects the first method's triangles and reads both methods' colours by index.
+    for surface in marked.surfaces.dropFirst() {
+        let aligned = marked.surfaces[0].vertices.elementsEqual(surface.vertices) {
+            $0.position == $1.position && $0.normal == $1.normal
+        }
+        #expect(aligned)
+    }
     #expect(plain.results.map(\.leakSet) == marked.results.map(\.leakSet))
     #expect(plain.results.allSatisfy { $0.bytes == Engine.byteCount(p) && $0.leakSet != nil && $0.meanExcessLuminance != nil })
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

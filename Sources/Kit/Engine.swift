@@ -173,7 +173,7 @@ public enum Engine {
                 for m in 1...3 { sums[m] += Double(simd_length_squared(rgb[0]-rgb[m])) }
             }
             let lit = (rgb[min(3,mode)]*exposure+0.032)*f.color
-            let color = mode == 4 ? V3(min(1,difference*4),0.025,max(0,0.45-difference)) : lit/(1+lit)
+            let color = mode == 4 ? errorColor(difference) : lit/(1+lit)
             func display(_ v: V3) -> V3 { (v - 0.5) * 1.86 }
             mesh.triangle(display(f.a),display(f.b),display(f.c),color)
         }

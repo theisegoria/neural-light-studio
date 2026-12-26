@@ -1,6 +1,8 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "The comparison surfaces have different vertex counts.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"The comparison surfaces have different vertex counts."}},"ja":{"stringUnit":{"state":"translated","value":"比較するサーフェスの頂点数が一致しません。"}}}},
+    "Could not allocate the preview geometry.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Could not allocate the preview geometry."}},"ja":{"stringUnit":{"state":"translated","value":"プレビュー用のジオメトリに必要なメモリを確保できませんでした。"}}}},
     "%@ arrived as %lld bytes, but %lld were listed.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"%@ arrived as %lld bytes, but %lld were listed."}},"ja":{"stringUnit":{"state":"needs_review","value":"%1$@ は %2$lld バイト届きましたが、一覧では %3$lld バイトです。"}}}},
     "%@ has no valid SHA-256.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"%@ has no valid SHA-256."}},"ja":{"stringUnit":{"state":"needs_review","value":"%@ に有効な SHA-256 がありません。"}}}},
     "%@ is larger than 1 GiB.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"%@ is larger than 1 GiB."}},"ja":{"stringUnit":{"state":"needs_review","value":"%@ が 1 GiB を超えています。"}}}},

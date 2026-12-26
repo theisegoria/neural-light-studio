@@ -95,6 +95,12 @@ import Metal
     #expect(report.boundaryCount > 0)
     #expect(report.results.allSatisfy { $0.bytes <= Engine.byteCount(p) })
     #expect(report.surfaces.allSatisfy { !$0.vertices.isEmpty })
+    try #require(report.surfaces.count == 6)
+    let preview = try Engine.preview(p, mode: 4, time: 0)
+    // Optional leak markers follow the patch triangles in the comparison.
+    let matchingError = report.surfaces[5].vertices.prefix(preview.mesh.vertices.count)
+        .elementsEqual(preview.mesh.vertices) { $0.position == $1.position && $0.color == $1.color }
+    #expect(matchingError)
     let model = try Engine.bake(p,retrain:false) { _,_ in Issue.record("Cached field was retrained.") }
     p["lamp0"] = 0.0
     p["lamp1"] = 0.0
@@ -102,6 +108,74 @@ import Metal
     #expect(model.field.bytes == mixed.field.bytes)
     #expect(mixed.field.decode(V3(0.4,0,0.2),V3(0,1,0),Engine.gains(p)) == V3.zero)
     #expect(model.field.bytes.count == Engine.byteCount(p))
+}
+
+@Test func comparisonWipePreservesMeasuredColorsAcrossCameraAngles() throws {
+    let gpu = try #require(MTLCreateSystemDefaultDevice())
+    let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("App/Scene.metal")
+    let library = try gpu.makeLibrary(source: String(contentsOf: source, encoding: .utf8), options: nil)
+    let descriptor = MTLRenderPipelineDescriptor()
+    let vertex = try #require(library.makeFunction(name: "comparisonVertex"))
+    let fragment = try #require(library.makeFunction(name: "comparisonFragment"))
+    descriptor.vertexFunction = vertex
+    descriptor.fragmentFunction = fragment
+    descriptor.colorAttachments[0].pixelFormat = .bgra8Unorm_srgb
+    let pipeline = try gpu.makeRenderPipelineState(descriptor: descriptor)
+    let queue = try #require(gpu.makeCommandQueue())
+    let width = 63, height = 41
+    let spec = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm_srgb,
+                                                       width: width, height: height, mipmapped: false)
+    spec.storageMode = .shared
+    spec.usage = .renderTarget
+    let target = try #require(gpu.makeTexture(descriptor: spec))
+    let pass = MTLRenderPassDescriptor()
+    pass.colorAttachments[0].texture = target
+    pass.colorAttachments[0].loadAction = .clear
+    pass.colorAttachments[0].storeAction = .store
+
+    func quad(_ distance: Float) throws -> MTLBuffer {
+        let a = V3(-1,-1,0), b = V3(1,-1,0), c = V3(1,1,0), d = V3(-1,1,0)
+        var mesh = Mesh()
+        // Opposite winding on purpose. Neither normal should change the measured colour.
+        mesh.triangle(a,b,c,Engine.errorColor(distance))
+        mesh.triangle(a,d,c,Engine.errorColor(distance))
+        return try #require(mesh.vertices.withUnsafeBytes {
+            gpu.makeBuffer(bytes: $0.baseAddress!, length: $0.count, options: .storageModeShared)
+        })
+    }
+    let left = try quad(0), right = try quad(0.25)
+    let aspect = Float(width) / Float(height)
+    for pose in [SIMD4<Float>(0,0,3,aspect), SIMD4<Float>(0.4,0.2,3,aspect)] {
+        var camera = pose
+        for column in [0, 1, 32, width - 1, width] {
+            var divider = Float(column)
+            let command = try #require(queue.makeCommandBuffer())
+            let encoder = try #require(command.makeRenderCommandEncoder(descriptor: pass))
+            encoder.setRenderPipelineState(pipeline)
+            encoder.setVertexBuffer(left, offset: 0, index: 0)
+            encoder.setVertexBytes(&camera, length: MemoryLayout<SIMD4<Float>>.stride, index: 1)
+            encoder.setVertexBuffer(right, offset: 0, index: 2)
+            encoder.setFragmentBytes(&divider, length: MemoryLayout<Float>.stride, index: 0)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
+            encoder.endEncoding()
+            command.commit()
+            command.waitUntilCompleted()
+            try #require(command.status == .completed)
+            var pixels = [SIMD4<UInt8>](repeating: .zero, count: width * height)
+            pixels.withUnsafeMutableBytes {
+                target.getBytes($0.baseAddress!, bytesPerRow: width * 4,
+                                from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
+            }
+            // Linear 0.25 encodes to sRGB byte 137. Allow one quantisation step.
+            let mismatches = pixels.indices.filter { i in
+                let pixel = pixels[i]
+                let expected = i % width < column ? SIMD4<Int>(137,0,0,255) : SIMD4<Int>(0,137,255,255)
+                return (0..<4).contains { abs(Int(pixel[$0]) - expected[$0]) > 1 }
+            }.count
+            #expect(mismatches == 0, "Divider column \(column), camera \(pose)")
+        }
+    }
 }
 
 @Test func cancelledTrainingDoesNotReplaceField() async {
