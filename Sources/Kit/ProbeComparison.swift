@@ -183,6 +183,23 @@ struct ProbeStudy: Sendable {
 final class ProbeCache: @unchecked Sendable {
     private let lock = NSLock()
     private var study: ProbeStudy?
+    private let referenceLock = NSLock()
+    private var referenceRows: [Float]?
+
+    /// Each Bake owns its own cache, including its geometry, rig and ray budget.
+    /// Trace once before mixing gains. Keep Metal callers independent of this
+    /// lock so switching tracers need not wait for a CPU trace to finish.
+    func cpuReference(_ trace: () throws -> [Float]) throws -> [Float] {
+        try referenceLock.withLock {
+            try Task.checkCancellation()
+            if let referenceRows { return referenceRows }
+            let rows = try trace()
+            try Task.checkCancellation()
+            referenceRows = rows
+            return rows
+        }
+    }
+
     func get(_ bake: Bake) throws -> ProbeStudy {
         try lock.withLock {
             try Task.checkCancellation()

@@ -20,6 +20,18 @@ public struct Measurement: Sendable, Identifiable, Codable {
     public var gpu: DecodeProfile?
 }
 public struct Comparison: Sendable {
+    /// A preview may stay on screen while a newer measurement runs. Only a
+    /// completed comparison of the active inputs can supply an export.
+    struct Request: Equatable, Sendable {
+        let project: Project
+        let mark, cpuReference, profileGPU: Bool
+    }
+    var request: Request? = nil
+
+    public func matches(_ project: Project, mark: Bool, cpuReference: Bool, profileGPU: Bool) -> Bool {
+        request == Request(project: project, mark: mark, cpuReference: cpuReference, profileGPU: profileGPU)
+    }
+
     public let surfaces: [Mesh]
     public let results: [Measurement]
     public let extent: Float
@@ -87,9 +99,14 @@ extension Engine {
                                   progress: @escaping @Sendable (Int,Float)->Void) throws -> Comparison {
         let b = try bake(p,retrain:retrain,progress:progress)
         let gains = gains(p)
-        let reference = cpuReference
-            ? try CPUReference.sample(b.scene,b.patches,rays:Int(p["rays"]),layers:gains.count)
-            : b.rows
+        let reference: [Float]
+        if cpuReference {
+            reference = try b.comparisons.cpuReference {
+                try CPUReference.sample(b.scene,b.patches,rays:Int(p["rays"]),layers:gains.count)
+            }
+        } else {
+            reference = b.rows
+        }
         let exposure = exp2(Float(p["exposure"]))
         let count = b.patches.count
         var grids = [[V3]]()
@@ -171,7 +188,8 @@ extension Engine {
             fileNames:["Field.nlight","Order2.nprobe","Visibility.nprobe","Order1.nprobe"],
             methods:results,wallSamples:study.walls)
         let artifact = ProbePackage(study:report,files:[b.field.bytes]+study.packed.map(\.bytes))
-        return Comparison(surfaces:meshes,results:results,extent:b.scene.extent,count:count,
+        let request = Comparison.Request(project:p,mark:mark,cpuReference:cpuReference,profileGPU:profileGPU)
+        return Comparison(request:request,surfaces:meshes,results:results,extent:b.scene.extent,count:count,
                           boundaryCount:boundary.count,sceneTriangles:b.scene.surfaces.count,package:artifact,
                           wallSamples:study.walls,heldOutCount:held.count,referenceTracer:cpuReference ? "CPU":"Metal")
     }

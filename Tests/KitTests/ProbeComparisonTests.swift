@@ -7,6 +7,66 @@ import simd
 private let probeRoot = URL(fileURLWithPath:#filePath).deletingLastPathComponent()
     .deletingLastPathComponent().deletingLastPathComponent()
 
+@Test func comparisonExportRequiresTheMeasuredProjectAndOptions() throws {
+    let original = Project()
+    var frame = try Engine.scenePreview(original, coverage:false)
+    #expect(!frame.matches(original,mark:false,cpuReference:false,profileGPU:false))
+    // Keep the previous result visible while the next request is pending.
+    // Cancelling that request must not make the first result match new inputs.
+    frame.request = .init(project:original,mark:false,cpuReference:true,profileGPU:false)
+    #expect(frame.matches(original,mark:false,cpuReference:true,profileGPU:false))
+    #expect(!frame.matches(original,mark:false,cpuReference:false,profileGPU:false))
+    #expect(!frame.matches(original,mark:true,cpuReference:true,profileGPU:false))
+    #expect(!frame.matches(original,mark:false,cpuReference:true,profileGPU:true))
+    for setting in ["lamp0","height","exposure","rays"] {
+        var edited = original
+        edited[setting] = original[setting] + 0.25
+        #expect(!frame.matches(edited,mark:false,cpuReference:true,profileGPU:false))
+    }
+    var imported = original
+    imported.input = Data("another scene".utf8)
+    #expect(!frame.matches(imported,mark:false,cpuReference:true,profileGPU:false))
+}
+
+@Test func comparisonCPUReferenceTracesOncePerBakeBeforeMixingGains() throws {
+    let scene = try BakeScene(Project())
+    let receivers = try Array(scene.patches().prefix(64))
+    var calls = 0
+    func trace() throws -> [Float] {
+        calls += 1
+        return try CPUReference.sample(scene,receivers,rays:8,layers:2)
+    }
+    let cache = ProbeCache()
+    let rows = try cache.cpuReference(trace)
+    for gains: [Float] in [[1,0], [0,1], [0.5,2], [0,0]] {
+        let reused = try cache.cpuReference(trace)
+        for i in receivers.indices {
+            let expected = CPUReference.layer(rows,row:i,count:2,light:0) * gains[0]
+                         + CPUReference.layer(rows,row:i,count:2,light:1) * gains[1]
+            #expect(CPUReference.mixed(reused,row:i,gains:gains) == expected)
+        }
+    }
+    #expect(calls == 1)
+    let next = try ProbeCache().cpuReference(trace)
+    #expect(next == rows && calls == 2)
+}
+
+@Test func comparisonCPUReferenceDiscardsFailedAndCancelledTraces() async throws {
+    let cache = ProbeCache()
+    #expect(throws: StudioError.self) {
+        try cache.cpuReference { throw StudioError("Trace failed") }
+    }
+    let job = Task {
+        try cache.cpuReference {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return [1]
+        }
+    }
+    await #expect(throws: CancellationError.self) { try await job.value }
+    let replacement = try cache.cpuReference { [2] }
+    #expect(replacement == [2])
+}
+
 @Test func matchedProbeBudgetsCoverEverySceneSetting() throws {
     for level in 2...4 {
         for layers in 1...32 {
@@ -116,6 +176,9 @@ private let probeRoot = URL(fileURLWithPath:#filePath).deletingLastPathComponent
     p["epochs"] = 1
     let plain = try Engine.comparison(p,retrain:false,mark:false,cpuReference:true) { _,_ in }
     let marked = try Engine.comparison(p,retrain:false,mark:true,cpuReference:true) { _,_ in }
+    #expect(plain.matches(p,mark:false,cpuReference:true,profileGPU:false))
+    #expect(marked.matches(p,mark:true,cpuReference:true,profileGPU:false))
+    #expect(!plain.matches(p,mark:true,cpuReference:true,profileGPU:false))
     #expect(plain.heldOutCount==840 && !plain.wallSamples.isEmpty)
     #expect(plain.wallSamples.allSatisfy { $0.index%7==3 && $0.blockedWeight>0 && $0.blockedWeight<=1 })
     #expect(plain.wallSamples.count != plain.boundaryCount)

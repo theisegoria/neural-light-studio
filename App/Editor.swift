@@ -52,6 +52,14 @@ struct Editor: View {
         Binding(get: { mode == 2 ? probe : right }, set: { right = $0 })
     }
 
+    private var currentComparison: Comparison? {
+        guard let report, desk == .compare || desk == .train || desk == .export,
+              report.matches(document.project, mark: desk == .compare && markers,
+                             cpuReference: desk == .compare && cpuReference,
+                             profileGPU: desk == .compare && profileGPU) else { return nil }
+        return report
+    }
+
     var body: some View {
         NavigationSplitView {
             List(selection: selectedDesk) {
@@ -119,7 +127,7 @@ struct Editor: View {
                     Label("Profile GPU",systemImage:"speedometer")
                 }.help("Time each decoder on the GPU at 1440p")
                 Button("Export comparison…",systemImage:"square.and.arrow.up") { save(package:true) }
-                    .disabled(job != nil || report?.results.count != 4 || failure != nil)
+                    .disabled(job != nil || currentComparison == nil || failure != nil)
             }
             if desk == .scene {
                 Button("Import…", systemImage:"square.and.arrow.down") { importing = true }
@@ -133,7 +141,7 @@ struct Editor: View {
             }
             if desk == .export {
                 Button("Export…") { save(package:true) }.primaryStudioAction()
-                    .disabled(job != nil || report == nil)
+                    .disabled(job != nil || currentComparison == nil)
             }
             if desk == .door {
                 Button("Export Door…") { save(package:true) }.primaryStudioAction()
@@ -318,7 +326,7 @@ struct Editor: View {
             Label("Field, decoders and comparison report", systemImage:"shippingbox")
             Spacer()
             Button("Save Field…") { save(package:false) }.keyboardShortcut("e")
-                .disabled(job != nil || report == nil)
+                .disabled(job != nil || currentComparison == nil)
         }.padding(12)
     }
 
@@ -328,6 +336,8 @@ struct Editor: View {
                 if progress > 0 { ProgressView(value:progress).frame(width:70) }
                 else { ProgressView().controlSize(.small) }
                 Button("Cancel",action:cancel).keyboardShortcut(".")
+            } else if report == nil && failure == nil && door == nil {
+                Button("Retry") { run() }
             }
             Text(status).font(.caption).lineLimit(1)
             if let output { Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([output]) } }
@@ -339,15 +349,22 @@ struct Editor: View {
         }.padding(.horizontal,12).frame(height:42).controlSize(.small)
     }
 
-    private func cancel() {
+    private func stopJob() {
         runID = UUID()
         job?.cancel()
         job = nil
+    }
+
+    private func cancel() {
+        stopJob()
+        // An interrupted update must not make the previous scene exportable.
+        // Cancelling just the file write can keep its current comparison.
+        if desk != .door && currentComparison == nil { report = nil }
         status = String(localized:"Cancelled")
     }
 
     private func run(force: Bool = false) {
-        cancel()
+        stopJob()
         let id = runID
         let target = desk, project = document.project, show = markers
         door = nil
@@ -428,11 +445,15 @@ struct Editor: View {
     }
 
     private func save(package: Bool) {
+        guard job == nil else { return }
+        let source = document.project, snapshot = currentComparison, compare = desk == .compare
+        let selection = runID
         let panel = NSSavePanel()
         let state = desk == .door ? door : nil
-        panel.nameFieldStringValue = document.project.name+(state != nil ? " Door" : (package ? " Bake":".nlight"))
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        let source = document.project, snapshot = report, compare = desk == .compare
+        guard state != nil || snapshot != nil else { return }
+        panel.nameFieldStringValue = source.name+(state != nil ? " Door" : (package ? " Bake":".nlight"))
+        guard panel.runModal() == .OK, let url = panel.url,
+              selection == runID, source == document.project else { return }
         let id = UUID()
         runID = id
         status = String(localized:"Exporting…")
