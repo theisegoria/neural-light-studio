@@ -74,6 +74,21 @@ public struct ViewRender: Sendable {
 }
 
 extension Engine {
+    /// Camera and room frames are rigid, right-handed transforms in metres.
+    /// Allow float roundoff from tracking and registration, but no reflections,
+    /// scale, shear or row-major translations in the homogeneous row.
+    private static func isRigidFrame(_ frame: simd_float4x4) -> Bool {
+        let (a,b,c,t) = frame.columns
+        let x = V3(a.x,a.y,a.z), y = V3(b.x,b.y,b.z), z = V3(c.x,c.y,c.z)
+        let tolerance: Float = 1e-3
+        return abs(a.w) < 1e-5 && abs(b.w) < 1e-5 && abs(c.w) < 1e-5 && abs(t.w - 1) < 1e-5
+            && t.x.isFinite && t.y.isFinite && t.z.isFinite
+            && abs(simd_length_squared(x) - 1) < tolerance && abs(simd_length_squared(y) - 1) < tolerance
+            && abs(simd_length_squared(z) - 1) < tolerance
+            && abs(simd_dot(x,y)) < tolerance && abs(simd_dot(y,z)) < tolerance && abs(simd_dot(z,x)) < tolerance
+            && simd_dot(simd_cross(x,y),z) > 0
+    }
+
     /// Renders the project's bake from a camera. Indirect light comes from the CPU
     /// reference tracer, or from an exported field when `field` is given. `direct`
     /// adds each light's direct term with one shadow ray, using the falloff, cone
@@ -84,6 +99,20 @@ extension Engine {
     public static func renderView(_ project: Project, camera: ShotCamera, direct: Bool, field: Data? = nil,
                                   alignment: simd_float4x4? = nil) throws -> ViewRender {
         try camera.validate()
+        // A room registration moves an existing pose into the scene. It cannot
+        // recover a camera position from the identity placeholder on an untracked shot.
+        let source = camera.poseSource.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !source.isEmpty, source.lowercased() != "none" else {
+            throw StudioError(String(localized: "This camera file records no pose, so there is no view to render."))
+        }
+        var pose = simd_float4x4(columns:(SIMD4(camera.pose[0],camera.pose[1],camera.pose[2],camera.pose[3]),
+                                          SIMD4(camera.pose[4],camera.pose[5],camera.pose[6],camera.pose[7]),
+                                          SIMD4(camera.pose[8],camera.pose[9],camera.pose[10],camera.pose[11]),
+                                          SIMD4(camera.pose[12],camera.pose[13],camera.pose[14],camera.pose[15])))
+        guard isRigidFrame(pose), alignment.map(isRigidFrame) ?? true else {
+            throw StudioError(String(localized: "The camera pose and alignment must use only rotation and translation in metres."))
+        }
+        if let alignment { pose = alignment*pose }
         guard let rays = Int(exactly:project["rays"]), let layers = Int(exactly:project["layers"]),
               (1...256).contains(rays), (1...32).contains(layers) else {
             throw StudioError("Use an integer ray budget and 1–32 light layers.")
@@ -96,12 +125,10 @@ extension Engine {
             throw StudioError("The field has \(model.layers) layers and the project has \(layers).")
         }
         let scene = try BakeScene(project), tracer = SceneTracer(scene)
-        var pose = simd_float4x4(columns:(SIMD4(camera.pose[0],camera.pose[1],camera.pose[2],camera.pose[3]),
-                                          SIMD4(camera.pose[4],camera.pose[5],camera.pose[6],camera.pose[7]),
-                                          SIMD4(camera.pose[8],camera.pose[9],camera.pose[10],camera.pose[11]),
-                                          SIMD4(camera.pose[12],camera.pose[13],camera.pose[14],camera.pose[15])))
-        if let alignment { pose = alignment*pose }
         let eye = (V3(pose.columns.3.x,pose.columns.3.y,pose.columns.3.z)-scene.origin)/scene.extent
+        guard eye.x.isFinite, eye.y.isFinite, eye.z.isFinite else {
+            throw StudioError(String(localized: "The aligned camera position is outside the supported range."))
+        }
         let fx = camera.intrinsics[0], fy = camera.intrinsics[1], cx = camera.intrinsics[2], cy = camera.intrinsics[3]
 
         var hit = [Bool](repeating:false,count:width*height)

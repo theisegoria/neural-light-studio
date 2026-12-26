@@ -477,6 +477,97 @@ private func cameraField(_ layers: Int, overflow: Bool = false) throws -> Field 
     #expect(zip(aligned.hit,reference.hit).filter { $0 != $1 }.count < 20)
 }
 
+@Test func roomAlignmentCannotSupplyAMissingCameraPose() throws {
+    let folder = try workFolder("untracked")
+    defer { try? FileManager.default.removeItem(at:folder) }
+    let cameraFile = folder.appendingPathComponent("camera.json")
+    let projectFile = folder.appendingPathComponent("Room.nlightproject")
+    let alignmentFile = folder.appendingPathComponent("points.json")
+    let output = folder.appendingPathComponent("view.f32")
+    let project = quickProject()
+    try project.encoded().write(to:projectFile)
+    // Live capture stores identity with source "none" when tracking fails.
+    // This valid room transform would put that placeholder in front of the fixture.
+    var camera = SyntheticLightReference.camera().scaled(width:16,height:12)
+    camera.pose[12] = 0
+    camera.pose[13] = 0
+    camera.pose[14] = 0
+    camera.poseSource = "none"
+    try camera.encoded().write(to:cameraFile)
+    let registration = RigidAlignment.File(pairs:[
+        .init(capture:[0,0,0],room:[1,1,4.2]),
+        .init(capture:[1,0,0],room:[2,1,4.2]),
+        .init(capture:[0,1,0],room:[1,2,4.2])
+    ])
+    try JSONEncoder().encode(registration).write(to:alignmentFile)
+    let alignment = try RigidAlignment.read(alignmentFile).transform
+    #expect(throws:StudioError.self) {
+        try Engine.renderView(project,camera:camera,direct:true,alignment:alignment)
+    }
+    let args = ["render-view",projectFile.path,"--camera",cameraFile.path,"--align",alignmentFile.path,
+                "--direct","--out",output.path]
+    #expect(throws:StudioError.self) { try Engine.run(args) }
+    #expect(!FileManager.default.fileExists(atPath:output.path))
+    // A genuinely tracked camera can be exactly at the capture origin.
+    camera.poseSource = "fixture"
+    try camera.encoded().write(to:cameraFile)
+    _ = try Engine.run(args)
+    let image = try RadianceImage(Data(contentsOf:output))
+    #expect(image.flag(8,6) == RadianceImage.Flag.valid)
+}
+
+@Test func cameraAndAlignmentRequireRightHandedRigidFrames() throws {
+    let camera = SyntheticLightReference.camera().scaled(width:16,height:12)
+    let project = quickProject()
+    // A reflection, unequal scale, shear and row-major translation are finite
+    // and can all generate apparently valid normalised ray directions.
+    let edits: [(Int, Float)] = [(0,-1), (5,2), (4,0.1), (3,1), (15,0)]
+    for (index,value) in edits {
+        var invalid = camera
+        invalid.pose[index] = value
+        #expect(throws:StudioError.self) { try Engine.renderView(project,camera:invalid,direct:true) }
+    }
+    var reflected = matrix_identity_float4x4
+    reflected.columns.0.x = -1
+    #expect(throws:StudioError.self) {
+        try Engine.renderView(project,camera:camera,direct:true,alignment:reflected)
+    }
+    var distant = camera
+    distant.pose[12] = .greatestFiniteMagnitude
+    var translation = matrix_identity_float4x4
+    translation.columns.3.x = .greatestFiniteMagnitude
+    #expect(throws:StudioError.self) {
+        try Engine.renderView(project,camera:distant,direct:true,alignment:translation)
+    }
+}
+
+@Test func photoComparisonChecksCameraDimensionsBeforeDownsampling() throws {
+    let folder = try workFolder("image-size")
+    defer { try? FileManager.default.removeItem(at:folder) }
+    let projectFile = folder.appendingPathComponent("Room.nlightproject")
+    let output = folder.appendingPathComponent("comparison")
+    let bench = folder.appendingPathComponent("bench.jsonl")
+    let project = quickProject()
+    try project.encoded().write(to:projectFile)
+    var files = try SyntheticLightReference.files()
+    let cameraIndex = try #require(files.firstIndex { $0.path == LightReferenceInfo.cameraPath("01") })
+    // The photo is 64 × 48. Even a 32 × 24 camera matching the requested
+    // output is incorrect here. Each inconsistent bundle has valid hashes.
+    for (width,height) in [(32,24),(48,64)] {
+        let camera = SyntheticLightReference.camera().scaled(width:width,height:height)
+        files[cameraIndex].data = try camera.encoded()
+        let bundle = try CaptureBundle.write(to:folder.appendingPathComponent("Mismatch-\(width).lightreference"),
+                                             files:files,manifest:SyntheticLightReference.manifest())
+        #expect(throws:StudioError.self) { try PhotoOptions(width:32).compare(project,capture:bundle.url) }
+        #expect(throws:StudioError.self) {
+            try Engine.run(["compare-photo",projectFile.path,bundle.url.path,"--width","32",
+                            "--out",output.path,"--bench",bench.path])
+        }
+        #expect(!FileManager.default.fileExists(atPath:output.path))
+        #expect(!FileManager.default.fileExists(atPath:bench.path))
+    }
+}
+
 @Test func renderViewAndComparePhotoRunFromTheCommandLine() throws {
     let folder = try workFolder("cli")
     defer { try? FileManager.default.removeItem(at:folder) }

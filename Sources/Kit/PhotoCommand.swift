@@ -44,7 +44,7 @@ enum PhotoCommand {
             guard let cameraPath = o["--camera"], let out = o["--out"] else { throw StudioError(Engine.help) }
             let project = try Project.read(Data(contentsOf:URL(fileURLWithPath:args[1])))
             var camera = try ShotCamera(Data(contentsOf:URL(fileURLWithPath:cameraPath)))
-            guard camera.hasPose || o["--align"] != nil else {
+            guard camera.hasPose else {
                 throw StudioError("This camera file records no pose, so there is no view to render.")
             }
             let target = try width(o["--width"],default:min(camera.imageSize[0],256))
@@ -125,11 +125,16 @@ public struct PhotoOptions: Equatable, Sendable {
         guard camera.hasPose else {
             throw StudioError("Shot \(selected) records no camera pose, so it cannot be compared with a render.")
         }
+        // The capture stores intrinsics in pixels of the merged radiance image.
+        // Rescaling a mismatched or rotated take would silently change its rays.
+        guard camera.imageSize == [full.width, full.height] else {
+            throw StudioError(String(localized: "The camera dimensions do not match the merged photo. Choose a matching camera and photo from the same shot."))
+        }
         // Reject glossy and emissive source samples before they can brighten a
         // neighbouring matte surface in the reduced comparison.
         let sourceMatte = try mask.map { try PhotoCompare.matteMask($0, width: full.width, height: full.height) }
         let (photo, matte) = try full.downsampled(maxWidth: width, matte: sourceMatte)
-        camera = camera.scaled(width: full.width, height: full.height).scaled(width: photo.width, height: photo.height)
+        camera = camera.scaled(width: photo.width, height: photo.height)
         var warnings = [String]()
         if bundle.manifest.studio.linear == false { warnings.append("The capture says its photos are not linear.") }
         var transform: simd_float4x4?
