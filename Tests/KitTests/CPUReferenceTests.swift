@@ -3,6 +3,48 @@ import simd
 import Testing
 @testable import StudioKit
 
+@Test func cpuReferencePreservesThinReceiversWhenSubdivisionLosesPrecision() throws {
+    // Across a kilometre, this 0.122 mm strip still has two distinct X
+    // coordinates, but adding a fourteenth of its width rounds to zero.
+    // The last strip is too narrow even before subdivision.
+    let width: Float = 1/8192
+    let positions: [Float] = [
+        0,0,0,       0,1024,0,             0,0,1024,
+        0,0,512,     width,0,512,          0,1024,512,
+        0,0,256,     1/1_048_576,0,256,    0,1024,256
+    ]
+    var bytes = Data()
+    for x in positions {
+        withUnsafeBytes(of:x.bitPattern.littleEndian) { bytes.append(contentsOf:$0) }
+    }
+    let gltf: [String:Any] = [
+        "asset":["version":"2.0"],"scenes":[["nodes":[0]]],"nodes":[["mesh":0]],
+        "buffers":[["byteLength":bytes.count,"uri":"data:application/octet-stream;base64,"+bytes.base64EncodedString()]],
+        "bufferViews":[["buffer":0,"byteLength":bytes.count]],
+        "accessors":[["bufferView":0,"componentType":5126,"count":9,"type":"VEC3",
+                      "min":[0,0,0],"max":[width,1024,1024]]],
+        "meshes":[["primitives":[["attributes":["POSITION":0]]]]]
+    ]
+    var project = Project()
+    project.input = try JSONSerialization.data(withJSONObject:gltf)
+    project["layers"] = 1
+    project["rays"] = 8
+    let scene = try BakeScene(project)
+    try #require(scene.surfaces.count == 2)
+    let patches = try scene.patches()
+    try #require(patches.count == 196 + 1)
+    let strip = patches[196]
+    #expect(strip.a == scene.surfaces[1].a && strip.b == scene.surfaces[1].b && strip.c == scene.surfaces[1].c)
+    #expect(strip.node == 0 && strip.normal.z > 0.9999)
+    let rows = try Engine.cpuSamples(project)
+    try #require(rows.count == patches.count * 9)
+    #expect(rows.allSatisfy { $0.isFinite })
+    #expect(rows[196 * 9 + 5] > 0.9999)
+    let held = try Engine.cpuSamples(project,heldOutOnly:true)
+    #expect(held.count == 28 * 9)
+    #expect(held.prefix(9).elementsEqual(rows[27..<36]))
+}
+
 @Test func cpuReferenceMissesAreBlackAndInvalidInputsThrow() throws {
     var room = try BakeScene(Project())
     let floor = try Triangle([0,0,0],[0,0,1],[1,0,0],V3(repeating:1))

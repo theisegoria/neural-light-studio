@@ -11,7 +11,15 @@ struct Triangle: Sendable {
         guard [a,b,c].allSatisfy({ simd_length_squared($0) < 1e14 }) else { throw StudioError("Invalid scene coordinates.") }
     }
     var center: V3 { (a+b+c)/3 }
-    var normal: V3 { simd_normalize(simd_cross(b-a,c-a)) }
+    fileprivate var areaVector: V3 { simd_cross(b-a,c-a) }
+    var normal: V3 { simd_normalize(areaVector) }
+
+    /// Match the reference tracer's minimum squared cross product in bake
+    /// space. Rounding must not collapse a receiver or reverse its hemisphere.
+    fileprivate func canSample(facing original: V3) -> Bool {
+        let area = areaVector
+        return simd_length_squared(area) >= 1e-30 && simd_dot(area,original) > 0
+    }
 }
 
 struct BakeScene: Sendable {
@@ -23,7 +31,7 @@ struct BakeScene: Sendable {
 
     init(_ project: Project) throws {
         var faces = try project.input.map(GLTF.read) ?? Self.room(Float(project["height"]))
-        faces.removeAll { simd_length_squared(simd_cross($0.b-$0.a,$0.c-$0.a)) < 1e-16 }
+        faces.removeAll { simd_length_squared($0.areaVector) < 1e-16 }
         guard !faces.isEmpty else { throw StudioError("No nondegenerate triangles in scene.") }
         var lo = faces[0].a, hi = lo
         for f in faces {
@@ -35,7 +43,11 @@ struct BakeScene: Sendable {
         let o = (hi+lo)/2 - V3(repeating: s/2)
         origin = o; extent = s
         lights = try RigLight.normalized(project,origin:o,extent:s)
-        surfaces = try faces.map { try Triangle(($0.a-o)/s,($0.b-o)/s,($0.c-o)/s,$0.color,node:$0.node) }
+        surfaces = try faces.compactMap { face in
+            let normalized = try Triangle((face.a-o)/s,(face.b-o)/s,(face.c-o)/s,face.color,node:face.node)
+            return normalized.canSample(facing:face.areaVector) ? normalized : nil
+        }
+        guard !surfaces.isEmpty else { throw StudioError("No usable triangles remain at this scene scale. Bake a smaller region.") }
     }
 
     static func room(_ height: Float) throws -> [Triangle] {
@@ -71,6 +83,8 @@ struct BakeScene: Sendable {
         let stride = max(1,(surfaces.count+64999)/65000)
         for k in Swift.stride(from: 0, to: surfaces.count, by: stride) {
             let f = surfaces[k]
+            if pieces == 1 { result.append(f); continue }
+            let start = result.count
             let u = (f.b-f.a)/Float(pieces), v = (f.c-f.a)/Float(pieces)
             for i in 0..<pieces {
                 for j in 0..<(pieces-i) {
@@ -78,6 +92,14 @@ struct BakeScene: Sendable {
                     result.append(try Triangle(p,p+u,p+v,f.color,node:f.node))
                     if i+j+1 < pieces { result.append(try Triangle(p+u,p+u+v,p+v,f.color,node:f.node)) }
                 }
+            }
+            // In a large scene the original face can be representable even
+            // when a subdivided edge is smaller than one Float32 increment.
+            // Keep one receiver for that whole face instead of leaving holes.
+            let area = f.areaVector
+            if result[start...].contains(where: { !$0.canSample(facing:area) }) {
+                result.removeSubrange(start...)
+                result.append(f)
             }
         }
         return result

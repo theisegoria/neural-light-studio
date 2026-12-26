@@ -15,6 +15,8 @@ The room is two metres across. At grid exponent 3, its finest cells measure 25 c
 
 The example subdivides each input triangle into 196 samples. Larger meshes use a reduced sampling rate and cap the displayed surface set near 65,000 patches. The full geometry participates in ray tests. Large outdoor scenes may need smaller independent bakes. Separate bakes do not exchange light. Glossy transport remains outside scope. [Geometry states](GeometryStates.md) handle discrete moving occluders.
 
+Thin details in large scenes can approach the precision limit of the normalized Float32 coordinates. If subdivision collapses a patch or reverses its face, the baker samples the original triangle once. Faces that collapse or reverse during normalization itself are excluded from both tracing and sampling. Bake a smaller region if those details matter.
+
 ## Command line
 
 ```sh
