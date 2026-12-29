@@ -22,6 +22,7 @@
 		4E01BEC6BBADB4FEAE060EC4 /* LiveSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3274CBE4D4F76A433D75194 /* LiveSource.swift */; };
 		54C1403D93A63A5777C2D09A /* FirstRunScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 799C2E7DF95280B5BC02FF90 /* FirstRunScreen.swift */; };
 		593C633B955126D54B4DB06D /* LightReferenceApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C52878C622BED6F8E1ACD23 /* LightReferenceApp.swift */; };
+		5DC08D724B18AAF60E1C28E5 /* UnfinishedCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 370CC7B538190E357A753B64 /* UnfinishedCapture.swift */; };
 		66F38F1971D298D67AA0DE5C /* PhoneLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C89B56D6414479EBAE1995F /* PhoneLink.swift */; };
 		713F2ABDEE989B9A8933FDB3 /* RoomScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 329FD0ED98736B8C40B23C02 /* RoomScreen.swift */; };
 		738139CEAF29E184FECF1BB9 /* RadianceRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67D2620761E221E48B182947 /* RadianceRenderer.swift */; };
@@ -65,6 +66,7 @@
 		1C52878C622BED6F8E1ACD23 /* LightReferenceApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LightReferenceApp.swift; sourceTree = "<group>"; };
 		1D0D774E50A01D062D8EE36B /* ShootScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShootScreen.swift; sourceTree = "<group>"; };
 		329FD0ED98736B8C40B23C02 /* RoomScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomScreen.swift; sourceTree = "<group>"; };
+		370CC7B538190E357A753B64 /* UnfinishedCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnfinishedCapture.swift; sourceTree = "<group>"; };
 		372F3C93E431A613AEB731E7 /* FixtureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FixtureTests.swift; sourceTree = "<group>"; };
 		3921124FF177E88FFDB9E5EA /* CaptureStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureStore.swift; sourceTree = "<group>"; };
 		397BB10B395632C27ECCB664 /* MotionMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionMonitor.swift; sourceTree = "<group>"; };
@@ -137,6 +139,7 @@
 				67D2620761E221E48B182947 /* RadianceRenderer.swift */,
 				84A70891CB2E5D052EB373FC /* ReplaySource.swift */,
 				68E85DC7BDF776834CDEA17A /* ShotPipeline.swift */,
+				370CC7B538190E357A753B64 /* UnfinishedCapture.swift */,
 			);
 			path = Model;
 			sourceTree = "<group>";
@@ -426,6 +429,7 @@
 				757C965F7E62E74BC0828F65 /* SetupScreen.swift in Sources */,
 				B514D8AB9A44D86A474D073D /* ShootScreen.swift in Sources */,
 				C145F8DDBBBB44511B48C1C9 /* ShotPipeline.swift in Sources */,
+				5DC08D724B18AAF60E1C28E5 /* UnfinishedCapture.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

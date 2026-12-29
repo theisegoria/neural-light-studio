@@ -3,11 +3,13 @@ import UniformTypeIdentifiers
 import StudioKit
 
 @main struct StudioApp: App {
+    @NSApplicationDelegateAdaptor(TrainingDelegate.self) private var training
     var body: some Scene {
         DocumentGroup { (document: StudioDocument) in
             Editor(document: document)
                 .studioHistory(document)
                 .captureImport(document)
+                .asksBeforeClosing(document)
                 .frame(minWidth: 940, minHeight: 600)
         } makeDocument: { configuration, _ in StudioDocument(configuration: configuration) }
         .defaultSize(width: 1000, height: 640)

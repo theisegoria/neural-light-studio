@@ -74,3 +74,11 @@ The Mac app was built but not run when this list was written.
 | 38 | Forget Mac removes the remembered Mac and disables delivery. | Forget it in Settings → Macs, then reopen the app. Pair again to send. | Unverified |
 | 39 | An expired code or code for a different studio is refused. | Scan a code after five minutes, then one from another studio. | Unverified |
 | 40 | Denied permissions leave Share usable. | Deny camera access or local network access, then share an existing capture with Files. | Unverified |
+
+## Unfinished captures
+
+| # | Check | How | Result |
+| --- | --- | --- | --- |
+| 41 | A capture survives the end of the app. | Shoot twice, scan the room, end the app in the app switcher and open it again. Choose Continue, shoot once more and save. | Unverified |
+| 42 | Save to Library and Delete do what they say. | Repeat check 41 once with each. Restart after it: nothing may be offered. | Unverified |
+| 43 | Ending the app during a shot keeps the earlier shots. | End the app while a five-bracket shot is being merged. | Unverified |

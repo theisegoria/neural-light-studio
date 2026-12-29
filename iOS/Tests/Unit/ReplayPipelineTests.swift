@@ -592,3 +592,168 @@ private func toneBoundaryFixture() throws -> RadianceImage {
     }
     #expect(RadianceRenderer.mean(image, x: 120, y: 64, radius: 2) == card)
 }
+
+// MARK: Captures that weren't saved when the app ended
+
+/// A model on the same folders is what the next start of the app gets.
+@MainActor private func restarted(_ model: AppModel) -> AppModel {
+    AppModel(source: model.source, store: CaptureStore(root: model.store.root))
+}
+
+/// Every shot also has a random identity for its preview, so two readings of one shot are never equal as a whole.
+@MainActor private func sameShots(_ a: AppModel, _ b: AppModel) -> Bool {
+    a.draft.shots.elementsEqual(b.draft.shots) {
+        $0.id == $1.id && $0.radiance == $1.radiance && $0.camera == $1.camera && $0.lampsOn == $1.lampsOn && $0.linear == $1.linear
+    }
+}
+
+@MainActor private func removeFolders(_ model: AppModel) {
+    try? FileManager.default.removeItem(at: model.store.root)
+    try? FileManager.default.removeItem(at: model.store.drafts)
+}
+
+@MainActor @Test func anUnfinishedCaptureGoesOnAtTheNextStart() async throws {
+    let (model, _) = try replayModel()
+    defer { removeFolders(model) }
+    #expect(model.unfinished == nil)
+    model.lamps[1].isOn = false
+    await model.shoot()
+    #expect(restarted(model).unfinished?.list?.shots.map(\.id) == ["01"], "listed right after the shot")
+    model.lamps[1].isOn = true
+    await model.shoot()
+    await model.scanRoom()
+    model.setGrayCard(shot: "01", rgb: SIMD3(0.2, 0.3, 0.4))
+    model.setBaseColor(SIMD3(0.1, 0.2, 0.3), for: "wall")
+    model.notes = "half done"
+
+    let next = restarted(model)
+    let found = try #require(next.unfinished)
+    #expect(found.canSave && found.hasRoom && next.draft.shots.isEmpty)
+    await next.resume(found)
+    #expect(next.unfinished == nil && next.shotBytes == model.shotBytes)
+    #expect(sameShots(next, model) && next.draft.grayCard == model.draft.grayCard)
+    #expect(next.draft.room.map(\.name) == model.draft.room.map(\.name))
+    #expect(next.draft.room.first { $0.name == "wall" }?.baseColor == SIMD3(0.1, 0.2, 0.3))
+    #expect(next.lamps.map(\.name) == model.lamps.map(\.name) && next.lamps.map(\.position) == model.lamps.map(\.position))
+    #expect(next.notes == "half done")
+    await next.shoot()
+    #expect(next.draft.shots.map(\.id) == ["01", "02", "03"])
+    next.saveCapture()
+    let stored = try #require(next.store.captures.first)
+    let bundle = try CaptureBundle(url: stored.url)
+    #expect(LightReferenceInfo.shots(bundle.manifest) == ["01", "02", "03"])
+    #expect(bundle.manifest.studio.lampsOn["01"] == ["Warm lamp"])
+    #expect(restarted(next).unfinished == nil, "a saved capture isn't offered again")
+    try await next.store.delete(stored)
+}
+
+@MainActor @Test func anUnfinishedCaptureCanBeSavedOrDeletedAtOnce() async throws {
+    let (model, _) = try replayModel()
+    defer { removeFolders(model) }
+    await model.shoot()
+    let saving = restarted(model)
+    await saving.resume(try #require(saving.unfinished), saving: true)
+    #expect(saving.store.captures.count == 1 && saving.draft.shots.isEmpty)
+
+    let (other, _) = try replayModel()
+    defer { removeFolders(other) }
+    await other.shoot()
+    let deleting = restarted(other)
+    let found = try #require(deleting.unfinished)
+    deleting.delete(found)
+    #expect(deleting.unfinished == nil && !FileManager.default.fileExists(atPath: found.folder.files.path))
+    #expect(restarted(other).unfinished == nil)
+}
+
+@MainActor @Test func aDiscardedCaptureIsNotOfferedAgain() async throws {
+    let (model, _) = try replayModel()
+    defer { removeFolders(model) }
+    await model.shoot()
+    model.discardDraft()
+    #expect(restarted(model).unfinished == nil)
+}
+
+@MainActor @Test func remainsOfAnUnfinishedShotGoButADamagedShotStays() async throws {
+    let fm = FileManager.default
+    let (model, _) = try replayModel()
+    defer { removeFolders(model) }
+    await model.shoot()
+    await model.shoot()
+    let files = try #require(restarted(model).unfinished).folder.files
+    let remains = files.appendingPathComponent("shots/03", isDirectory: true)
+    try fm.createDirectory(at: remains, withIntermediateDirectories: false)
+    try Data("half".utf8).write(to: remains.appendingPathComponent("bracket-1.dng"))
+    let damaged = files.appendingPathComponent(LightReferenceInfo.radiancePath("02"))
+    try Data("damaged".utf8).write(to: damaged)
+
+    let next = restarted(model)
+    await next.resume(try #require(next.unfinished))
+    #expect(next.draft.shots.map(\.id) == ["01"] && next.message?.contains("shot 02") == true)
+    #expect(!fm.fileExists(atPath: remains.path) && next.message?.contains("Shot 03 wasn't finished") == true)
+    await next.shoot()
+    #expect(next.draft.shots.map(\.id) == ["01", "03"])
+    #expect(try Data(contentsOf: damaged) == Data("damaged".utf8))
+}
+
+/// The app can end between the last file of a shot and the list, and a full disk can stop the list alone.
+@MainActor @Test func aFinishedShotThatWasNotListedIsNotLost() async throws {
+    let (model, _) = try replayModel()
+    defer { removeFolders(model) }
+    await model.shoot()
+    let first = try #require(restarted(model).unfinished)
+    let folder = first.folder
+    var before = try #require(first.list)
+    model.lamps[1].isOn = false
+    await model.shoot()
+    let whole = try #require(restarted(model).unfinished?.list)
+    #expect(whole.pending == nil && whole.shots.count == 2)
+
+    before.pending = .init(id: "02", lampsOn: whole.shots[1].lampsOn, linear: whole.shots[1].linear)
+    try folder.write(before)
+    let next = restarted(model)
+    await next.resume(try #require(next.unfinished))
+    #expect(sameShots(next, model) && next.shotBytes == model.shotBytes)
+    next.saveCapture()
+    let bundle = try CaptureBundle(url: try #require(next.store.captures.first).url)
+    #expect(bundle.totalBytes >= model.shotBytes && bundle.manifest.files(role: "raw").count == 6)
+    #expect(bundle.manifest.studio.lampsOn["02"] == ["Warm lamp"])
+
+    // Without a note about it, the shot can't be used, but its files stay.
+    let (other, _) = try replayModel()
+    defer { removeFolders(other) }
+    await other.shoot()
+    let found = try #require(restarted(other).unfinished)
+    try found.folder.write(DraftFolder.List())
+    let last = restarted(other)
+    await last.resume(try #require(last.unfinished))
+    #expect(last.draft.shots.isEmpty && last.message?.contains("shot 01") == true && found.folder.isComplete("01"))
+    await last.shoot()
+    #expect(last.draft.shots.map(\.id) == ["02"])
+}
+
+@MainActor @Test func aListFromANewerVersionOrADamagedOneIsKept() async throws {
+    let (model, _) = try replayModel()
+    defer { removeFolders(model) }
+    await model.shoot()
+    let folder = try #require(restarted(model).unfinished).folder
+    for text in [#"{"version":2}"#, "{"] {
+        try Data(text.utf8).write(to: folder.list)
+        let next = restarted(model)
+        let found = try #require(next.unfinished)
+        #expect(found.list == nil && !found.canSave)
+        await next.resume(found)
+        #expect(next.draft.shots.isEmpty)
+        #expect(try Data(contentsOf: folder.list) == Data(text.utf8))
+        #expect(FileManager.default.fileExists(atPath: folder.files.appendingPathComponent(LightReferenceInfo.radiancePath("01")).path))
+    }
+}
+
+@MainActor @Test func resetLaunchesHaveDraftsOfTheirOwn() {
+    let first = AppModel.launch(arguments: ["-replay", "-resetState"]), second = AppModel.launch(arguments: ["-replay", "-resetState"])
+    #expect(first.store.drafts != second.store.drafts)
+    for model in [first, second] {
+        #expect(model.store.drafts.path.hasPrefix(FileManager.default.temporaryDirectory.path))
+        #expect(model.store.drafts != CaptureStore().drafts)
+        removeFolders(model)
+    }
+}

@@ -23,6 +23,10 @@ struct GeometryStateEditor: View {
     @State private var requireEndpoints = false
     @State private var issue: String?
     @State private var job: Task<Void,Never>?
+    @State private var training = LightTraining()
+    @State private var finished: FinishedBake?
+    @State private var closing: Closing?
+    private enum Closing { case cancel, apply }
     @State private var run = UUID()
     @State private var completed = 0
     @State private var output: URL?
@@ -141,7 +145,7 @@ struct GeometryStateEditor: View {
                             Button("Bake variants") { fit() }.disabled(groups.isEmpty || fetching)
                             if let result {
                                 Button("Export states…") { save(result) }
-                                    .disabled(requireEndpoints && !result.passesEndpointChecks)
+                                    .disabled(!canExport(result))
                             }
                         }
                         Spacer()
@@ -155,11 +159,26 @@ struct GeometryStateEditor: View {
             HStack {
                 Text("Pivots and offsets use world metres. Y points up.").font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Apply") { apply() }.keyboardShortcut(.defaultAction)
+                Button("Cancel") { close(.cancel) }.keyboardShortcut(.cancelAction)
+                Button("Apply") { close(.apply) }.keyboardShortcut(.defaultAction)
                     .disabled(job != nil || fetching || draft == initial)
             }.padding(16)
         }.frame(width:880,height:600)
+        // While the sheet is open the window can't close. Quitting has to wait for it as well.
+        .presentationPreventsAppTermination(isTraining || holdsResult ? true : nil)
+        .confirmationDialog(isTraining ? "Stop the training that is running?" : "Close without exporting the lighting states?",
+                            isPresented:Binding(get:{ closing != nil },set:{ if !$0 { closing = nil } }),presenting:closing) { way in
+            if isTraining {
+                Button("Stop Training",role:.destructive) { finish(way) }
+                Button("Keep Training",role:.cancel) {}
+            } else {
+                if let result, canExport(result) { Button("Export…") { save(result,then:way) } }
+                Button("Discard",role:.destructive) { finish(way) }
+                Button("Cancel",role:.cancel) {}
+            }
+        } message: { _ in
+            Text(isTraining ? "The training stops, and its progress is lost." : "The baked states are only in this sheet and are lost when it closes.")
+        }
         .task { await loadNodes(source) }
         .onChange(of:fitCorrections) { cancel(); result = nil; output = nil; issue = nil }
         .onChange(of:jointCorrections) { cancel(); result = nil; output = nil; issue = nil }
@@ -235,8 +254,24 @@ struct GeometryStateEditor: View {
         } catch { issue = error.localizedDescription }
     }
 
+    private var isTraining: Bool { TrainingGuard.shared.asks(in:document) }
+    private var holdsResult: Bool { result != nil && finished?.asks() == true }
+    private func canExport(_ bake: GeometryBake) -> Bool { !requireEndpoints || bake.passesEndpointChecks }
+
+    private func close(_ way: Closing) {
+        if isTraining || holdsResult { closing = way } else { finish(way) }
+    }
+
+    private func finish(_ way: Closing) {
+        switch way {
+        case .cancel: dismiss()
+        case .apply: apply()
+        }
+    }
+
     private func cancel() {
         run = UUID()
+        training.ended()
         job?.cancel()
         job = nil
     }
@@ -249,7 +284,10 @@ struct GeometryStateEditor: View {
         issue = nil
         output = nil
         completed = 0
+        training.began(in:document,byPerson:true) { cancel() }
         job = Task {
+            defer { if id == run { training.ended() } }
+            let start = ContinuousClock.now
             let task = Task.detached(priority:.userInitiated) {
                 try GeometryBake(p,corrections:corrected,refineEndpoints:fit == .refine,
                                  balanceEndpoints:fit == .balance,conditionDecoder:fit == .condition,
@@ -261,6 +299,7 @@ struct GeometryStateEditor: View {
                 let bake = try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
                 guard id == run else { return }
                 result = bake
+                finished = FinishedBake(took:ContinuousClock.now-start)
             } catch {
                 guard id == run else { return }
                 issue = error.localizedDescription
@@ -269,7 +308,7 @@ struct GeometryStateEditor: View {
         }
     }
 
-    private func save(_ bake: GeometryBake) {
+    private func save(_ bake: GeometryBake,then way: Closing? = nil) {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "Lighting states"
         guard panel.runModal() == .OK, let url = panel.url else { return }
@@ -280,6 +319,8 @@ struct GeometryStateEditor: View {
                 try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
                 guard id == run else { return }
                 output = url
+                finished?.markExported()
+                if let way { finish(way) }
             } catch {
                 guard id == run else { return }
                 issue = error.localizedDescription

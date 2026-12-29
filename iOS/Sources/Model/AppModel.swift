@@ -4,13 +4,14 @@ import Foundation
 import Observation
 import UIKit
 
-struct LampEntry: Identifiable, Equatable {
+struct LampEntry: Identifiable, Equatable, Codable, Sendable {
     let id = UUID()
     var name: String
     var isOn = true
     /// World position in metres, once placed in the room.
     var position: SIMD3<Float>?
     var color = SIMD3<Float>(repeating: 1)
+    private enum CodingKeys: String, CodingKey { case name, isOn, position, color }
 }
 
 struct ShotSummary: Identifiable, Equatable, Sendable {
@@ -103,11 +104,13 @@ struct CaptureSettings: Equatable {
     var settings: CaptureSettings { didSet { if let preferences { settings.save(preferences) } } }
     var firstRunDone: Bool { didSet { preferences?.set(firstRunDone, forKey: "firstRunDone") } }
 
-    var lamps: [LampEntry] = []
+    var lamps: [LampEntry] = [] { didSet { recordDraft() } }
     /// The capture being made. Its files are in `draftFolder` until it is saved.
     var draft = CaptureContent(title: "New capture")
     var surfaceColors: [String: SIMD3<Float>] = [:]
-    var notes = ""
+    var notes = "" { didSet { recordDraft() } }
+    /// What wasn't saved when the app ended last time, until the person decides about it.
+    var unfinished: UnfinishedCapture?
     /// A library capture opened for review, or nil to review the draft.
     private var review: (source: StoredCapture, content: CaptureContent)?
     private(set) var opening: ReviewRequest?
@@ -122,11 +125,14 @@ struct CaptureSettings: Equatable {
     }
     var busy = false
     var message: String?
-    private var draftFolder: URL?
-    private var entries: [(path: String, role: String)] = []
-    private var anyNonLinear = false
+    private let draftRoot: URL
+    private var draftFolder: DraftFolder?
+    private var recorded: [DraftFolder.Shot] = []
+    private var pendingShot: DraftFolder.Pending?
+    private var unreadableShots: [String] = []
     let captureByteLimit: Int
     private(set) var shotBytes = 0
+    private var nextShot = 1
     @ObservationIgnored private var roomBytes: Int? = 0
 
     init(source: any CaptureSource, store: CaptureStore, captureByteLimit: Int = CaptureBundle.maximumBytes,
@@ -138,6 +144,9 @@ struct CaptureSettings: Equatable {
         self.captureByteLimit = min(CaptureBundle.maximumBytes, max(1, captureByteLimit))
         settings = preferences.map(CaptureSettings.load) ?? CaptureSettings()
         firstRunDone = preferences?.bool(forKey: "firstRunDone") ?? false
+        // Replayed shots never mix with a real capture.
+        draftRoot = store.drafts.appendingPathComponent(source.isReplay ? "Replay" : "Camera", isDirectory: true)
+        unfinished = UnfinishedCapture.find(in: draftRoot)
     }
 
     static func launch() -> AppModel {
@@ -193,12 +202,23 @@ struct CaptureSettings: Equatable {
         lamps.append(LampEntry(name: trimmed))
     }
 
-    private func folder() throws -> URL {
+    private func folder() throws -> DraftFolder {
         if let draftFolder { return draftFolder }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("draft-" + UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        draftFolder = url
-        return url
+        let folder = try DraftFolder.create(in: draftRoot)
+        draftFolder = folder
+        return folder
+    }
+
+    /// Writes the list of the capture in progress. If that fails, the capture lasts only as long as the app runs.
+    private func recordDraft() {
+        guard let draftFolder else { return }
+        let list = DraftFolder.List(shots: recorded, pending: pendingShot, unreadable: unreadableShots, lamps: lamps, surfaceColors: surfaceColors,
+                                    grayCard: draft.grayCard, notes: notes)
+        do { try draftFolder.write(list) } catch { reportUnrecorded(error) }
+    }
+
+    private func reportUnrecorded(_ error: any Error) {
+        message = "The capture in progress couldn't be kept on the phone. Save it before you leave the app. \(error.localizedDescription)"
     }
 
     func shoot() async {
@@ -208,8 +228,11 @@ struct CaptureSettings: Equatable {
         do {
             let litLamps = lamps.filter(\.isOn).map(\.name)
             let input = try await source.shoot(plan)
-            let name = LightReferenceInfo.shotName(draft.shots.count + 1)
-            let directory = try folder()
+            // Not the count: a shot that couldn't be read back leaves a gap, and its files keep their name.
+            let name = LightReferenceInfo.shotName(nextShot)
+            let directory = try folder().files
+            pendingShot = .init(id: name, lampsOn: litLamps, linear: input.linear)
+            recordDraft()
             let room = draft.room, cachedRoomBytes = roomBytes, lights = placedLamps
             let remaining = captureByteLimit - shotBytes
             let (output, meshBytes) = try await Task.detached(priority: .userInitiated) {
@@ -221,14 +244,21 @@ struct CaptureSettings: Equatable {
             }.value
             if cachedRoomBytes == nil, room == draft.room { roomBytes = meshBytes }
             shotBytes += output.bytes
-            entries += output.entries
-            anyNonLinear = anyNonLinear || !output.linear
+            nextShot += 1
+            pendingShot = nil
+            recorded.append(.init(id: name, lampsOn: litLamps, linear: output.linear,
+                                  files: output.entries.map { .init(path: $0.path, role: $0.role) }, bytes: output.bytes))
             draft.shots.append(ShotSummary(id: name, radiance: output.radiance, camera: output.camera,
                                            lampsOn: litLamps, linear: output.linear))
             closeReview()
             message = output.linear ? "Shot \(name) merged from \(input.brackets.count) brackets."
                 : "Shot \(name) is from a processed format and is not linear."
-        } catch { message = error.localizedDescription }
+            recordDraft()
+        } catch {
+            pendingShot = nil
+            recordDraft()
+            message = error.localizedDescription
+        }
     }
 
     func scanRoom() async {
@@ -239,19 +269,25 @@ struct CaptureSettings: Equatable {
             let anchors = try await source.scanRoom()
             let colors = surfaceColors, lights = placedLamps
             let remaining = captureByteLimit - shotBytes
-            let (result, meshBytes) = try await Task.detached(priority: .userInitiated) {
+            let folder = try folder()
+            let (result, meshBytes, unwritten) = try await Task.detached(priority: .userInitiated) {
                 let result = try RoomScan.merge(anchors, colors: colors)
                 let meshBytes = result.surfaces.isEmpty ? 0 : try RoomGLTF.room(result.surfaces).count
                 let lightBytes = lights.isEmpty ? 0 : try RoomGLTF.lights(lights).count
                 guard meshBytes <= remaining - lightBytes else {
                     throw SourceError("This room would exceed the capture size limit. The draft is unchanged. Save your shots before scanning again.")
                 }
-                return (result, meshBytes)
+                // A scan that can't be kept on disk can still be used and saved.
+                var unwritten: (any Error)?
+                do { try folder.writeRoom(result.surfaces) } catch { unwritten = error }
+                return (result, meshBytes, unwritten)
             }.value
             roomBytes = meshBytes
             draft.room = result.surfaces
             closeReview()
             message = "Room: \(result.triangles) triangles from \(result.sourceTriangles), cells of \(String(format: "%.0f", result.cellSize * 100)) cm."
+            recordDraft()
+            if let unwritten { reportUnrecorded(unwritten) }
         } catch { message = error.localizedDescription }
     }
 
@@ -261,10 +297,12 @@ struct CaptureSettings: Equatable {
             draft.room[i].baseColor = color
             roomBytes = nil
         }
+        recordDraft()
     }
 
     func setGrayCard(shot: String, rgb: SIMD3<Float>) {
         draft.grayCard = .init(shot: shot, rgb: [rgb.x, rgb.y, rgb.z])
+        recordDraft()
     }
 
     var placedLamps: [Lamp] {
@@ -276,8 +314,8 @@ struct CaptureSettings: Equatable {
         guard !busy else { return }
         guard !draft.shots.isEmpty else { message = "Take at least one shot first."; return }
         do {
-            let directory = try folder()
-            var all = entries
+            let directory = try folder().files
+            var all = recorded.flatMap(\.files).map { (path: $0.path, role: $0.role) }
             // The store adopts the entire private draft. A failed save can
             // leave generated geometry that the user has since removed.
             func stage(_ bytes: Data?, path: String, role: String) throws {
@@ -304,7 +342,7 @@ struct CaptureSettings: Equatable {
                                                                 uniquingKeysWith: { first, _ in first })
             let studio = LightReferenceInfo(
                 lampsOn: Dictionary(uniqueKeysWithValues: draft.shots.map { ($0.id, $0.lampsOn) }),
-                notes: trimmed.isEmpty ? nil : trimmed, linear: !anyNonLinear, grayCard: draft.grayCard, surfaceColors: colors)
+                notes: trimmed.isEmpty ? nil : trimmed, linear: recorded.allSatisfy(\.linear), grayCard: draft.grayCard, surfaceColors: colors)
             let manifest = CaptureManifest(
                 captureId: UUID(), createdAt: now,
                 app: .init(name: "Light Reference", version: info["CFBundleShortVersionString"] as? String ?? "0",
@@ -326,16 +364,61 @@ struct CaptureSettings: Equatable {
 
     func discardDraft() {
         guard !busy else { return }
-        if let draftFolder { try? FileManager.default.removeItem(at: draftFolder) }
+        do { try draftFolder?.delete() } catch { return message = error.localizedDescription }
         resetDraft()
     }
 
+    // MARK: A capture from the last start
+
+    /// Goes on with the capture where the app was ended, and saves it at once when `saving` is set.
+    func resume(_ capture: UnfinishedCapture, saving: Bool = false) async {
+        guard !busy, draft.shots.isEmpty, draft.room.isEmpty else { return }
+        busy = true
+        do {
+            let loaded = try await capture.load()
+            try? draftFolder?.delete()
+            draftFolder = nil
+            // Changing these writes the list again. Until the folder is set, the old one stays as it is.
+            lamps = loaded.list.lamps
+            notes = loaded.list.notes
+            surfaceColors = loaded.list.surfaceColors
+            recorded = loaded.list.shots
+            unreadableShots = loaded.list.unreadable
+            nextShot = ((recorded.map(\.id) + unreadableShots).compactMap { Int($0) }.max() ?? 0) + 1
+            shotBytes = recorded.reduce(0) { $0 + $1.bytes }
+            draft.shots = loaded.shots
+            draft.room = loaded.room
+            draft.grayCard = loaded.list.grayCard
+            roomBytes = loaded.room.isEmpty ? 0 : nil
+            draftFolder = capture.folder
+            unfinished = nil
+            busy = false
+            closeReview()
+            if saving { saveCapture() } else { message = "You can go on with the capture." }
+            var notes = [message].compactMap { $0 }
+            if !loaded.unreadable.isEmpty { notes.append("Couldn't read \(loaded.unreadable.formatted()). The files stay in the capture's folder.") }
+            for shot in loaded.unfinished { notes.append("Shot \(shot) wasn't finished when the app ended. Take it again.") }
+            message = notes.joined(separator: " ")
+        } catch {
+            busy = false
+            message = error.localizedDescription
+        }
+    }
+
+    func delete(_ capture: UnfinishedCapture) {
+        do { try capture.folder.delete(); unfinished = nil } catch { message = error.localizedDescription }
+    }
+
     private func resetDraft() {
+        // The files were saved or deleted before, so a list without its folder says the same.
+        if let draftFolder { try? FileManager.default.removeItem(at: draftFolder.list) }
         draftFolder = nil
-        entries = []
+        recorded = []
+        pendingShot = nil
+        unreadableShots = []
+        nextShot = 1
         shotBytes = 0
         roomBytes = 0
-        anyNonLinear = false
         notes = ""
         surfaceColors = [:]
         draft = CaptureContent(title: "New capture")

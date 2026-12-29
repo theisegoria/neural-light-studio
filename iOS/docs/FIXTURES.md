@@ -31,6 +31,8 @@ Use `-replay -resetState` for an isolated test. Each reset starts at the welcome
 
 The replay source feeds the recorded brackets through the same merge, the same shot writer and the same bundle writer as a live shot. Its room scan returns the fixture room as mesh anchors, one per surface class. Its lamps are the two fixture lamps.
 
+A capture in progress is kept in `Library/Application Support/Drafts` until it is saved or discarded: one folder with the shots and the room, and a list beside it that is replaced in one step after every shot. If the app ends before that, the next start offers to continue, save or delete it. Replayed captures have a folder of their own there (`Replay`), and `-resetState` keeps its drafts beside its temporary library.
+
 ## File formats in a capture
 
 A capture is a folder named `<name>.lightreference`. A reader checks the size and SHA-256 of every file listed in `manifest.json` and rejects the whole folder if one differs. The Mac and iPhone also check each payload against that same manifest when reading it. If you replace a capture with an updated copy in Files, reopen it to use the new version. The reader rejects a `formatVersion` above 1 and names both versions. Fields it does not know are ignored and are kept by a copy.

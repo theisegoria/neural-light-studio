@@ -34,6 +34,7 @@ struct Editor: View {
     @State private var failure: String?
     @State private var output: URL?
     @State private var job: Task<Void,Never>?
+    @State private var training = LightTraining()
     @State private var runID = UUID()
     @State private var loss: [Float] = []
     @State private var progress: Double = 0
@@ -74,7 +75,10 @@ struct Editor: View {
                 if let failure { problem(failure) }
                 stage
                 if desk == .compare && showMetrics { results }
-                if desk == .train { chart }
+                if desk == .train {
+                    chart
+                    KeptModelNote(project:document.project).padding(.horizontal,Theme.Spacing.content)
+                }
                 if desk == .export { exportRow }
                 if desk == .door, let door { doorControls(door) }
                 Divider()
@@ -351,6 +355,7 @@ struct Editor: View {
 
     private func stopJob() {
         runID = UUID()
+        training.ended()
         job?.cancel()
         job = nil
     }
@@ -376,7 +381,14 @@ struct Editor: View {
         progress = 0
         if force || target == .sample || target == .scene { loss = [] }
         status = measure ? String(localized:"Profiling decoders…") : String(localized:"Preparing scene…")
+        let began: @Sendable () -> Void = {
+            Task { @MainActor in
+                guard id == runID, job != nil else { return }
+                training.began(in:document,byPerson:force) { cancel() }
+            }
+        }
         job = Task {
+            defer { if id == runID { training.ended() } }
             do {
                 try await Task.sleep(for:.milliseconds(120))
                 if target == .door {
@@ -387,7 +399,7 @@ struct Editor: View {
                         return
                     }
                     status = String(localized:"Fitting door patch…")
-                    let fit = Task.detached(priority:.userInitiated) { try DoorBake(project) }
+                    let fit = Task.detached(priority:.userInitiated) { try DoorBake.baked(project,retrain:force,began:began) }
                     let baked = try await withTaskCancellationHandler { try await fit.value } onCancel: { fit.cancel() }
                     guard id == runID else { return }
                     door = baked
@@ -399,7 +411,7 @@ struct Editor: View {
                     if target == .scene || target == .sample {
                         return try Engine.scenePreview(project,coverage:target == .sample,cpuReference:useCPU)
                     }
-                    return try Engine.comparison(project,retrain:force,mark:show && target == .compare,cpuReference:useCPU,profileGPU:measure) { epoch, value in
+                    return try Engine.comparison(project,retrain:force,mark:show && target == .compare,cpuReference:useCPU,profileGPU:measure,progress:{ epoch, value in
                         Task { @MainActor in
                             guard id == runID else { return }
                             if epoch == 1 { loss = [] }
@@ -407,7 +419,7 @@ struct Editor: View {
                             progress = Double(epoch)/project["epochs"]
                             status = String(localized:"Epoch") + " \(epoch) / \(Int(project["epochs"]))"
                         }
-                    }
+                    },began:began)
                 }
                 let result = try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
                 guard id == runID else { return }
@@ -457,19 +469,26 @@ struct Editor: View {
         let id = UUID()
         runID = id
         status = String(localized:"Exporting…")
+        // The states are trained for this export.
+        if state == nil, package, !compare, source.stateGroups != nil { training.began(in:document,byPerson:true) { cancel() } }
         job = Task {
+            defer { if id == runID { training.ended() } }
             do {
                 let work = Task.detached {
                     if let state {
                         try state.export(to:url)
+                        Engine.markDoorExported(source)
                     } else if package, !compare, source.stateGroups != nil {
                         try GeometryBake(source).export(to:url)
                     } else if package {
                         guard let snapshot else { throw StudioError("Run Compare before exporting.") }
                         try snapshot.exportComparison(to:url)
+                        Engine.markExported(source)
                     } else {
                         try Task.checkCancellation()
                         try Engine.export(source,to:url)
+                        // Geometry states are baked for each export, and the field in memory isn't one of them.
+                        if source.stateGroups == nil { Engine.markExported(source) }
                     }
                 }
                 try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }

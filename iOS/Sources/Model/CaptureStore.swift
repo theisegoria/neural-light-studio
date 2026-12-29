@@ -121,6 +121,8 @@ final class PreparedCaptureShare: Identifiable, Sendable {
 /// Captures on this phone: `Documents/Captures`, protected until the phone is unlocked.
 @MainActor @Observable final class CaptureStore {
     let root: URL
+    /// Captures in progress, outside the folder that Files shows. A library of its own has its drafts beside it.
+    let drafts: URL
     private(set) var deleting = false
     private(set) var captures: [StoredCapture] = []
 
@@ -128,6 +130,8 @@ final class PreparedCaptureShare: Identifiable, Sendable {
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
         self.root = root ?? documents.appendingPathComponent("Captures", isDirectory: true)
+        drafts = root.map { $0.deletingLastPathComponent().appendingPathComponent($0.lastPathComponent + "-Drafts", isDirectory: true) }
+            ?? URL.applicationSupportDirectory.appendingPathComponent("Drafts", isDirectory: true)
         reload()
     }
 

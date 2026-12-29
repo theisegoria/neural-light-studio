@@ -28,6 +28,13 @@ struct RootView: View {
         .fullScreenCover(isPresented: Binding(get: { !model.firstRunDone }, set: { model.firstRunDone = !$0 })) {
             FirstRunScreen()
         }
+        .alert("Unfinished Capture", isPresented: Binding(get: { model.unfinished != nil }, set: { if !$0 { model.unfinished = nil } }),
+               presenting: model.unfinished) { capture in
+            if capture.list != nil { Button("Continue") { Task { await model.resume(capture); tab = 1 } } }
+            if capture.canSave { Button("Save to Library") { Task { await model.resume(capture, saving: true); tab = 4 } } }
+            Button("Delete", role: .destructive) { model.delete(capture) }
+            if capture.list == nil { Button("Keep", role: .cancel) {} }
+        } message: { Text($0.summary) }
         .task(id: tab) {
             // The camera and room tracking cannot run together.
             await model.source.setRoomTracking(tab == 2)

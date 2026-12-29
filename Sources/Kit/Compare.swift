@@ -96,8 +96,9 @@ extension Engine {
 
     public static func comparison(_ p: Project, retrain: Bool, mark: Bool, cpuReference: Bool = false,
                                   profileGPU: Bool = false, render: Bool = true,
-                                  progress: @escaping @Sendable (Int,Float)->Void) throws -> Comparison {
-        let b = try bake(p,retrain:retrain,progress:progress)
+                                  progress: @escaping @Sendable (Int,Float)->Void,
+                                  began: () -> Void = {}) throws -> Comparison {
+        let b = try bake(p,retrain:retrain,progress:progress,began:began)
         let gains = gains(p)
         let reference: [Float]
         if cpuReference {

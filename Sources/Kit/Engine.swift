@@ -2,25 +2,45 @@ import Foundation
 import Darwin
 import simd
 
-private final class Cache: @unchecked Sendable {
+final class FieldCache: @unchecked Sendable {
     private let lock = NSLock()
     // Preserve both sides of a two-document comparison. All mutations stay inside the lock.
     private var recent: [(Project, Bake)] = []
-    func get(_ project: Project, retrain: Bool = false, progress: @escaping @Sendable (Int, Float) -> Void = { _,_ in }) throws -> Bake {
+    private let results: @Sendable () -> TrainedResults?
+    private let keepsAfter: Duration
+    init(results: @escaping @Sendable () -> TrainedResults? = { .current }, keepsAfter: Duration = keptAfter) {
+        self.results = results
+        self.keepsAfter = keepsAfter
+    }
+
+    /// `began` is called only when a training starts, not for a field that is still in memory or was kept on disk.
+    func get(_ project: Project, retrain: Bool = false, progress: @escaping @Sendable (Int, Float) -> Void = { _,_ in },
+             began: () -> Void = {}) throws -> Bake {
         try lock.withLock {
             try Task.checkCancellation()
-            var key = project
-            key["exposure"] = 0
-            key["warm"] = 1
-            key["cool"] = 1
-            for i in 0..<32 { key.values.removeValue(forKey: "lamp"+String(i)) }
-            key.layerNames = nil // Display names never reach the sampler or trainer.
+            let key = Bake.inputs(project)
             if !retrain, let index = recent.firstIndex(where: { $0.0 == key }) {
                 let hit = recent.remove(at: index)
                 recent.append(hit)
                 return hit.1
             }
-            let result = try Bake(key, progress: progress)
+            let result: Bake
+            if let results = results() {
+                let name = try project.trainingKey()
+                if !retrain, let kept = try Bake.kept(in: results, key: name, for: key) {
+                    result = kept
+                } else {
+                    began()
+                    let start = ContinuousClock.now
+                    result = try Bake(key, progress: progress)
+                    let time = ContinuousClock.now-start
+                    // Before the check below: a changed setting or a closed window doesn't undo a finished training.
+                    if retrain || time >= keepsAfter { try result.keep(in: results, key: name, name: project.name, seconds: time/Duration.seconds(1)) }
+                }
+            } else {
+                began()
+                result = try Bake(key, progress: progress)
+            }
             try Task.checkCancellation()
             recent.removeAll { $0.0 == key }
             if recent.count == 2 { recent.removeFirst() }
@@ -41,7 +61,7 @@ struct Bake: Sendable {
     let visible: ProbeGrid
     let comparisons = ProbeCache()
 
-    init(_ p: Project, fixedRows: [Float]? = nil, progress: @escaping @Sendable (Int,Float) -> Void = { _,_ in }) throws {
+    init(_ p: Project, fixedRows: [Float]? = nil, field kept: Field? = nil, progress: @escaping @Sendable (Int,Float) -> Void = { _,_ in }) throws {
         let s = try BakeScene(p)
         let patches = try s.patches()
         let layers = Int(p["layers"])
@@ -57,8 +77,8 @@ struct Bake: Sendable {
             training.append(contentsOf: rows[(i*step)..<((i+1)*step)])
         }
         try Task.checkCancellation()
-        let model = try Field(scene: s, rows: training, side: 1 << Int(p["level"]), layers: layers, epochs: Int(p["epochs"]), progress: progress)
-        try Task.checkCancellation()
+        let model = try kept ?? Field(scene: s, rows: training, side: 1 << Int(p["level"]), layers: layers, epochs: Int(p["epochs"]), progress: progress)
+        // No cancellation from here on: a finished training must reach `TrainedResults`.
         firstOrder = ProbeGrid(samples: training, layers: layers, budget: model.bytes.count, visibility: false, order: 1)
         probes = ProbeGrid(samples: training,layers: layers, budget: model.bytes.count,visibility: false)
         visible = ProbeGrid(samples: training,layers: layers, budget: model.bytes.count,visibility: true)
@@ -146,7 +166,7 @@ public enum Engine {
       decode <file.nlight> x y z nx ny nz
     \(PhotoCommand.help)
     """
-    fileprivate static let cache = Cache()
+    fileprivate static let cache = FieldCache()
 
     static func gains(_ p: Project) -> [Float] {
         (0..<Int(p["layers"])).map { Float(min(3,max(0,p.values["lamp"+String($0)] ?? p[$0 % 2 == 0 ? "warm":"cool"]))) }
@@ -369,7 +389,7 @@ public enum Engine {
         case "sample" where args.count == 5 && args[2] == "--cpu" && args[3] == "--out":
             let p = try Project.read(data)
             let rows = try cpuSamples(p)
-            try rows.withUnsafeBytes { try Data($0).write(to:URL(fileURLWithPath:args[4]),options:.atomic) }
+            try rows.withUnsafeBytes { try Data($0).write(to:URL(fileURLWithPath:args[4]),options:.withoutOverwriting) }
             return args[4]
         case "curves" where args.count == 7 && args[3] == "--time" && args[5] == "--out":
             guard let t = Float(args[4]) else { throw StudioError(help) }
@@ -400,11 +420,11 @@ public enum Engine {
             let p = try Project.read(data)
             let scene = try BakeScene(p)
             let samples = try Sampler.run(scene, scene.patches(), rays: Int(p["rays"]), layers: Int(p["layers"]))
-            try samples.withUnsafeBytes { try Data($0).write(to: URL(fileURLWithPath:args[3]),options:.atomic) }
+            try samples.withUnsafeBytes { try Data($0).write(to: URL(fileURLWithPath:args[3]),options:.withoutOverwriting) }
             return args[3]
         case "probes" where args.count == 4 && args[2] == "--out":
             let bake = try cache.get(Project.read(data))
-            try bake.probes.table.withUnsafeBytes { try Data($0).write(to: URL(fileURLWithPath:args[3]),options:.atomic) }
+            try bake.probes.table.withUnsafeBytes { try Data($0).write(to: URL(fileURLWithPath:args[3]),options:.withoutOverwriting) }
             return "Order 2, \(bake.probes.side) cubed, \(bake.field.layers) layers"
         case "train" where args.count == 4 && args[2] == "--out":
             try export(Project.read(data),to: URL(fileURLWithPath: args[3]))
@@ -451,7 +471,7 @@ public enum Engine {
 }
 
 extension Engine {
-    static func bake(_ p: Project, retrain: Bool, progress: @escaping @Sendable (Int,Float)->Void) throws -> Bake {
-        try cache.get(p,retrain:retrain,progress:progress)
+    static func bake(_ p: Project, retrain: Bool, progress: @escaping @Sendable (Int,Float)->Void, began: () -> Void = {}) throws -> Bake {
+        try cache.get(p,retrain:retrain,progress:progress,began:began)
     }
 }
