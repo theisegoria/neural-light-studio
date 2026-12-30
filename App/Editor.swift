@@ -87,16 +87,15 @@ struct Editor: View {
             .inspector(isPresented: $inspector) {
                 Controls(document: document, workspace: desk.rawValue, extent: report?.extent,
                          baseline: baseline, markers: $markers, cpuReference: $cpuReference)
-                    .inspectorColumnWidth(min: 220,ideal:Theme.Size.inspector,max:330)
+                    .inspectorColumnWidth(min: 250,ideal:250,max:330)
             }
         }
         .navigationTitle(Studio.name)
         .navigationSubtitle(document.project.inputName ?? String(localized:"Indirect light"))
         .toolbar {
             tools
-            ToolbarItem { GameLinkButton(document:document) }
-            ToolbarItem { StudioHistoryButton(document:document) }
         }
+        .background { menuShortcuts.hidden() }
         .fileImporter(isPresented: $importing, allowedContentTypes: [UTType(filenameExtension: "gltf") ?? .data]) { result in
             switch result {
             case .success(let url): Task { await load(url) }
@@ -122,38 +121,69 @@ struct Editor: View {
     @ToolbarContentBuilder private var tools: some ToolbarContent {
         ToolbarItemGroup(placement:.primaryAction) {
             if desk == .compare {
+                // Five segments leave no room for the other buttons in a narrow window.
                 Picker("Display", selection:$mode) {
                     ForEach(displayModes, id:\.self) { title in
                         Text(LocalizedStringKey(title)).tag(displayModes.firstIndex(of:title) ?? 0)
                     }
-                }.pickerStyle(.segmented).labelsHidden()
-                Toggle(isOn:$profileGPU) {
-                    Label("Profile GPU",systemImage:"speedometer")
-                }.help("Time each decoder on the GPU at 1440p")
-                Button("Export comparison…",systemImage:"square.and.arrow.up") { save(package:true) }
-                    .disabled(job != nil || currentComparison == nil || failure != nil)
+                }.pickerStyle(.menu).labelsHidden().fixedSize()
             }
-            if desk == .scene {
-                Button("Import…", systemImage:"square.and.arrow.down") { importing = true }
-                    .keyboardShortcut("i",modifiers:[.command,.shift])
-                Button("Geometry states…",systemImage:"square.3.layers.3d") { editingStates = true }
-                    .keyboardShortcut("g",modifiers:[.command,.shift])
-            }
-            if desk == .sample || desk == .train {
-                Button(LocalizedStringKey(desk == .sample ? "Sample" : "Start Run")) { run(force:true) }
-                    .primaryStudioAction().keyboardShortcut(.return, modifiers:.command).disabled(job != nil)
-            }
-            if desk == .export {
-                Button("Export…") { save(package:true) }.primaryStudioAction()
-                    .disabled(job != nil || currentComparison == nil)
-            }
-            if desk == .door {
-                Button("Export Door…") { save(package:true) }.primaryStudioAction()
-                    .disabled(job != nil || door == nil)
-            }
-            Button("Reset Camera", systemImage:"viewfinder") { camera = Camera() }.keyboardShortcut("0")
+            primaryAction.primaryStudioAction()
+            StudioHistoryButton(document:document)
+            GameLinkButton(document:document)
+            Menu("More", systemImage:"ellipsis.circle") { moreItems }
             Button("Inspector", systemImage:"sidebar.right") { inspector.toggle() }
         }
+    }
+
+    @ViewBuilder private var primaryAction: some View {
+        switch desk {
+        case .scene:
+            Button("Import…", systemImage:"square.and.arrow.down") { importing = true }
+                .labelStyle(.titleAndIcon).keyboardShortcut("i",modifiers:[.command,.shift])
+        case .sample, .train:
+            Button(LocalizedStringKey(desk == .sample ? "Sample" : "Start Run")) { run(force:true) }
+                .keyboardShortcut(.return, modifiers:.command).disabled(job != nil)
+        case .compare:
+            Button("Export…") { save(package:true) }
+                .help("Export comparison…").accessibilityLabel("Export comparison…")
+                .disabled(job != nil || currentComparison == nil || failure != nil)
+        case .export:
+            Button("Export…") { save(package:true) }
+                .disabled(job != nil || currentComparison == nil)
+        case .door:
+            Button("Export Door…") { save(package:true) }
+                .disabled(job != nil || door == nil)
+        }
+    }
+
+    @ViewBuilder private var moreItems: some View {
+        if desk == .scene {
+            statesItem
+            Divider()
+        }
+        if desk == .compare {
+            Toggle(isOn:$profileGPU) {
+                Label("Profile GPU",systemImage:"speedometer")
+            }.help("Time each decoder on the GPU at 1440p")
+            Divider()
+        }
+        cameraItem
+    }
+
+    /// SwiftUI finds no shortcut in a toolbar menu that is closed, so these items are in the window too, out of sight.
+    @ViewBuilder private var menuShortcuts: some View {
+        if desk == .scene { statesItem }
+        cameraItem
+    }
+
+    private var statesItem: some View {
+        Button("Geometry states…",systemImage:"square.3.layers.3d") { editingStates = true }
+            .keyboardShortcut("g",modifiers:[.command,.shift])
+    }
+
+    private var cameraItem: some View {
+        Button("Reset Camera", systemImage:"viewfinder") { camera = Camera() }.keyboardShortcut("0")
     }
 
     private func problem(_ message: String) -> some View {

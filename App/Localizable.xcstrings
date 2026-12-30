@@ -1,6 +1,7 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "More": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"More"}},"ja":{"stringUnit":{"state":"needs_review","value":"その他"}}}},
     "Close without exporting the lighting states?": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Close without exporting the lighting states?"}},"ja":{"stringUnit":{"state":"needs_review","value":"ライティング状態を書き出さずに閉じますか？"}}}},
     "The baked states are only in this sheet and are lost when it closes.": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"The baked states are only in this sheet and are lost when it closes."}},"ja":{"stringUnit":{"state":"needs_review","value":"ベイクした状態はこのシートにしかなく、閉じると失われます。"}}}},
     "Discard": {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Discard"}},"ja":{"stringUnit":{"state":"needs_review","value":"破棄"}}}},

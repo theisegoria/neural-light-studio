@@ -90,11 +90,12 @@ import Testing
             let whole = try Data(contentsOf:file)
             var broken = whole
             broken[broken.count-1] ^= 1
+            // The new training must not be kept, however slow this Mac is: a kept one takes the damaged file's name.
             // One changed byte, then half a file.
             for damaged in [broken,Data(whole.prefix(whole.count/2))] {
                 try damaged.write(to:file)
                 let before = count.trainings
-                _ = try get(project,results,count)
+                _ = try get(project,results,keepsAfter:.seconds(3600),count)
                 #expect(count.trainings == before+1)
                 #expect(!FileManager.default.fileExists(atPath:file.path))
                 let names = try FileManager.default.contentsOfDirectory(atPath:folder.path)
@@ -103,7 +104,7 @@ import Testing
             // Whole for the store, but no field.
             results.store(Data("no field".utf8),key:try project.trainingKey(),name:"",seconds:9)
             let before = count.trainings
-            _ = try get(project,results,count)
+            _ = try get(project,results,keepsAfter:.seconds(3600),count)
             #expect(count.trainings == before+1 && results.entries.isEmpty)
         }
     }
@@ -117,7 +118,7 @@ import Testing
             let version = try #require(data.range(of:Data(#""version":1"#.utf8)))
             data.replaceSubrange(version,with:Data(#""version":2"#.utf8))
             try data.write(to:file)
-            _ = try get(project,results,count)
+            _ = try get(project,results,keepsAfter:.seconds(3600),count)   // Not kept, however slow this Mac is.
             #expect(count.trainings == 2)
             #expect(try Data(contentsOf:file) == data)
             #expect(try FileManager.default.contentsOfDirectory(atPath:folder.path) == [file.lastPathComponent])
